@@ -17,7 +17,6 @@ CURRENT_PROJECT_FILE = "current_project.json"
 def safe_folder_name(name: str) -> str:
     cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(name)).strip(" .")
     cleaned = re.sub(r"\s+", " ", cleaned)
-    cleaned = re.sub(r"\\s+", " ", cleaned)
     if not cleaned or cleaned in {".", ".."}:
         raise ValueError("Укажите корректное название проекта.")
     return cleaned[:80]
