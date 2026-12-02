@@ -710,6 +710,8 @@ class Window(QMainWindow):
         self.crossover_solution = None
         if hasattr(self, "autoeq_run_button"):
             self.autoeq_run_button.setEnabled(False)
+            self.cross_run_button.setText("Рассчитать акустический кроссовер")
+            self.autoeq_run_button.setText("3. Выполнить AutoEQ")
             self.cross_status.setText("Параметры кроссовера изменены. Пересчитайте кроссовер.")
 
     def _invalidate_eq_stages(self, reason):
@@ -964,6 +966,7 @@ class Window(QMainWindow):
             "Сабвуфер",
             "Другой динамик…",
         ])
+        self.sweep_driver.currentIndexChanged.connect(self.update_sweep_route_preview)
         route_layout.addRow("Выходное устройство", self.sweep_output)
         route_layout.addRow("Канал временной опоры", self.sweep_reference)
         route_layout.addRow("Канал свиптона", self.sweep_measurement)
@@ -1009,6 +1012,16 @@ class Window(QMainWindow):
         layout.addWidget(self.sweep_status)
         layout.addStretch()
         self.addtab("Sweep / Фаза", w)
+
+    def update_sweep_route_preview(self, index=None):
+        if not hasattr(self, "sweep_measurement"):
+            return
+        if self.sweep_driver.currentIndex() == 0:
+            self.sweep_measurement.setText("R — свиптон + оба timing marker; остальные выходы DSP в Mute")
+            self.sweep_reference.setText("R — правый CDT ES-02A (измеряемый и опорный)")
+        else:
+            self.sweep_measurement.setText("L — свиптон только на выбранный динамик")
+            self.sweep_reference.setText("R — правый CDT ES-02A (постоянная временная опора)")
 
     def check_sweep_readiness(self):
         output_index = self.sweep_output.currentData()
