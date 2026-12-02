@@ -250,7 +250,7 @@ class Window(QMainWindow):
         self.project_brief.setWordWrap(True)
         self.project_brief.setStyleSheet("color:#9eafc0;padding:6px;border-top:1px solid #354354")
         sl.addWidget(self.project_brief)
-        sl.addWidget(QLabel("AwaveSQ 0.9.1-alpha"))
+        sl.addWidget(QLabel("AwaveSQ 0.9.2-alpha"))
         side_scroll = QScrollArea()
         side_scroll.setWidgetResizable(True)
         side_scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -2278,7 +2278,7 @@ class Window(QMainWindow):
     def validation_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
-        title = QLabel("4. Контроль АЧХ после эквализации")
+        title = QLabel("6. Контроль АЧХ после эквализации")
         title.setStyleSheet("font-size:16pt;font-weight:650")
         layout.addWidget(title)
         intro = QLabel(
