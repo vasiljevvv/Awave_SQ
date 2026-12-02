@@ -27,3 +27,15 @@ def test_interpolate_response_is_log_frequency():
     db = np.array([0, 20], dtype=float)
     result = interpolate_response(f, db, np.array([100, np.sqrt(100000), 1000]))
     np.testing.assert_allclose(result, [0, 10, 20])
+
+
+
+def test_load_decimal_comma_semicolon_frequency_response(tmp_path):
+    path = tmp_path / "response_decimal_comma.txt"
+    path.write_text(
+        "20,0; -4,0\n100,0; 0,0\n1000,0; 2,0\n",
+        encoding="utf-8",
+    )
+    frequencies, response = load_frequency_response(path)
+    np.testing.assert_allclose(frequencies, [20, 100, 1000])
+    np.testing.assert_allclose(response, [-4, 0, 2])
