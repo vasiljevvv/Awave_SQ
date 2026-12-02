@@ -351,9 +351,9 @@ class Window(QMainWindow):
             path = export_mmm_rew(result, destination, metadata, calibration_source)
             self.statusBar().showMessage(f"Пакет для REW сохранён: {path}")
             QMessageBox.information(self, "Экспорт завершён",
-                f"Архив создан:\\n{path}\\n\\n"
+                f"Архив создан:\n{path}\n\n"
                 "Внутри: синхронная стереозапись (выходной сигнал + микрофон), "
-                "два отдельных WAV, три файла АЧХ без выдуманной фазы и metadata.json.\\n\\n"
+                "два отдельных WAV, три файла АЧХ без выдуманной фазы и metadata.json.\n\n"
                 "Для сравнения АЧХ импортируйте один из response/*.txt в REW как "
                 "частотную характеристику. WAV — исходные данные, а не импульсная характеристика.")
         except Exception as exc:
