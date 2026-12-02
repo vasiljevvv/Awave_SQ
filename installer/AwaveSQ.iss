@@ -1,5 +1,5 @@
 #define MyAppName "AwaveSQ"
-#define MyAppVersion "0.8.0-alpha"
+#define MyAppVersion "0.9.0-alpha"
 #define MyAppPublisher "AwaveSQ Project"
 #define MyAppExeName "AwaveSQ.exe"
 
@@ -21,7 +21,7 @@ Uninstallable=yes
 CloseApplications=yes
 RestartApplications=no
 OutputDir=Output
-OutputBaseFilename=AwaveSQ-Setup-0.8.0-alpha
+OutputBaseFilename=AwaveSQ-Setup-0.9.0-alpha
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
