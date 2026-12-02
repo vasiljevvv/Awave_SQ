@@ -989,7 +989,7 @@ class Window(QMainWindow):
         rules = QGroupBox("Обязательные условия в DSP перед замером")
         rules_layout = QVBoxLayout(rules)
         self.sweep_route_confirm = QCheckBox(
-            "Матрица DSP настроена: вход R → только правый CDT ES-02A; вход L → остальные выходы"
+            "Матрица DSP настроена: вход R → только правый CDT ES-02A; вход L → все остальные выходы, кроме референсного"
         )
         self.sweep_mute_confirm = QCheckBox(
             "В DSP включён только правый референсный CDT и один выбранный измеряемый динамик"
