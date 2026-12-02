@@ -87,6 +87,39 @@ def test_bandpass_synthesizer_jointly_fits_hpf_and_lpf():
     assert sum(section.kind == "lowpass" for section in solution.filters) == 2
 
 
+@pytest.mark.parametrize(
+    "alignment,passband",
+    [
+        ("highpass", lambda f: (f >= 800) & (f <= 2000)),
+        ("lowpass", lambda f: (f >= 60) & (f <= 180)),
+    ],
+)
+def test_single_crossover_target_has_zero_median_gain_in_passband(alignment, passband):
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 1600)
+    solution = synthesize_acoustic_crossover(
+        frequencies, np.full_like(frequencies, -6.0), fs, 400, 4, alignment
+    )
+    mask = passband(frequencies)
+    assert np.count_nonzero(mask) >= 5
+    assert np.median(solution.target_db[mask]) == pytest.approx(0.0, abs=1e-10)
+    assert np.median((solution.predicted_db - (-6.0))[mask]) == pytest.approx(0.0, abs=0.15)
+
+
+def test_bandpass_crossover_target_has_zero_median_gain_in_combined_passband():
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 1800)
+    solution = synthesize_acoustic_bandpass(
+        frequencies, np.full_like(frequencies, -9.0), fs,
+        highpass_frequency_hz=70, highpass_order=4,
+        lowpass_frequency_hz=400, lowpass_order=4,
+    )
+    passband = (frequencies >= 105) & (frequencies <= 280)
+    assert np.count_nonzero(passband) >= 5
+    assert np.median(solution.target_db[passband]) == pytest.approx(0.0, abs=1e-10)
+    assert np.median((solution.predicted_db - (-9.0))[passband]) == pytest.approx(0.0, abs=0.15)
+
+
 def test_bandpass_prediction_equals_absolute_measurement_plus_real_filter_cascade():
     fs = 48000
     frequencies = np.geomspace(20, 20000, 1600)
