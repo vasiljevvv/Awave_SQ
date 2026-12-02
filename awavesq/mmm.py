@@ -36,6 +36,16 @@ class MmmResult:
     input_peak: float
     input_rms: float
     callback_warnings: tuple[str, ...]
+    normalization_band_hz: tuple[float, float] = (500.0, 1000.0)
+
+
+def reference_band_for_speaker(speaker_id: str | None) -> tuple[float, float]:
+    """Choose a sensible MMM shape reference band inside typical driver passbands."""
+    if str(speaker_id or "").startswith("mid_"):
+        return (150.0, 300.0)
+    if str(speaker_id or "") == "sub":
+        return (30.0, 60.0)
+    return (500.0, 1000.0)
 
 
 def list_output_devices() -> list[OutputDevice]:
@@ -92,6 +102,7 @@ def analyze_mmm_recording(
     calibration: CalibrationCurve | None = None,
     segment_length: int = 65536,
     hop_length: int = 4096,
+    reference_band_hz: tuple[float, float] = (500.0, 1000.0),
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
     """Estimate spatially averaged magnitude response from paired input/output blocks.
 
@@ -162,10 +173,19 @@ def analyze_mmm_recording(
     calibrated = response.copy()
     if calibration is not None:
         calibrated += calibration.correction_at(frequencies)
-    reference_band = (frequencies >= 500.0) & (frequencies <= 1000.0)
-    if np.count_nonzero(reference_band) < 3:
-        raise ValueError("Частотное разрешение недостаточно для нормировки MMM.")
-    reference_level = float(np.median(calibrated[reference_band]))
+    reference_low, reference_high = map(float, reference_band_hz)
+    if not (np.isfinite(reference_low) and np.isfinite(reference_high)
+            and 0 < reference_low < reference_high):
+        raise ValueError("Некорректная опорная полоса нормировки MMM.")
+    reference_mask = (
+        (frequencies >= reference_low) & (frequencies <= reference_high)
+    )
+    if np.count_nonzero(reference_mask) < 3:
+        raise ValueError(
+            f"В опорной полосе {reference_low:.0f}–{reference_high:.0f} Hz "
+            "недостаточно точек для нормировки MMM."
+        )
+    reference_level = float(np.median(calibrated[reference_mask]))
     normalized = calibrated - reference_level
     return frequencies, response, normalized, segments
 
@@ -180,6 +200,7 @@ def capture_mmm(
     calibration: CalibrationCurve | None = None,
     output_directory: str | Path | None = None,
     cancel_event: threading.Event | None = None,
+    normalization_band_hz: tuple[float, float] = (500.0, 1000.0),
 ) -> tuple[MmmResult, Path, Path]:
     """Play periodic pink noise and capture mono microphone input simultaneously."""
     if record_samples < sample_rate or record_samples > sample_rate * 600:
@@ -253,7 +274,8 @@ def capture_mmm(
     outgoing = np.concatenate(captured_out).astype(np.float32, copy=False)[:total_frames]
     frequencies, raw, normalized, segments = analyze_mmm_recording(
         incoming, outgoing, sample_rate, calibration,
-        segment_length=segment_length, hop_length=hop_length
+        segment_length=segment_length, hop_length=hop_length,
+        reference_band_hz=normalization_band_hz,
     )
     if segments != averages_count:
         raise RuntimeError(
@@ -277,6 +299,7 @@ def capture_mmm(
         input_peak=float(np.max(np.abs(incoming))),
         input_rms=float(np.sqrt(np.mean(incoming.astype(np.float64) ** 2))),
         callback_warnings=tuple(warnings),
+        normalization_band_hz=tuple(map(float, normalization_band_hz)),
     )
 
     root = Path(output_directory) if output_directory else Path.home() / "AppData" / "Local" / "AwaveSQ" / "Measurements" / "MMM"
