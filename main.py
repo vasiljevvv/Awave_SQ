@@ -1402,12 +1402,113 @@ class Window(QMainWindow):
     def project_tab(self):
         w = QWidget()
         layout = QVBoxLayout(w)
-        layout.addWidget(QLabel("Проект и экспорт"))
+        title = QLabel("Проект измерений")
+        title.setStyleSheet("font-size:14pt;font-weight:600")
+        layout.addWidget(title)
         layout.addWidget(QLabel(
-            "Сохранение измерительных сессий, отчёты и экспорт Awave A10D "
-            "будут добавлены на следующих этапах."
+            "Каждое измерение сохраняется внутри выбранного проекта. Создайте новый проект "
+            "или откройте существующий перед началом MMM и импортом REW."
         ))
+        form = QFormLayout()
+        self.project_name_edit = QLineEdit()
+        self.project_name_edit.setPlaceholderText("Например: Changan UNI-S — настройка SQ")
+        self.project_parent_edit = QLineEdit(str(Path.home() / "Documents" / "AwaveSQ Projects"))
+        browse = QPushButton("Обзор…")
+        browse.clicked.connect(self.browse_project_parent)
+        parent_row = QHBoxLayout()
+        parent_row.addWidget(self.project_parent_edit, 1)
+        parent_row.addWidget(browse)
+        form.addRow("Название проекта", self.project_name_edit)
+        form.addRow("Папка для проектов", parent_row)
+        layout.addLayout(form)
+        actions = QHBoxLayout()
+        create_btn = QPushButton("Создать проект")
+        create_btn.setProperty("role", "primary")
+        create_btn.clicked.connect(self.create_new_project)
+        open_btn = QPushButton("Открыть проект…")
+        open_btn.clicked.connect(self.open_existing_project)
+        actions.addWidget(create_btn)
+        actions.addWidget(open_btn)
+        layout.addLayout(actions)
+        self.project_status = QLabel()
+        self.project_status.setWordWrap(True)
+        self.project_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.project_measurements = QLabel()
+        self.project_measurements.setWordWrap(True)
+        layout.addWidget(self.project_status)
+        layout.addWidget(self.project_measurements)
+        layout.addStretch()
+        self.refresh_project_display()
         self.addtab("Проект", w)
+
+    def browse_project_parent(self):
+        current = self.project_parent_edit.text().strip() or str(Path.home())
+        folder = QFileDialog.getExistingDirectory(self, "Выберите место хранения проектов", current)
+        if folder:
+            self.project_parent_edit.setText(folder)
+
+    def create_new_project(self):
+        name = self.project_name_edit.text().strip()
+        if not name:
+            QMessageBox.warning(self, "Название проекта не задано", "Введите название проекта.")
+            self.project_name_edit.setFocus()
+            return
+        parent = Path(self.project_parent_edit.text().strip()).expanduser()
+        try:
+            parent.mkdir(parents=True, exist_ok=True)
+            manifest = create_project(name, parent)
+            self.project_data = dict(manifest)
+            self.project_data["project_dir"] = str(parent / manifest["folder_name"])
+            self.refresh_project_display()
+            self.statusBar().showMessage(f"Создан проект: {self.project_data['project_dir']}")
+            QMessageBox.information(
+                self, "Проект создан",
+                f"Папка проекта создана:\n{self.project_data['project_dir']}\n\n"
+                "Измерения будут сохраняться в этой папке."
+            )
+        except FileExistsError as exc:
+            QMessageBox.warning(self, "Папка уже существует", f"{exc}\nВыберите другое имя или откройте существующий проект.")
+        except Exception as exc:
+            QMessageBox.critical(self, "Не удалось создать проект", str(exc))
+
+    def open_existing_project(self):
+        folder = QFileDialog.getExistingDirectory(self, "Открыть проект AwaveSQ", str(Path.home()))
+        if not folder:
+            return
+        try:
+            self.project_data = load_project(folder)
+            self.refresh_project_display()
+            self.statusBar().showMessage(f"Открыт проект: {folder}")
+        except Exception as exc:
+            QMessageBox.critical(self, "Не удалось открыть проект", str(exc))
+
+    def refresh_project_display(self):
+        if not hasattr(self, "project_status"):
+            return
+        if not self.project_data:
+            self.project_status.setText(
+                "Активный проект не выбран. MMM и импорт REW заблокированы до создания или открытия проекта."
+            )
+            self.project_measurements.setText("Измерения: —")
+            return
+        project_dir = Path(self.project_data["project_dir"])
+        try:
+            import json
+            manifest = json.loads((project_dir / "awavesq-project.json").read_text(encoding="utf-8"))
+            count = len(manifest.get("measurements", []))
+            self.project_data.update(manifest)
+            self.project_data["project_dir"] = str(project_dir)
+            self.project_status.setText(
+                f"Активный проект: {manifest.get('project_name', project_dir.name)}\nПапка: {project_dir}"
+            )
+            self.project_measurements.setText(
+                f"Зарегистрировано измерений: {count}\n"
+                "Структура: Measurements/MMM, Measurements/REW, Exports, Targets, "
+                "Calibration, Diagnostics, Reports"
+            )
+        except Exception as exc:
+            self.project_status.setText(f"Ошибка чтения проекта: {exc}")
+            self.project_measurements.setText("Журнал измерений недоступен.")
 
     def refresh_devices(self):
         try:
