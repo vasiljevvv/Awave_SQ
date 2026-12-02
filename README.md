@@ -2,7 +2,7 @@
 
 Windows desktop application for automotive audio measurement and tuning.
 
-## Current development build: 0.8.0-alpha
+## Current development build: 0.9.0-alpha
 
 This is an early measurement build. MMM capture is implemented as an experimental first end-to-end measurement mode; it is not yet a complete calibrated acoustic measurement or AutoEQ application.
 
@@ -20,7 +20,12 @@ This is an early measurement build. MMM capture is implemented as an experimenta
 - Create/open named measurement projects in a user-selected parent directory; maintain a project manifest and persist the active project between launches.
 - Save MMM WAV/CSV captures in speaker-specific subfolders inside the active project; archive imported REW response files with explicit speaker assignment.
 - Save diagnostic recordings and REW export packages inside the active project when one is selected.
-- Unit tests for calibration parsing/interpolation, pink-noise generation and synthetic MMM spectrum analysis.
+- Use a compact left-side workflow navigator with locked stages; later steps unlock only after the required project, speaker, measurement, crossover and AutoEQ conditions are met.
+- Select one of the configured loudspeakers directly on a clickable top-view car schematic: left/right A-pillar widebands, left/right front-door midbass drivers, and the trunk subwoofer.
+- Associate each MMM or imported REW response with the selected speaker and prevent accidental reuse of a response after switching to another speaker.
+- Experimental AutoEQ with up to 31 RBJ peaking filters, custom target-curve import, joint boost/cut fitting and a headroom estimate.
+- Experimental magnitude-only acoustic crossover synthesis for Linkwitz–Riley and Butterworth targets (12–48 dB/oct), with automatic digital-section count/frequency/Q selection.
+- Unit tests for calibration parsing/interpolation, pink-noise generation, synthetic MMM spectrum analysis, project management and vehicle speaker mapping.
 
 ### MMM limitations in this alpha
 
@@ -37,9 +42,7 @@ This is an early measurement build. MMM capture is implemented as an experimenta
 
 - Logarithmic sweep and acoustic timing-reference detection.
 - Impulse response, phase, group delay and delay alignment.
-- Experimental AutoEQ with up to 31 RBJ peaking filters, custom target-curve import, joint boost/cut fitting and a headroom estimate.
-- Experimental magnitude-only acoustic crossover synthesis for Linkwitz–Riley and Butterworth targets (12–48 dB/oct), with automatic digital-section count/frequency/Q selection.
-- Persistent measurement projects/session management.
+- Persistent measurement history and full cross-band acoustic summation analysis.
 - Awave A10D export and AEC diagnostics UI.
 
 The planned sweep timing reference is the right CDT ES-02A, using an REW-style acoustic reference signal before each measurement sweep.
@@ -47,16 +50,17 @@ The planned sweep timing reference is the right CDT ES-02A, using an REW-style a
 ### First MMM test
 
 1. Install and launch AwaveSQ.
-2. Open **Проект**, enter a project name, choose the parent folder and create the project (or open an existing AwaveSQ project).
-3. Connect the Eversolo EM-01 (or another supported USB measurement microphone).
-4. Open **Микрофон**, refresh devices and select the microphone input. Choose 48 kHz and one input channel.
-5. Load the correct 0° or 90° calibration file.
-6. Open **MMM**, select the active output device and choose the exact loudspeaker being measured (for example, wideband right or midbass left).
-7. Set a conservative amplifier/system volume first. The periodic test signal defaults to -3 dBFS peak; check safe speaker and amplifier limits.
-8. Select the speaker preset (100/80/50 averages) or enter a custom average count. The record-sample value is a safety limit; capture stops automatically after the selected number of averages. Start MMM and slowly move the microphone between the ears. Do not change volume or routing during the measurement.
-9. Inspect the response graph. The curve is normalized to 500–1000 Hz. WAV and CSV files are saved in the active project under `Measurements/MMM/<speaker>`.
+2. Open **01 Проект**, enter a project name, choose the parent folder and create the project (or open an existing AwaveSQ project).
+3. Open **02 Автомобиль и динамики** and click the exact loudspeaker on the vehicle map. The selected speaker is then carried into MMM and measurement metadata.
+4. Connect the Eversolo EM-01 (or another supported USB measurement microphone).
+5. Open **03 Микрофон**, refresh devices and select the microphone input. Choose 48 kHz and one input channel.
+6. Load the correct 0° or 90° calibration file.
+7. Open **04 Измерение MMM**, select the active output device. The speaker selection is already applied from the vehicle map.
+8. Set a conservative amplifier/system volume first. The periodic test signal defaults to -3 dBFS peak; check safe speaker and amplifier limits.
+9. Select the speaker preset (100/80/50 averages) or enter a custom average count. The record-sample value is a safety limit; capture stops automatically after the selected number of averages. Start MMM and slowly move the microphone between the ears. Do not change volume or routing during the measurement.
+10. Inspect the response graph. The curve is normalized to 500–1000 Hz. WAV and CSV files are saved in the active project under `Measurements/MMM/<speaker>`.
 
-The selected speaker is a measurement label and determines the project subfolder. It does not automatically mute or isolate other DSP outputs. Mute all non-target speakers manually before capture. If the input and output devices cannot be opened as a duplex pair, choose matching Host API entries for both devices.
+The selected speaker determines the project subfolder and is recorded in the project measurement log. It does not automatically mute or isolate other DSP outputs. Mute all non-target speakers manually before capture. If the input and output devices cannot be opened as a duplex pair, choose matching Host API entries for both devices.
 
 ### Build
 
