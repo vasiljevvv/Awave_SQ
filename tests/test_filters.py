@@ -6,6 +6,7 @@ from awavesq.filters import (
     cascade_response,
     design_biquad,
     synthesize_acoustic_crossover,
+    synthesize_acoustic_bandpass,
 )
 
 
@@ -48,6 +49,36 @@ def test_synthesizer_recovers_lr24_from_flat_acoustic_response(alignment):
     assert solution.error_rms_db < 0.35
     assert len(solution.filters) == 2
     assert all(f.kind == alignment for f in solution.filters)
+
+
+def test_bandpass_synthesizer_jointly_fits_hpf_and_lpf():
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 1600)
+    measured = np.zeros_like(frequencies)
+    solution = synthesize_acoustic_bandpass(
+        frequencies, measured, fs,
+        highpass_frequency_hz=70, highpass_order=4,
+        lowpass_frequency_hz=400, lowpass_order=4,
+    )
+    assert solution.success
+    assert solution.alignment == "bandpass"
+    assert solution.error_rms_db < 0.5
+    assert sum(section.kind == "highpass" for section in solution.filters) == 2
+    assert sum(section.kind == "lowpass" for section in solution.filters) == 2
+
+
+def test_bandpass_synthesizer_preserves_input_level():
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 1600)
+    measured = np.full_like(frequencies, -7.5)
+    solution = synthesize_acoustic_bandpass(
+        frequencies, measured, fs,
+        highpass_frequency_hz=70, highpass_order=4,
+        lowpass_frequency_hz=400, lowpass_order=4,
+    )
+    assert solution.success
+    passband = (frequencies >= 150) & (frequencies <= 250)
+    assert np.median(solution.predicted_db[passband]) == pytest.approx(-7.5, abs=0.15)
 
 
 @pytest.mark.parametrize("alignment", ["lowpass", "highpass"])
