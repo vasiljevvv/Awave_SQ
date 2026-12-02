@@ -39,7 +39,7 @@ def test_autoeq_can_use_a_boost_and_a_cut_in_the_same_cascade():
 
 
 
-def test_autoeq_hard_limits_each_boost_to_three_db_and_reserves_headroom():
+def test_autoeq_caps_each_boost_at_six_db_and_reserves_headroom():
     fs = 48000
     frequencies = np.geomspace(20, 20000, 800)
     dip = design_biquad("peaking", fs, 1200, q=0.9, gain_db=-8.0)
@@ -50,7 +50,7 @@ def test_autoeq_hard_limits_each_boost_to_three_db_and_reserves_headroom():
         clip_margin_db=1.0,
     )
     assert solution.filters
-    assert all(section.gain_db <= 3.0 for section in solution.filters)
+    assert all(section.gain_db <= 6.0 for section in solution.filters)
     assert solution.recommended_preamp_db <= 0.0
     assert solution.estimated_output_peak_dbfs <= -1.0 + 1e-6
     assert solution.recommended_preamp_db == pytest.approx(

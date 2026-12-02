@@ -975,12 +975,12 @@ class Window(QMainWindow):
         self.low.valueChanged.connect(lambda _v: self._invalidate_eq_stages("Диапазон AutoEQ изменён"))
         self.high.valueChanged.connect(lambda _v: self._invalidate_eq_stages("Диапазон AutoEQ изменён"))
         self.eq_boost = QDoubleSpinBox()
-        self.eq_boost.setRange(0.5, 18.0)
+        self.eq_boost.setRange(0.5, 6.0)
         self.eq_boost.setValue(6.0)
         self.eq_boost.setSuffix(" dB")
         self.eq_boost.valueChanged.connect(lambda _v: self._invalidate_eq_stages("Ограничение буста изменено"))
         self.eq_cut = QDoubleSpinBox()
-        self.eq_cut.setRange(0.5, 24.0)
+        self.eq_cut.setRange(0.5, 15.0)
         self.eq_cut.setValue(12.0)
         self.eq_cut.setSuffix(" dB")
         self.eq_cut.valueChanged.connect(lambda _v: self._invalidate_eq_stages("Ограничение среза изменено"))
@@ -1437,6 +1437,15 @@ class Window(QMainWindow):
                     ) if enabled
                 )
             )
+            low_frequency_boosts = [
+                section for section in solution.filters
+                if section.frequency_hz < 100.0 and section.gain_db > 3.0
+            ]
+            low_boost_note = (
+                " ВНИМАНИЕ: буст выше +3 dB ниже 100 Hz требует проверки запаса "
+                "мощности усилителя и хода динамика."
+                if low_frequency_boosts else ""
+            )
             self.eq_status.setText(
                 f"Источник: {source_name}. Кроссовер: {crossover_note}. "
                 f"Уровень цели: {target_level:.1f} dB ({level_note}). "
@@ -1444,7 +1453,7 @@ class Window(QMainWindow):
                 f"Ошибка RMS: {solution.error_rms_db:.2f} dB. "
                 f"Пиковая коррекция: {solution.peak_correction_db:.2f} dB; "
                 f"рекомендуемый preamp: {solution.recommended_preamp_db:.2f} dB. "
-                f"{solution.message}"
+                f"{solution.message}{low_boost_note}"
             )
             self._refresh_navigation()
         except Exception as exc:

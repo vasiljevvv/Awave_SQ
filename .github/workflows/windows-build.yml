@@ -5,7 +5,7 @@ on:
     branches: [ main ]
 concurrency:
   group: awavesq-windows-build
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:

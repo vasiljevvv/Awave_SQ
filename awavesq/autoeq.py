@@ -33,7 +33,7 @@ def optimize_peq(
     max_frequency_hz: float = 20000.0,
     min_q: float = 0.3,
     max_q: float = 15.0,
-    max_boost_db: float = 3.0,
+    max_boost_db: float = 6.0,
     max_cut_db: float = 12.0,
     improvement_threshold_db: float = 0.035,
     joint_refine: bool = True,
@@ -66,8 +66,10 @@ def optimize_peq(
     # Q 0.30…15.00 in 0.01. Clamp user settings to the device limits.
     min_q = max(0.30, float(min_q))
     max_q = min(15.0, float(max_q))
-    # User-defined safety ceiling: no individual PEQ boost may exceed +3 dB.
-    max_boost_db = min(3.0, float(max_boost_db))
+    # GD Projects tuning method: allow up to +6 dB per PEQ section.
+    # The target level should be positioned first; narrow cancellation nulls
+    # must not be chased with boosts. Low-frequency boosts need extra scrutiny.
+    max_boost_db = min(6.0, float(max_boost_db))
     max_cut_db = min(15.0, float(max_cut_db))
     digital_input_peak_dbfs = float(digital_input_peak_dbfs)
     clip_margin_db = float(clip_margin_db)
