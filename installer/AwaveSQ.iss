@@ -4,30 +4,39 @@
 #define MyAppExeName "AwaveSQ.exe"
 
 [Setup]
-SetupIconFile=..\assets\AwaveSQ.ico
+SetupIconFile=..\\assets\\AwaveSQ.ico
+; Keep this AppId unchanged across all releases. Inno Setup uses it to detect
+; the installed version and offer its removal before installing the update.
 AppId={{A7A9B2E8-1A51-4A3E-8A51-0D5F1C0B0505}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={autopf}\AwaveSQ
+DefaultDirName={autopf}\\AwaveSQ
 DefaultGroupName=AwaveSQ
+UsePreviousAppDir=yes
+UsePreviousGroup=yes
+UsePreviousTasks=yes
+PrivilegesRequired=admin
+Uninstallable=yes
+CloseApplications=yes
+RestartApplications=no
 OutputDir=Output
 OutputBaseFilename=AwaveSQ-Setup-0.6.0-alpha
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64
-UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayIcon={app}\\{#MyAppExeName}
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
 
 [Files]
-Source: "..\dist\AwaveSQ\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\\dist\\AwaveSQ\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\AwaveSQ"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\AwaveSQ"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\\AwaveSQ"; Filename: "{app}\\{#MyAppExeName}"
+Name: "{autodesktop}\\AwaveSQ"; Filename: "{app}\\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch AwaveSQ"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\\{#MyAppExeName}"; Description: "Launch AwaveSQ"; Flags: postinstall nowait skipifsilent
