@@ -1708,14 +1708,18 @@ class Window(QMainWindow):
             if crossover_shape.shape != target_shape.shape:
                 raise ValueError("Размер целевой характеристики кроссовера не совпадает с измерением.")
             target = target_shape + target_level + crossover_shape
-            passband_mask = self._crossover_passband_mask(frequencies) & np.isfinite(crossover_shape)
-            if np.count_nonzero(passband_mask) < 8:
-                raise ValueError("Недостаточно точек в рабочей полосе для проверки уровня цели.")
-            passband_shift = float(np.median(crossover_shape[passband_mask]))
-            if abs(passband_shift) > 0.10:
+            reference_low, reference_high = reference_band_for_speaker(self.selected_speaker_id)
+            reference_mask = (
+                (frequencies >= reference_low) & (frequencies <= reference_high)
+                & np.isfinite(crossover_shape)
+            )
+            if np.count_nonzero(reference_mask) < 8:
+                raise ValueError("Недостаточно точек в фиксированной опорной полосе для проверки уровня цели.")
+            reference_shift = float(np.median(crossover_shape[reference_mask]))
+            if abs(reference_shift) > 0.10:
                 raise RuntimeError(
-                    f"Кроссовер изменяет уровень целевой кривой в полосе пропускания "
-                    f"на {passband_shift:+.2f} dB. Расчёт остановлен."
+                    f"Кроссовер смещает утверждённую целевую кривую относительно её опорной полосы "
+                    f"на {reference_shift:+.2f} dB. Расчёт остановлен."
                 )
 
             solution = optimize_peq(
@@ -1844,13 +1848,17 @@ class Window(QMainWindow):
                     solution = synthesize_acoustic_bandpass(
                         frequencies, measured, sample_rate,
                         hp[2], hp[1], lp[2], lp[1],
-                        str(self.cross_family.currentData())
+                        str(self.cross_family.currentData()),
+                        fit_band_hz=self._effective_eq_band(sample_rate),
+                        reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
                     )
                 else:
                     alignment, order, cutoff = enabled[0]
                     solution = synthesize_acoustic_crossover(
                         frequencies, measured, sample_rate, cutoff, order,
-                        alignment, str(self.cross_family.currentData())
+                        alignment, str(self.cross_family.currentData()),
+                        fit_band_hz=self._effective_eq_band(sample_rate),
+                        reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
                     )
                 if not solution.success:
                     raise RuntimeError(
