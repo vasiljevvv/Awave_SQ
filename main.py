@@ -40,11 +40,11 @@ class MmmWorker(QThread):
     result_ready = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, input_device, output_device, sample_rate, duration, level_dbfs, calibration, output_dir):
+    def __init__(self, input_device, output_device, sample_rate, record_samples, averaging_samples, level_dbfs, calibration, output_dir):
         super().__init__()
         import threading
         self.cancel_event = threading.Event()
-        self.args = (input_device, output_device, sample_rate, duration, level_dbfs,
+        self.args = (input_device, output_device, sample_rate, record_samples, averaging_samples, level_dbfs,
                      calibration, output_dir, self.cancel_event)
 
     def run(self):
@@ -193,16 +193,25 @@ class Window(QMainWindow):
         ))
         form = QFormLayout()
         self.mmm_output = QComboBox()
-        self.mmm_duration = QSpinBox()
-        self.mmm_duration.setRange(5, 180)
-        self.mmm_duration.setValue(30)
+        self.mmm_record_samples = QSpinBox()
+        self.mmm_record_samples.setRange(48000, 28800000)
+        self.mmm_record_samples.setSingleStep(48000)
+        self.mmm_record_samples.setValue(1440000)
+        self.mmm_average_samples = QComboBox()
+        self.mmm_average_samples.addItems(["2048", "4096", "8192", "16384", "32768", "65536", "131072"])
+        self.mmm_average_samples.setCurrentText("8192")
+        self.mmm_record_time = QLabel("30,00 с при 48 kHz")
+        self.mmm_record_samples.valueChanged.connect(self.update_mmm_sample_time)
+        self.rate.currentTextChanged.connect(self.update_mmm_sample_time)
         self.mmm_level = QDoubleSpinBox()
         self.mmm_level.setRange(-40.0, -6.0)
         self.mmm_level.setSingleStep(1.0)
         self.mmm_level.setValue(-20.0)
         self.mmm_level.setSuffix(" dBFS RMS")
         form.addRow("Выходное устройство", self.mmm_output)
-        form.addRow("Длительность", self.mmm_duration)
+        form.addRow("Длина записи (сэмплы)", self.mmm_record_samples)
+        form.addRow("Время записи", self.mmm_record_time)
+        form.addRow("Окно спектрального усреднения (сэмплы)", self.mmm_average_samples)
         form.addRow("Уровень цифрового сигнала", self.mmm_level)
         layout.addLayout(form)
 
@@ -241,6 +250,13 @@ class Window(QMainWindow):
         layout.addWidget(self.mmm_canvas, 1)
         self.addtab("MMM", w)
 
+    def update_mmm_sample_time(self, *_):
+        if not hasattr(self, "mmm_record_samples"):
+            return
+        rate = int(self.rate.currentText())
+        seconds = self.mmm_record_samples.value() / rate
+        self.mmm_record_time.setText(f"{seconds:.2f} с при {rate} Hz")
+
     def start_mmm(self):
         device = self.selected_device()
         output_device = self.mmm_output.currentData()
@@ -275,9 +291,12 @@ class Window(QMainWindow):
             "microphone_calibration_source": calibration.source if calibration else None,
             "digital_stimulus_level_dbfs_rms": float(self.mmm_level.value()),
         }
+        if self.mmm_record_samples.value() < 2 * int(self.mmm_average_samples.currentText()):
+            QMessageBox.warning(self, "Недостаточная длина", "Запись должна содержать минимум два окна спектрального усреднения.")
+            return
         self.mmm_start.setEnabled(False)
         self.mmm_stop.setEnabled(True)
-        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output):
+        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_average_samples):
             control.setEnabled(False)
         self.mmm_status.setText(
             "Измерение выполняется. Медленно перемещайте микрофон в зоне головы; "
@@ -285,8 +304,8 @@ class Window(QMainWindow):
         )
         self.mmm_worker = MmmWorker(
             device.index, int(output_device), int(self.rate.currentText()),
-            float(self.mmm_duration.value()), float(self.mmm_level.value()),
-            calibration, user_data_dir() / "Measurements" / "MMM",
+            int(self.mmm_record_samples.value()), int(self.mmm_average_samples.currentText()),
+            float(self.mmm_level.value()), calibration, user_data_dir() / "Measurements" / "MMM",
         )
         self.mmm_worker.result_ready.connect(self.on_mmm_result)
         self.mmm_worker.failed.connect(self.on_mmm_failed)
@@ -368,7 +387,7 @@ class Window(QMainWindow):
             self.mmm_worker = None
         self.mmm_start.setEnabled(True)
         self.mmm_stop.setEnabled(False)
-        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output):
+        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_average_samples):
             control.setEnabled(True)
         if worker is not None:
             worker.deleteLater()
