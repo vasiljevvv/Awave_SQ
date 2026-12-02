@@ -5,10 +5,10 @@ from awavesq.mmm import analyze_mmm_recording, generate_periodic_pink_noise
 
 def test_pink_noise_has_expected_rms_and_is_finite():
     signal = generate_periodic_pink_noise(48000, level_dbfs=-20.0)
-    rms = np.sqrt(np.mean(signal.astype(float) ** 2))
+    peak = np.max(np.abs(signal.astype(float)))
+    assert signal.size == 65536
     assert np.isfinite(signal).all()
-    assert abs(20 * np.log10(rms) + 20.0) < 0.2
-    assert np.max(np.abs(signal)) < 0.95
+    assert abs(20 * np.log10(peak) + 20.0) < 0.05
 
 
 def test_mmm_recovers_flat_gain_and_normalizes_reference_band():
