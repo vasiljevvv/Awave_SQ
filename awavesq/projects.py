@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -42,23 +43,32 @@ def create_project(name: str, parent_dir: str | Path) -> dict[str, Any]:
     project_dir = parent / folder_name
     if project_dir.exists():
         raise FileExistsError(f"Папка уже существует: {project_dir}")
-    project_dir.mkdir(parents=False, exist_ok=False)
-    for relative in (
-        "Measurements/MMM", "Measurements/REW", "Measurements/Sweep",
-        "Exports", "Targets", "Calibration", "Diagnostics", "Reports",
-    ):
-        (project_dir / relative).mkdir(parents=True, exist_ok=True)
-    manifest: dict[str, Any] = {
-        "application": "AwaveSQ",
-        "project_format_version": 1,
-        "project_name": display_name,
-        "folder_name": folder_name,
-        "created_at": datetime.now().astimezone().isoformat(),
-        "measurements": [],
-    }
-    write_project_manifest(project_dir, manifest)
-    set_current_project(project_dir)
-    return manifest
+    created = False
+    try:
+        project_dir.mkdir(parents=False, exist_ok=False)
+        created = True
+        for relative in (
+            "Measurements/MMM", "Measurements/REW", "Measurements/Sweep",
+            "Exports", "Targets", "Calibration", "Diagnostics", "Reports",
+        ):
+            (project_dir / relative).mkdir(parents=True, exist_ok=True)
+        manifest: dict[str, Any] = {
+            "application": "AwaveSQ",
+            "project_format_version": 1,
+            "project_name": display_name,
+            "folder_name": folder_name,
+            "created_at": datetime.now().astimezone().isoformat(),
+            "measurements": [],
+        }
+        write_project_manifest(project_dir, manifest)
+        set_current_project(project_dir)
+        return manifest
+    except Exception:
+        # Do not leave a half-created project that makes the next retry fail
+        # with FileExistsError. Only remove the directory created by this call.
+        if created and project_dir.exists():
+            shutil.rmtree(project_dir, ignore_errors=True)
+        raise
 
 
 def load_project(project_dir: str | Path) -> dict[str, Any]:
