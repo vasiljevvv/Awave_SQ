@@ -23,7 +23,7 @@ This is an early measurement build. MMM capture is implemented as an experimenta
 - Use a compact left-side workflow navigator with locked stages; later steps unlock only after the required project, speaker, measurement, crossover and AutoEQ conditions are met.
 - Select one of the configured loudspeakers directly on a clickable top-view car schematic: left/right A-pillar widebands, left/right front-door midbass drivers, provisional left/right rear-door positions (rear models not specified), and the trunk subwoofer (seven selectable positions total).
 - Associate each MMM or imported REW response with the selected speaker and prevent accidental reuse of a response or stale MMM export after switching speakers or projects.
-- Experimental AutoEQ with up to 31 RBJ peaking filters, custom target-curve import, joint boost/cut fitting, a hard +3 dB maximum per PEQ boost and conservative preamp attenuation based on the complete cascade peak. Default input-peak assumption is 0 dBFS with 1 dB clipping margin.
+- Experimental AutoEQ with up to 31 RBJ peaking filters, custom target-curve import, joint boost/cut fitting, a hard +6 dB maximum per PEQ boost and conservative preamp attenuation based on the complete cascade peak. Default input-peak assumption is 0 dBFS with 1 dB clipping margin.
 - Experimental magnitude-only acoustic crossover synthesis for Linkwitz–Riley and Butterworth targets (12–48 dB/oct), with automatic digital-section count/frequency/Q selection.
 - Unit tests for calibration parsing/interpolation, pink-noise generation, synthetic MMM spectrum analysis, project management and vehicle speaker mapping.
 
@@ -96,7 +96,7 @@ The first calculation engine is now present and connected to the interface:
 
 - Load an in-car response from MMM or import a REW-style FRD/TXT/CSV magnitude trace.
 - Load a custom target response or use a flat 0 dB target. Curves are normalized to the median 500–1000 Hz level.
-- Optimize up to 31 RBJ peaking sections. Positive and negative gains are both allowed and fitted as one cascade; each positive PEQ gain is capped at +3 dB. The response is calculated from the complex product of the biquad transfer functions. Preamp attenuation is sized against the maximum magnitude gain of the complete cascade.
+- Optimize up to 31 RBJ peaking sections. Positive and negative gains are both allowed and fitted as one cascade; each positive PEQ gain is capped at +6 dB. The response is calculated from the complex product of the biquad transfer functions. Preamp attenuation is sized against the maximum magnitude gain of the complete cascade.
 - Display the measured, target and predicted responses, the selected PEQ values, the residual RMS error, maximum EQ lift and a recommended preamp attenuation.
 - For an acoustic crossover, select HPF/LPF, Linkwitz–Riley or Butterworth, acoustic frequency and 12/24/36/48 dB/oct. The solver selects the number of digital biquad sections and optimizes their digital frequency and Q against the measured driver response.
 
