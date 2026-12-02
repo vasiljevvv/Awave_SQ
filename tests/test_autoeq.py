@@ -58,6 +58,27 @@ def test_autoeq_caps_each_boost_at_six_db_and_reserves_headroom():
     )
 
 
+def test_autoeq_headroom_peak_matches_dense_cascade_evaluation():
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 360)
+    source = design_biquad("peaking", fs, 1375, q=1.25, gain_db=-5.0)
+    measured = 20 * np.log10(np.maximum(
+        np.abs(cascade_response([source], frequencies, fs)), 1e-12
+    ))
+    solution = optimize_peq(
+        frequencies, measured, np.zeros_like(frequencies), fs,
+        max_filters=8, max_boost_db=6, max_cut_db=12,
+    )
+    dense = np.unique(np.concatenate((
+        np.array([0.0]),
+        np.geomspace(5.0, fs / 2.0, 32768),
+    )))
+    dense_db = 20 * np.log10(np.maximum(
+        np.abs(cascade_response(solution.filters, dense, fs)), 1e-12
+    ))
+    assert solution.peak_correction_db == pytest.approx(float(np.max(dense_db)), abs=1e-8)
+
+
 def test_autoeq_uses_known_input_peak_when_sizing_preamp():
     fs = 48000
     frequencies = np.geomspace(20, 20000, 500)
