@@ -167,6 +167,13 @@ def capture_mmm(
     """Play periodic pink noise and capture mono microphone input simultaneously."""
     if not 5.0 <= duration_seconds <= 180.0:
         raise ValueError("Длительность MMM должна быть от 5 до 180 секунд.")
+    input_info = sd.query_devices(input_device)
+    output_info = sd.query_devices(output_device)
+    if int(input_info.get("hostapi", -1)) != int(output_info.get("hostapi", -2)):
+        raise ValueError(
+            "Для синхронного MMM выберите микрофон и выходное устройство "
+            "через один и тот же аудиодрайвер/Host API (например, оба WASAPI)."
+        )
     sd.check_input_settings(device=input_device, samplerate=sample_rate, channels=1, dtype="float32")
     sd.check_output_settings(device=output_device, samplerate=sample_rate, channels=1, dtype="float32")
 
