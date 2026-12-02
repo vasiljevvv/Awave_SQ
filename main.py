@@ -1268,6 +1268,21 @@ class Window(QMainWindow):
             )
         return frequencies, measured, target, sample_rate, source_name
 
+    def _effective_eq_band(self, sample_rate: int) -> tuple[float, float]:
+        """Return AutoEQ limits clipped to the selected driver's active crossover band."""
+        low_hz = float(self.low.value())
+        high_hz = float(min(self.high.value(), sample_rate / 2.0 - 1.0))
+        if self.cross_hpf_enabled.isChecked():
+            low_hz = max(low_hz, float(self.cross_hpf_frequency.value()))
+        if self.cross_lpf_enabled.isChecked():
+            high_hz = min(high_hz, float(self.cross_lpf_frequency.value()))
+        if not 0 < low_hz < high_hz < sample_rate / 2.0:
+            raise ValueError(
+                f"Рабочая полоса AutoEQ некорректна: {low_hz:.0f}–{high_hz:.0f} Hz. "
+                "Проверьте границы AutoEQ и частоты включённых HPF/LPF."
+            )
+        return low_hz, high_hz
+
     def _target_level_mode_changed(self, _index):
         self.target_level_db.setEnabled(self.target_level_mode.currentData() == "manual")
         self._invalidate_eq_stages("Режим или уровень целевой кривой изменён")
@@ -1310,8 +1325,7 @@ class Window(QMainWindow):
     def recommend_target_level(self):
         try:
             frequencies, measured, target_shape, sample_rate, _ = self._eq_data()
-            low_hz = float(self.low.value())
-            high_hz = float(min(self.high.value(), sample_rate / 2 - 1))
+            low_hz, high_hz = self._effective_eq_band(sample_rate)
             band = (frequencies >= low_hz) & (frequencies <= high_hz)
             if np.count_nonzero(band) < 8:
                 raise ValueError("Недостаточно измерительных точек в диапазоне AutoEQ.")
@@ -1406,8 +1420,7 @@ class Window(QMainWindow):
 
             # PEQ is fitted only after the user has confirmed target level and
             # completed the acoustic crossover stage.
-            low_hz = float(self.low.value())
-            high_hz = float(min(self.high.value(), sample_rate / 2 - 1))
+            low_hz, high_hz = self._effective_eq_band(sample_rate)
             fit_band = (frequencies >= low_hz) & (frequencies <= high_hz)
             if np.count_nonzero(fit_band) < 48:
                 raise ValueError("Недостаточно точек в выбранной полосе AutoEQ.")
@@ -1483,6 +1496,7 @@ class Window(QMainWindow):
             self.eq_status.setText(
                 f"Источник: {source_name}. Кроссовер: {crossover_note}. "
                 f"Уровень цели: {target_level:.1f} dB ({level_note}). "
+                f"Рабочая полоса AutoEQ: {low_hz:.0f}–{high_hz:.0f} Hz. "
                 f"PEQ: {len(solution.filters)} из {self.count.value()}. "
                 f"Ошибка RMS: {solution.error_rms_db:.2f} dB. "
                 f"Пиковая коррекция: {solution.peak_correction_db:.2f} dB; "
