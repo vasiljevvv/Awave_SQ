@@ -331,6 +331,13 @@ class Window(QMainWindow):
             "направленный вверх микрофон от уха к уху, делая круговые движения у каждого уха. "
             "Измеряется один динамик за раз; MMM не измеряет фазу и задержку."
         ))
+        warning = QLabel(
+            "Важно: выбор динамика присваивает измерению имя и папку, но не управляет маршрутизацией DSP. "
+            "Перед запуском вручную отключите остальные динамики, чтобы не измерять их суммарную АЧХ."
+        )
+        warning.setWordWrap(True)
+        warning.setStyleSheet("padding:7px;border:1px solid #c58b35;border-radius:6px")
+        layout.addWidget(warning)
         form = QFormLayout()
         form.setContentsMargins(0, 2, 0, 2)
         form.setHorizontalSpacing(12)
