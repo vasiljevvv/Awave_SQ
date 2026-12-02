@@ -108,6 +108,8 @@ The first calculation engine is now present and connected to the interface:
 - Display the measured, target and predicted responses, the selected PEQ values, the residual RMS error, maximum EQ lift and a recommended preamp attenuation.
 - For an acoustic crossover, select HPF/LPF, Linkwitz–Riley or Butterworth, acoustic frequency and 12/24/36/48 dB/oct. When both HPF and LPF are enabled, their digital sections are jointly optimized against the combined acoustic target rather than sequentially fitted.
 - AutoEQ operates only between the enabled crossover boundaries. Its target includes the intended acoustic crossover magnitude, so PEQ does not try to flatten or undo the designed transition. An unchecked LPF does not limit the high-frequency edge.
+- The user-confirmed target level is locked before crossover synthesis. Changing HPF/LPF invalidates only crossover and downstream PEQ calculations; it does not recalculate or shift the target level.
+- The ideal acoustic crossover curve is normalized to 0 dB median gain in its defined passband before digital-filter optimization. The crossover may add frequency-dependent roll-off at band edges, but it may not introduce a constant gain offset in the passband. A regression check rejects any residual passband shift greater than 0.10 dB.
 
 Important limits of this first iteration:
 
