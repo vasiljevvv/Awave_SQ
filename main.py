@@ -22,6 +22,7 @@ from awavesq.mmm import capture_mmm, list_output_devices
 from awavesq.rew_export import export_mmm_rew
 from awavesq.paths import user_data_dir
 from awavesq.projects import add_measurement, create_project, get_current_project, load_project, safe_folder_name
+from awavesq.car_map import CarSpeakerMap
 
 DARK = """
 QMainWindow,QWidget{background:#151a21;color:#e7edf5;font-family:'Segoe UI';font-size:9pt}
@@ -169,10 +170,10 @@ class MmmWorker(QThread):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("AwaveSQ — Automotive Audio Tuning")
-        self.resize(1000, 680)
-        self.setMinimumSize(820, 560)
-        self.dark = False
+        self.setWindowTitle("AwaveSQ — настройка автомобильной аудиосистемы")
+        self.resize(1180, 760)
+        self.setMinimumSize(900, 620)
+        self.dark = True
         self.devices = []
         self.output_devices = []
         self.calibrations = {}
@@ -187,6 +188,9 @@ class Window(QMainWindow):
         self.target_level_confirmed = False
         self.recommended_target_level = None
         self.project_data = get_current_project()
+        self.selected_speaker_id = None
+        self.selected_speaker_name = ""
+        self.nav_buttons = []
 
         root = QWidget()
         outer = QHBoxLayout(root)
@@ -194,34 +198,49 @@ class Window(QMainWindow):
         outer.setSpacing(8)
         side = QFrame()
         side.setObjectName("side")
-        side.setFixedWidth(165)
+        side.setFixedWidth(205)
         sl = QVBoxLayout(side)
+        sl.setContentsMargins(12, 14, 12, 12)
+        sl.setSpacing(6)
         brand = QLabel("AwaveSQ")
-        brand.setStyleSheet("font-size:22pt;font-weight:700")
+        brand.setStyleSheet("font-size:21pt;font-weight:750;color:#55caff")
         sl.addWidget(brand)
-        sl.addWidget(QLabel("Automotive audio tuning"))
+        sl.addWidget(QLabel("CAR AUDIO WORKSPACE"))
         theme = QComboBox()
         theme.addItems(["Тёмная тема", "Светлая тема"])
-        theme.setCurrentIndex(1)
+        theme.setCurrentIndex(0)
         theme.currentIndexChanged.connect(self.set_theme)
         sl.addWidget(theme)
-        sl.addStretch()
-        sl.addWidget(QLabel("Alpha 0.8.0-alpha"))
+        self.nav_layout = QVBoxLayout()
+        self.nav_layout.setContentsMargins(0, 12, 0, 8)
+        self.nav_layout.setSpacing(5)
+        sl.addLayout(self.nav_layout)
+        sl.addStretch(1)
+        self.project_brief = QLabel("Проект не выбран")
+        self.project_brief.setWordWrap(True)
+        self.project_brief.setStyleSheet("color:#9eafc0;padding:6px;border-top:1px solid #354354")
+        sl.addWidget(self.project_brief)
+        sl.addWidget(QLabel("AwaveSQ 0.8.0-alpha"))
         outer.addWidget(side)
 
         self.tabs = QTabWidget()
+        self.tabs.tabBar().hide()
+        self.tabs.setDocumentMode(True)
+        self.tabs.currentChanged.connect(self._sync_navigation_selection)
         outer.addWidget(self.tabs, 1)
         self.setCentralWidget(root)
         self.setStatusBar(QStatusBar())
-        self.setStyleSheet(LIGHT)
+        self.setStyleSheet(DARK)
 
         self.project_tab()
-        self.measure_tab()
+        self.vehicle_tab()
         self.mic_tab()
         self.mmm_tab()
         self.eq_tab()
         self.phase_tab()
+        self._build_navigation()
         self.refresh_devices()
+        self._refresh_navigation()
 
     def addtab(self, title, widget):
         scroll = QScrollArea()
@@ -254,7 +273,7 @@ class Window(QMainWindow):
         refresh.clicked.connect(self.refresh_devices)
         layout.addWidget(refresh)
         layout.addStretch()
-        self.addtab("Обзор", w)
+        # Device diagnostics are shown in the microphone setup step.
 
     def mic_tab(self):
         w = QWidget()
@@ -286,6 +305,9 @@ class Window(QMainWindow):
         form.addRow("Входной каналов", self.channels)
         form.addRow("Ориентация калибровки", self.orientation)
         layout.addLayout(form)
+        self.device_summary = QLabel("Аудиоустройства ещё не проверены.")
+        self.device_summary.setWordWrap(True)
+        layout.addWidget(self.device_summary)
 
         row = QHBoxLayout()
         refresh = QPushButton("Обновить устройства")
@@ -317,7 +339,7 @@ class Window(QMainWindow):
             "тестовая WAV-запись остаётся сырой."
         ))
         layout.addStretch()
-        self.addtab("Микрофон", w)
+        self.addtab("03 Микрофон", w)
 
     def mmm_tab(self):
         w = QWidget()
@@ -354,6 +376,9 @@ class Window(QMainWindow):
             "Широкополосник — правый", "Широкополосник — левый",
             "Мидбас — правый", "Мидбас — левый", "Сабвуфер", "Другой динамик",
         ])
+        self.mmm_driver_type.setCurrentIndex(-1)
+        self.mmm_driver_type.setEditText("")
+        self.mmm_driver_type.currentTextChanged.connect(self._speaker_text_changed)
         self.mmm_averages = QSpinBox()
         self.mmm_averages.setRange(2, 500)
         self.mmm_averages.setValue(100)
@@ -416,7 +441,7 @@ class Window(QMainWindow):
         configure_frequency_plot(self.mmm_canvas, self.mmm_axes, self.mmm_readout)
         self.mmm_canvas.setMinimumHeight(300)
         layout.addWidget(self.mmm_canvas, 1)
-        self.addtab("MMM", w)
+        self.addtab("04 Измерение", w)
 
     def set_mmm_preset(self, index):
         presets = {0: 100, 1: 100, 2: 80, 3: 80, 4: 50}
@@ -539,6 +564,7 @@ class Window(QMainWindow):
         except Exception as exc:
             self.statusBar().showMessage(f"Измерение сохранено, но журнал проекта не обновлён: {exc}")
         self.mmm_export.setEnabled(True)
+        self._refresh_navigation()
         mask = (result.frequencies_hz >= 20) & (result.frequencies_hz <= 20000)
         self.mmm_axes.clear()
         configure_frequency_plot(self.mmm_canvas, self.mmm_axes, self.mmm_readout)
@@ -808,7 +834,7 @@ class Window(QMainWindow):
         self.cross_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         cl.addWidget(self.cross_table)
         layout.insertWidget(layout.indexOf(run), cross)
-        self.addtab("1. Цель + кроссовер", w)
+        self.addtab("05 Цель и кроссовер", w)
 
         p = QWidget()
         pl = QVBoxLayout(p)
@@ -819,7 +845,7 @@ class Window(QMainWindow):
             for col in range(1, 4):
                 self.peq.setItem(row, col, QTableWidgetItem("0"))
         pl.addWidget(self.peq)
-        self.addtab("PEQ", p)
+        self.addtab("06 AutoEQ и PEQ", p)
 
     def load_eq_measurement(self):
         if not self.project_data:
@@ -864,11 +890,13 @@ class Window(QMainWindow):
             })
             self.refresh_project_display()
             self.eq_measurement = (frequencies, response, f"{driver} — {source_path.name}")
+            self._select_speaker_by_name(driver, navigate=False)
             self._invalidate_eq_stages("Измерение изменено")
             self.eq_source_status.setText(f"Источник АЧХ: {driver} — {source_path.name}")
             self.crossover_source_status.setText(f"Источник АЧХ: {driver} — {source_path.name}")
             self._preview_eq_plot()
             self.statusBar().showMessage(f"Измерение REW импортировано в проект: {destination}")
+            self._refresh_navigation()
         except Exception as exc:
             QMessageBox.critical(self, "Ошибка загрузки АЧХ", str(exc))
 
@@ -1000,6 +1028,7 @@ class Window(QMainWindow):
             )
             self.confirm_level_button.setText("✓ Уровень подтверждён")
             self._preview_eq_plot()
+            self._refresh_navigation()
         except Exception as exc:
             QMessageBox.warning(self, "Ошибка подтверждения уровня", str(exc))
 
@@ -1114,6 +1143,7 @@ class Window(QMainWindow):
                 f"рекомендуемый preamp: {solution.recommended_preamp_db:.2f} dB. "
                 f"{solution.message}"
             )
+            self._refresh_navigation()
         except Exception as exc:
             self.autoeq_run_button.setText("3. Выполнить AutoEQ")
             self.autoeq_run_button.setEnabled(True)
@@ -1240,6 +1270,7 @@ class Window(QMainWindow):
                     "Это амплитудная оптимизация; фаза и суммирование полос требуют "
                     "комплексных sweep-измерений."
                 )
+            self._refresh_navigation()
         except Exception as exc:
             self.cross_run_button.setText("Рассчитать акустический кроссовер")
             self.cross_run_button.setEnabled(True)
@@ -1349,7 +1380,7 @@ class Window(QMainWindow):
         layout.addWidget(self.sweep_status)
         layout.addStretch()
         self.update_sweep_route_preview()
-        self.addtab("Сведение", w)
+        self.addtab("07 Сведение", w)
 
     def update_sweep_route_preview(self, index=None):
         if not hasattr(self, "sweep_steps"):
@@ -1479,7 +1510,7 @@ class Window(QMainWindow):
         layout.addWidget(self.project_measurements)
         layout.addStretch()
         self.refresh_project_display()
-        self.addtab("Проект", w)
+        self.addtab("01 Проект", w)
 
     def browse_project_parent(self):
         current = self.project_parent_edit.text().strip() or str(Path.home())
@@ -1505,6 +1536,8 @@ class Window(QMainWindow):
             self.project_data["project_dir"] = str(parent / manifest["folder_name"])
             self.refresh_project_display()
             self.statusBar().showMessage(f"Создан проект: {self.project_data['project_dir']}")
+            self._refresh_navigation()
+            self.tabs.setCurrentIndex(1)
             QMessageBox.information(
                 self, "Проект создан",
                 f"Папка проекта создана:\n{self.project_data['project_dir']}\n\n"
@@ -1523,6 +1556,8 @@ class Window(QMainWindow):
             self.project_data = load_project(folder)
             self.refresh_project_display()
             self.statusBar().showMessage(f"Открыт проект: {folder}")
+            self._refresh_navigation()
+            self.tabs.setCurrentIndex(1)
         except Exception as exc:
             QMessageBox.critical(self, "Не удалось открыть проект", str(exc))
 
@@ -1534,6 +1569,9 @@ class Window(QMainWindow):
                 "Активный проект не выбран. MMM и импорт REW заблокированы до создания или открытия проекта."
             )
             self.project_measurements.setText("Измерения: —")
+            if hasattr(self, "project_brief"):
+                self.project_brief.setText("Проект не выбран")
+            self._refresh_navigation()
             return
         project_dir = Path(self.project_data["project_dir"])
         try:
@@ -1550,6 +1588,9 @@ class Window(QMainWindow):
                 "Структура: Measurements/MMM, Measurements/REW, Exports, Targets, "
                 "Calibration, Diagnostics, Reports"
             )
+            if hasattr(self, "project_brief"):
+                self.project_brief.setText(f"АКТИВНЫЙ ПРОЕКТ\n{manifest.get('project_name', project_dir.name)}")
+            self._refresh_navigation()
         except Exception as exc:
             self.project_status.setText(f"Ошибка чтения проекта: {exc}")
             self.project_measurements.setText("Журнал измерений недоступен.")
