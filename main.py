@@ -1248,6 +1248,7 @@ class Window(QMainWindow):
             self.cross_run_button.setEnabled(True)
             self.autoeq_run_button.setEnabled(False)
             self.crossover_solution = None
+            self.eq_solution = None
             self.target_level_status.setText(
                 f"✓ Уровень цели подтверждён: {level:.1f} dB. Следующий этап — настройка акустического кроссовера."
             )
@@ -1376,6 +1377,7 @@ class Window(QMainWindow):
 
     def run_acoustic_crossover(self):
         self.eq_solution = None
+        self._refresh_navigation()
         self.cross_run_button.setText("Расчёт кроссовера…")
         self.cross_run_button.setEnabled(False)
         QApplication.processEvents()
@@ -1500,6 +1502,7 @@ class Window(QMainWindow):
         except Exception as exc:
             self.cross_run_button.setText("Рассчитать акустический кроссовер")
             self.cross_run_button.setEnabled(True)
+            self._refresh_navigation()
             QMessageBox.critical(self, "Ошибка синтеза кроссовера", str(exc))
 
     def phase_tab(self):
