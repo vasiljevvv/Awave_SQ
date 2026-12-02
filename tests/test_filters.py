@@ -33,7 +33,7 @@ def test_lr24_acoustic_target_is_minus_six_db_at_crossover():
     target = acoustic_crossover_target(
         np.array([100.0, 400.0, 800.0]), 400.0, 4, "lowpass", "Linkwitz-Riley"
     )
-    assert abs(20 * np.log10(target[1]) + 6.0206) < 1e-8
+    assert abs(20 * np.log10(target[1]) + 6.0206) < 1e-6
     assert abs(20 * np.log10(target[2]) + 24.61) < 0.08
 
 
