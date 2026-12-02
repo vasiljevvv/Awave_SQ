@@ -29,7 +29,7 @@ This is an early measurement build. MMM capture is implemented as an experimenta
 
 ### MMM limitations in this alpha
 
-- The curve is normalized to the median 500–1000 Hz level. It is a relative response, not an absolute SPL measurement.
+- The displayed MMM curve is normalized to a driver-appropriate reference band (wideband/rear: 500–1000 Hz; midbass: 150–300 Hz; subwoofer: 30–60 Hz). It is a relative response, not an absolute SPL measurement.
 - MMM is magnitude-only. It does not produce impulse response, phase, group delay or acoustic delay.
 - The first implementation uses one microphone input channel and one output channel.
 - For duplex capture, input and output devices must use the same PortAudio Host API (for example, both WASAPI).
@@ -72,7 +72,7 @@ After a successful MMM measurement, use **Экспорт пакета для REW
 
 - Synchronized stereo IEEE-float32 WAV: channel 1 is the exact digital stimulus sent to the output, channel 2 is the raw microphone input.
 - Separate float32 WAV files for the stimulus and microphone input. Samples are not normalized, resampled, compressed or denoised during export.
-- Three two-column frequency/magnitude text files (raw, microphone-calibrated and 500–1000 Hz normalized), limited to 20 Hz–20 kHz. They contain no phase column because MMM does not measure phase.
+- Three two-column frequency/magnitude text files (raw, microphone-calibrated and speaker-band normalized), limited to 20 Hz–20 kHz. They contain no phase column because MMM does not measure phase.
 - `metadata.json` with device/host API, sample rate, duration, signal levels, calibration selection, segment count and capture warnings.
 - The selected microphone calibration file, when its source file is still accessible.
 
