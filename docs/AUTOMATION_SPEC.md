@@ -172,6 +172,31 @@ Automation is accepted only when tests demonstrate:
 - measurable improvement toward the selected target without excessive boosts or loss of headroom;
 - reproducible before/after verification and recoverable project history.
 
+
+## 8.1 AEC preset diagnostics and report export
+
+Provide a dedicated **AEC Diagnostics** utility in a future Windows build so users can prepare consistent diagnostic packages for analysis of Awave DSP preset files.
+
+- Allow importing one or multiple `.aec` files and assigning optional human-readable labels/notes to each file.
+- Preserve every imported original byte-for-byte. Diagnostics must never modify or overwrite source files.
+- Generate a ZIP report package containing:
+  - original AEC files, with their original filenames;
+  - a UTF-8 JSON manifest with file names, byte sizes, SHA-256 hashes, import timestamps, user labels, and application/report version;
+  - format-detection results, clearly distinguishing confirmed structure from hypotheses;
+  - safe textual metadata and any fields that the parser can reliably decode;
+  - when useful, Base64-decoded or decompressed candidate payloads, each clearly labelled with the transformation applied and its validation status;
+  - binary comparison results for selected file pairs, including common-prefix/suffix lengths, changed byte ranges, offsets, and concise hex context;
+  - optional normalized comparison output that separates likely variable metadata from repeatable structural changes, but only when the classification is evidence-based.
+- Support comparison of multiple preset versions and user-defined change descriptions (for example: one PEQ gain changed, delay changed, filter enabled/disabled).
+- Include a clear report of parser limitations, unknown regions, checksum/signature uncertainty, and any transformations that failed validation. Never label encrypted, compressed, or unknown data as decoded settings without proof.
+- Provide both a human-readable HTML or PDF summary and a machine-readable JSON manifest/diff so the analysis can be continued programmatically.
+- Offer a single **Create AEC diagnostic report** action; let the user choose files and destination, then package the results automatically.
+- Exclude passwords, account credentials, device identifiers not needed for analysis, and unrelated personal data. Do not attempt to bypass access controls or password protection.
+- Keep diagnostic reporting separate from DSP preset writing. Report generation is read-only and must not imply that an AEC file can be edited or safely rewritten.
+- Add synthetic test fixtures for identical files, one-byte changes, known field changes, reordered/variable metadata, malformed Base64, and truncated files. Verify hashes and byte offsets against independent test calculations.
+
+This report feature is intended to make future reverse-engineering sessions reproducible: the same source files and report should provide the same hashes, byte-level differences, and parser observations across application versions.
+
 ## Implementation priority
 
 1. USB microphone discovery, calibration, level/SNR checks, stable recording, and guided capture.
