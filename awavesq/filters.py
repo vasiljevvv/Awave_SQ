@@ -343,16 +343,9 @@ def synthesize_acoustic_crossover(
                     )
 
                 def residual_lr(parameters: np.ndarray) -> np.ndarray:
-                    sections = build_lr(parameters)
-                    response = cascade_response(sections, fit_f, sample_rate)
+                    response = cascade_response(build_lr(parameters), fit_f, sample_rate)
                     predicted = fit_measured + 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
-                    local_error = (predicted - fit_target) * weights
-                    reference_response = cascade_response(sections, frequencies[reference], sample_rate)
-                    reference_db = 20.0 * np.log10(np.maximum(np.abs(reference_response), 1e-12))
-                    anchor_error = float(np.median(
-                        normalized_measured[reference] + reference_db - target_db[reference]
-                    ))
-                    return np.concatenate((local_error, np.asarray([2.0 * anchor_error])))
+                    return (predicted - fit_target) * weights
 
                 if selected_q:
                     result = least_squares(
@@ -398,16 +391,9 @@ def synthesize_acoustic_crossover(
             upper = np.tile([np.log(min(sample_rate * 0.45, acoustic_frequency_hz * 4.0)), np.log(min(max_q, 15.0))], section_count)
 
             def residual(parameters: np.ndarray) -> np.ndarray:
-                sections = build(parameters, section_count)
-                response = cascade_response(sections, fit_f, sample_rate)
+                response = cascade_response(build(parameters, section_count), fit_f, sample_rate)
                 predicted = fit_measured + 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
-                local_error = (predicted - fit_target) * weights
-                reference_response = cascade_response(sections, frequencies[reference], sample_rate)
-                reference_db = 20.0 * np.log10(np.maximum(np.abs(reference_response), 1e-12))
-                anchor_error = float(np.median(
-                    normalized_measured[reference] + reference_db - target_db[reference]
-                ))
-                return np.concatenate((local_error, np.asarray([2.0 * anchor_error])))
+                return (predicted - fit_target) * weights
 
             result = least_squares(
                 residual, initial, bounds=(lower, upper), method="trf",
@@ -561,16 +547,9 @@ def synthesize_acoustic_bandpass(
             )
 
         def residual_lr(parameters: np.ndarray) -> np.ndarray:
-            sections = build_lr(parameters)
-            response = cascade_response(sections, fit_f, sample_rate)
+            response = cascade_response(build_lr(parameters), fit_f, sample_rate)
             response_db = 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
-            local_error = (fit_measured + response_db - fit_target) * weights
-            reference_response = cascade_response(sections, frequencies[reference], sample_rate)
-            reference_db = 20.0 * np.log10(np.maximum(np.abs(reference_response), 1e-12))
-            anchor_error = float(np.median(
-                normalized_measured[reference] + reference_db - target_db[reference]
-            ))
-            return np.concatenate((local_error, np.asarray([2.0 * anchor_error])))
+            return (fit_measured + response_db - fit_target) * weights
 
         result = least_squares(
             residual_lr,
@@ -616,16 +595,9 @@ def synthesize_acoustic_bandpass(
                     upper.extend([np.log(min(sample_rate * 0.45, lowpass_frequency_hz * 4.0)), np.log(max_q)])
 
                 def residual(parameters: np.ndarray) -> np.ndarray:
-                    sections = build(parameters, hp_count, lp_count)
-                    response = cascade_response(sections, fit_f, sample_rate)
+                    response = cascade_response(build(parameters, hp_count, lp_count), fit_f, sample_rate)
                     response_db = 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
-                    local_error = (fit_measured + response_db - fit_target) * weights
-                    reference_response = cascade_response(sections, frequencies[reference], sample_rate)
-                    reference_db = 20.0 * np.log10(np.maximum(np.abs(reference_response), 1e-12))
-                    anchor_error = float(np.median(
-                        normalized_measured[reference] + reference_db - target_db[reference]
-                    ))
-                    return np.concatenate((local_error, np.asarray([2.0 * anchor_error])))
+                    return (fit_measured + response_db - fit_target) * weights
 
                 result = least_squares(
                     residual, np.asarray(initial), bounds=(np.asarray(lower), np.asarray(upper)),
