@@ -1849,7 +1849,7 @@ class Window(QMainWindow):
                         frequencies, measured, sample_rate,
                         hp[2], hp[1], lp[2], lp[1],
                         str(self.cross_family.currentData()),
-                        fit_band_hz=self._effective_eq_band(sample_rate),
+                        fit_band_hz=(float(self.low.value()), min(float(self.high.value()), sample_rate / 2.0 - 1.0)),
                         reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
                     )
                 else:
@@ -1857,7 +1857,7 @@ class Window(QMainWindow):
                     solution = synthesize_acoustic_crossover(
                         frequencies, measured, sample_rate, cutoff, order,
                         alignment, str(self.cross_family.currentData()),
-                        fit_band_hz=self._effective_eq_band(sample_rate),
+                        fit_band_hz=(float(self.low.value()), min(float(self.high.value()), sample_rate / 2.0 - 1.0)),
                         reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
                     )
                 if not solution.success:
