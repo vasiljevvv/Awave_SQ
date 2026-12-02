@@ -9,6 +9,29 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 
+def default_crossover_settings(speaker_id: str) -> dict[str, Any]:
+    """Conservative starting crossovers for the known AwaveSQ vehicle layout."""
+    defaults = {
+        "wide_l": (True, 4, 400, False, 4, 20000),
+        "wide_r": (True, 4, 400, False, 4, 20000),
+        "mid_l": (True, 4, 70, True, 4, 400),
+        "mid_r": (True, 4, 70, True, 4, 400),
+        "sub": (True, 4, 20, True, 4, 70),
+        # Rear-fill starting point only; confirm against the installed rear
+        # drivers and measured response before using it.
+        "rear_l": (True, 4, 300, True, 4, 5000),
+        "rear_r": (True, 4, 300, True, 4, 5000),
+    }
+    hpf_on, hpf_order, hpf_hz, lpf_on, lpf_order, lpf_hz = defaults.get(
+        str(speaker_id), (False, 4, 20, False, 4, 20000)
+    )
+    return {
+        "hpf_enabled": hpf_on, "hpf_order": hpf_order, "hpf_frequency_hz": hpf_hz,
+        "lpf_enabled": lpf_on, "lpf_order": lpf_order, "lpf_frequency_hz": lpf_hz,
+        "family": "Linkwitz-Riley",
+    }
+
+
 @dataclass
 class SpeakerWorkflowState:
     speaker_id: str
