@@ -239,13 +239,10 @@ def synthesize_acoustic_crossover(
     log_f = np.log(np.maximum(fit_f, 1e-9))
     spacing = np.gradient(log_f)
     weights = np.sqrt(spacing / np.mean(spacing))
-    section_count = _target_section_count(acoustic_order)
     digital_kind = "highpass" if alignment == "highpass" else "lowpass"
-    initial = np.tile([np.log(acoustic_frequency_hz), np.log(1 / np.sqrt(2))], section_count)
-    lower = np.tile([np.log(max(10.0, acoustic_frequency_hz / 4.0)), np.log(0.25)], section_count)
-    upper = np.tile([np.log(min(sample_rate * 0.45, acoustic_frequency_hz * 4.0)), np.log(max_q)], section_count)
+    max_sections = _target_section_count(acoustic_order)
 
-    def build(parameters: np.ndarray) -> tuple[Biquad, ...]:
+    def build(parameters: np.ndarray, section_count: int) -> tuple[Biquad, ...]:
         result = []
         for index in range(section_count):
             fc = float(np.exp(parameters[index * 2]))
@@ -253,16 +250,36 @@ def synthesize_acoustic_crossover(
             result.append(design_biquad(digital_kind, sample_rate, fc, q))
         return tuple(result)
 
-    def residual(parameters: np.ndarray) -> np.ndarray:
-        response = cascade_response(build(parameters), fit_f, sample_rate)
-        predicted = fit_measured + 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
-        return (predicted - fit_target) * weights
+    candidates = []
+    for section_count in range(max_sections + 1):
+        if section_count == 0:
+            filters = tuple()
+            response = np.ones_like(fit_f, dtype=np.complex128)
+            predicted = fit_measured.copy()
+            weighted_rms = float(np.sqrt(np.mean(((predicted - fit_target) * weights) ** 2)))
+            candidates.append((weighted_rms, filters, True, "No digital filter required."))
+            continue
 
-    result = least_squares(
-        residual, initial, bounds=(lower, upper), method="trf",
-        max_nfev=1600, ftol=1e-10, xtol=1e-10, gtol=1e-10,
-    )
-    filters = build(result.x)
+        initial = np.tile([np.log(acoustic_frequency_hz), np.log(1 / np.sqrt(2))], section_count)
+        lower = np.tile([np.log(max(10.0, acoustic_frequency_hz / 4.0)), np.log(0.25)], section_count)
+        upper = np.tile([np.log(min(sample_rate * 0.45, acoustic_frequency_hz * 4.0)), np.log(max_q)], section_count)
+
+        def residual(parameters: np.ndarray) -> np.ndarray:
+            response = cascade_response(build(parameters, section_count), fit_f, sample_rate)
+            predicted = fit_measured + 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
+            return (predicted - fit_target) * weights
+
+        result = least_squares(
+            residual, initial, bounds=(lower, upper), method="trf",
+            max_nfev=1600, ftol=1e-10, xtol=1e-10, gtol=1e-10,
+        )
+        filters = build(result.x, section_count)
+        weighted_rms = float(np.sqrt(np.mean(residual(result.x) ** 2)))
+        # A small complexity cost prefers the simpler implementation when
+        # two candidates have effectively identical acoustic accuracy.
+        candidates.append((weighted_rms + 0.03 * section_count, filters, bool(result.success), str(result.message)))
+
+    _, filters, fit_success, fit_message = min(candidates, key=lambda item: item[0])
     full_response = cascade_response(filters, frequencies, sample_rate)
     predicted_db = normalized_measured + 20.0 * np.log10(np.maximum(np.abs(full_response), 1e-12))
     error = predicted_db[fit_mask] - target_db[fit_mask]
@@ -277,6 +294,6 @@ def synthesize_acoustic_crossover(
         target_db=target_db,
         predicted_db=predicted_db,
         error_rms_db=rms,
-        success=bool(result.success),
-        message=str(result.message),
+        success=fit_success,
+        message=fit_message,
     )
