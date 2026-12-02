@@ -308,11 +308,10 @@ class Window(QMainWindow):
             ("02", "Автомобиль и динамики", 1),
             ("03", "Микрофон", 2),
             ("04", "Измерение (MMM / REW)", 3),
-            ("05", "Цель и кроссовер", 4),
-            ("06", "AutoEQ / PEQ", 5),
-            ("07", "Контроль после AutoEQ", 6),
-            ("08", "Выравнивание уровня", 7),
-            ("09", "Sweep / временная опора", 8),
+            ("05", "Цель, кроссовер и AutoEQ", 4),
+            ("06", "Контроль после AutoEQ", 5),
+            ("07", "Выравнивание уровня", 6),
+            ("08", "Sweep / временная опора", 7),
         ]
         for number, label, page_index in items:
             button = QPushButton(f"{number}   {label}")
@@ -344,20 +343,14 @@ class Window(QMainWindow):
                 return False, "Сначала выполните MMM или импортируйте REW-файл на предыдущем этапе."
             return True, ""
         if index == 5:
-            if not self.target_level_confirmed or self.crossover_solution is None:
-                return False, "Сначала подтвердите уровень целевой кривой и рассчитайте кроссовер."
             if self.eq_solution is None:
-                return False, "Сначала выполните AutoEQ на предыдущем этапе."
+                return False, "Сначала выполните AutoEQ для выбранного динамика."
             return True, ""
         if index == 6:
-            if self.eq_solution is None:
-                return False, "Сначала завершите AutoEQ для выбранного динамика."
-            return True, ""
-        if index == 7:
             if self.eq_solution is None or self.validation_report is None or not self.validation_report.passed:
                 return False, "Сначала подтвердите соответствие АЧХ контрольным MMM-измерением."
             return True, ""
-        if index == 8:
+        if index == 7:
             if self.eq_solution is None:
                 return False, "Сначала завершите AutoEQ."
             return True, ""
@@ -371,11 +364,10 @@ class Window(QMainWindow):
             1: bool(self.selected_speaker_id),
             2: self.mic.currentData() is not None if hasattr(self, "mic") else False,
             3: bool(self.eq_measurement),
-            4: bool(self.target_level_confirmed and self.crossover_solution is not None),
-            5: bool(self.eq_solution),
-            6: bool(self.validation_report is not None and self.validation_report.passed),
-            7: bool(self.eq_solution is not None and getattr(self, 'level_alignment_applied', False)),
-            8: False,
+            4: bool(self.target_level_confirmed and self.crossover_solution is not None and self.eq_solution is not None),
+            5: bool(self.validation_report is not None and self.validation_report.passed),
+            6: bool(self.eq_solution is not None and getattr(self, 'level_alignment_applied', False)),
+            7: False,
         }
         for index, button, number, label in self.nav_buttons:
             allowed, reason = self._can_enter_stage(index)
@@ -1120,8 +1112,9 @@ class Window(QMainWindow):
             QMessageBox.critical(self, "Ошибка экспорта", str(exc))
     def on_mmm_failed(self, message):
         self.mmm_status.setText(f"MMM не завершено: {message}")
-        if hasattr(self, "validation_status") and self.validation_requested:
+        if hasattr(self, "validation_status") and (self.pending_mmm_context or {}).get("capture_mode") == "validation":
             self.validation_status.setText(f"Контрольное MMM не завершено: {message}")
+            self.validation_measure_button.setEnabled(True)
 
     def on_mmm_worker_finished(self):
         worker = self.sender()
@@ -1131,6 +1124,8 @@ class Window(QMainWindow):
         self.mmm_start.setEnabled(True)
         self.mmm_start.setText("Начать MMM")
         self.mmm_stop.setEnabled(False)
+        if hasattr(self, "validation_measure_button"):
+            self.validation_measure_button.setEnabled(True)
         for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_averages, self.mmm_driver_type, self.rew_import_button):
             control.setEnabled(True)
         if worker is not None:
@@ -1598,6 +1593,12 @@ class Window(QMainWindow):
         self._refresh_navigation()
 
     def _invalidate_eq_stages(self, reason):
+        self.validation_report = None
+        self.validation_payload = None
+        if hasattr(self, "validation_correct_button"):
+            self.validation_correct_button.setEnabled(False)
+        if hasattr(self, "validation_status"):
+            self.validation_status.setText("Цель, измерение или кроссовер изменены. Требуется новый AutoEQ и контроль.")
         self.target_level_confirmed = False
         self.recommended_target_level = None
         self.crossover_solution = None
@@ -1707,6 +1708,8 @@ class Window(QMainWindow):
 
     def run_autoeq(self):
         # A failed rerun must never leave a stale prior solution visible or valid.
+        self.validation_report = None
+        self.validation_payload = None
         self.eq_solution = None
         if hasattr(self, "level_alignment_apply_button"):
             self.level_alignment_apply_button.setEnabled(False)
