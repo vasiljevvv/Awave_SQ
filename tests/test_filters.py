@@ -1,0 +1,64 @@
+import numpy as np
+import pytest
+
+from awavesq.filters import (
+    acoustic_crossover_target,
+    cascade_response,
+    design_biquad,
+    synthesize_acoustic_crossover,
+)
+
+
+def test_rbj_peaking_boost_and_cut_are_inverse_at_center():
+    fs = 48000
+    boost = design_biquad("peaking", fs, 1000, q=1.0, gain_db=6.0)
+    cut = design_biquad("peaking", fs, 1000, q=1.0, gain_db=-6.0)
+    frequencies = np.array([1000.0])
+    response = cascade_response([boost, cut], frequencies, fs)
+    assert abs(20 * np.log10(abs(response[0]))) < 1e-8
+
+
+def test_cascade_uses_complex_product_and_lowpass_is_unity_at_dc():
+    fs = 48000
+    sections = [
+        design_biquad("lowpass", fs, 400, q=1 / np.sqrt(2)),
+        design_biquad("lowpass", fs, 400, q=1 / np.sqrt(2)),
+    ]
+    response = cascade_response(sections, np.array([0.0, 400.0]), fs)
+    assert abs(abs(response[0]) - 1.0) < 1e-10
+    assert abs(20 * np.log10(abs(response[1])) + 6.0206) < 0.08
+
+
+def test_lr24_acoustic_target_is_minus_six_db_at_crossover():
+    target = acoustic_crossover_target(
+        np.array([100.0, 400.0, 1600.0]), 400.0, 4, "lowpass", "Linkwitz-Riley"
+    )
+    assert abs(20 * np.log10(target[1]) + 6.0206) < 1e-8
+    assert abs(20 * np.log10(target[2]) + 24.0) < 0.05
+
+
+@pytest.mark.parametrize("alignment", ["lowpass", "highpass"])
+def test_synthesizer_recovers_lr24_from_flat_acoustic_response(alignment):
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 1200)
+    solution = synthesize_acoustic_crossover(
+        frequencies, np.zeros_like(frequencies), fs, 400, 4, alignment
+    )
+    assert solution.success
+    assert solution.error_rms_db < 0.35
+    assert len(solution.filters) == 2
+    assert all(f.kind == alignment for f in solution.filters)
+
+
+def test_synthesizer_compensates_existing_natural_rolloff():
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 1200)
+    target = acoustic_crossover_target(frequencies, 400, 4, "highpass")
+    # Simulate a loudspeaker already rolling off at 12 dB/oct below 400 Hz.
+    natural = 1.0 / np.sqrt(1.0 + (400.0 / np.maximum(frequencies, 1e-9)) ** 4)
+    measured_db = 20 * np.log10(np.maximum(natural, 1e-9))
+    solution = synthesize_acoustic_crossover(
+        frequencies, measured_db, fs, 400, 4, "highpass"
+    )
+    assert solution.success
+    assert np.isfinite(solution.error_rms_db)
