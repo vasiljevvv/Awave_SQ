@@ -2168,13 +2168,15 @@ class Window(QMainWindow):
             frequencies, _raw_measured = self.validation_payload
             measured = self.validation_report.measured_smoothed_db
             solution = reoptimize_from_validation(
-                frequencies, measured, self.validation_report.target_db,
+                frequencies, measured,
+                np.interp(np.log(frequencies), np.log(self.eq_solution.frequencies_hz), self.eq_solution.target_db),
                 np.interp(np.log(frequencies), np.log(self.eq_solution.frequencies_hz), self.eq_solution.predicted_db),
                 np.interp(np.log(frequencies), np.log(self.crossover_solution.frequencies_hz), self.crossover_solution.predicted_db),
                 int(self.rate.currentText()), max_filters=int(self.count.value()),
                 min_frequency_hz=self._effective_eq_band(int(self.rate.currentText()))[0],
                 max_frequency_hz=self._effective_eq_band(int(self.rate.currentText()))[1],
                 max_boost_db=float(self.eq_boost.value()), max_cut_db=float(self.eq_cut.value()),
+                reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
             )
             if not solution.success:
                 raise RuntimeError("Оптимизатор не подтвердил сходимость: " + solution.message)
@@ -2208,7 +2210,7 @@ class Window(QMainWindow):
         intro = QLabel(
             "Это независимая физическая проверка, а не повторный расчёт модели. Сначала перенесите "
             "текущий кроссовер и полный набор PEQ в DSP. Выполните новое MMM при тех же громкости, "
-            "маршрутизации, положении микрофона и калибровке. Целевая кривая и её уровень фиксированы."
+            "маршрутизации, положении микрофона и калибровке. Форма целевой кривой фиксирована; абсолютный SPL проверяется отдельно."
         )
         intro.setWordWrap(True)
         layout.addWidget(intro)
