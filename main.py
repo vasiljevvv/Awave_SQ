@@ -1779,6 +1779,22 @@ class Window(QMainWindow):
             self.update_sweep_route_preview()
         if hasattr(self, "mmm_export"):
             self.mmm_export.setEnabled(False)
+        for axes_name, canvas_name in (
+            ("mmm_axes", "mmm_canvas"), ("eq_axes", "eq_canvas"), ("cross_axes", "cross_canvas")
+        ):
+            axes = getattr(self, axes_name, None)
+            canvas = getattr(self, canvas_name, None)
+            if axes is not None and canvas is not None:
+                axes.clear()
+                canvas.draw_idle()
+        if hasattr(self, "peq"):
+            self.peq.setRowCount(31)
+            for row in range(31):
+                for col, value in enumerate((str(row + 1), "0", "0", "0")):
+                    self.peq.setItem(row, col, QTableWidgetItem(value))
+        if hasattr(self, "eq_status"):
+            self.eq_status.setText("Расчёт ещё не выполнялся.")
+            self.cross_status.setText("Расчёт кроссовера ещё не выполнялся.")
         self._refresh_navigation()
 
     def create_new_project(self):
