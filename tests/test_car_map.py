@@ -2,7 +2,9 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QImage
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from awavesq.car_map import CarSpeakerMap
@@ -37,3 +39,21 @@ def test_car_map_paint_event_renders_without_python_override_error():
     assert not image.isNull()
     assert set(widget._points) == set(CarSpeakerMap.SPEAKERS)
     widget.close()
+
+
+
+def test_car_map_hotspot_click_selects_the_correct_speaker():
+    app = QApplication.instance() or QApplication([])
+    widget = CarSpeakerMap()
+    widget.resize(520, 700)
+    widget.show()
+    app.processEvents()
+    center, _hit_radius = widget._points["wide_l"]
+    QTest.mouseClick(
+        widget,
+        Qt.MouseButton.LeftButton,
+        pos=QPoint(round(center.x()), round(center.y())),
+    )
+    assert widget.selected_id == "wide_l"
+    widget.close()
+    app.processEvents()
