@@ -106,7 +106,7 @@ def test_bandpass_prediction_equals_absolute_measurement_plus_real_filter_cascad
 
 
 @pytest.mark.parametrize("alignment", ["lowpass", "highpass"])
-def test_crossover_prediction_preserves_absolute_input_passband_level(alignment):
+def test_single_crossover_prediction_equals_measurement_plus_filter_response(alignment):
     fs = 48000
     frequencies = np.geomspace(20, 20000, 1200)
     input_level_db = -8.0
@@ -115,15 +115,10 @@ def test_crossover_prediction_preserves_absolute_input_passband_level(alignment)
         frequencies, measured, fs, 400, 4, alignment
     )
     assert solution.success
-    if alignment == "highpass":
-        passband = (frequencies >= 800) & (frequencies <= 2000)
-    else:
-        passband = (frequencies >= 60) & (frequencies <= 180)
-    # A unity-passband digital crossover must not silently normalize away
-    # the measured speaker's absolute level.
-    assert np.median(solution.predicted_db[passband]) == pytest.approx(
-        input_level_db, abs=0.15
-    )
+    cascade_db = 20 * np.log10(np.maximum(
+        np.abs(cascade_response(solution.filters, frequencies, fs)), 1e-12
+    ))
+    np.testing.assert_allclose(solution.predicted_db, measured + cascade_db, atol=1e-9)
 
 
 def test_synthesizer_compensates_existing_natural_rolloff():
