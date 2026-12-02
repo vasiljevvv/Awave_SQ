@@ -1118,6 +1118,7 @@ class Window(QMainWindow):
             self._preview_eq_plot()
             self.statusBar().showMessage(f"Измерение REW импортировано в проект: {destination}")
             self._refresh_navigation()
+            self.tabs.setCurrentIndex(4)
         except Exception as exc:
             QMessageBox.critical(self, "Ошибка загрузки АЧХ", str(exc))
 
@@ -1176,11 +1177,13 @@ class Window(QMainWindow):
 
     def _invalidate_crossover_stage(self):
         self.crossover_solution = None
+        self.eq_solution = None
         if hasattr(self, "autoeq_run_button"):
             self.autoeq_run_button.setEnabled(False)
             self.cross_run_button.setText("Рассчитать акустический кроссовер")
             self.autoeq_run_button.setText("3. Выполнить AutoEQ")
             self.cross_status.setText("Параметры кроссовера изменены. Пересчитайте кроссовер.")
+        self._refresh_navigation()
 
     def _invalidate_eq_stages(self, reason):
         self.target_level_confirmed = False
@@ -1372,6 +1375,7 @@ class Window(QMainWindow):
             QMessageBox.critical(self, "Ошибка последовательного расчёта", str(exc))
 
     def run_acoustic_crossover(self):
+        self.eq_solution = None
         self.cross_run_button.setText("Расчёт кроссовера…")
         self.cross_run_button.setEnabled(False)
         QApplication.processEvents()
