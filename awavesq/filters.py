@@ -198,7 +198,7 @@ def synthesize_acoustic_crossover(
     acoustic_order: int = 4,
     alignment: Alignment = "highpass",
     family: str = "Linkwitz-Riley",
-    max_q: float = 3.0,
+    max_q: float = 15.0,
 ) -> CrossoverSolution:
     """Fit a cascade of digital RBJ sections to an acoustic magnitude target.
 
