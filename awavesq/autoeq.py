@@ -9,6 +9,32 @@ from scipy.optimize import least_squares
 from .filters import Biquad, cascade_response, design_biquad, quantize_a10d_biquad
 
 
+def effective_eq_band(
+    user_low_hz: float,
+    user_high_hz: float,
+    sample_rate: int,
+    *,
+    hpf_enabled: bool = False,
+    hpf_frequency_hz: float = 0.0,
+    lpf_enabled: bool = False,
+    lpf_frequency_hz: float = 0.0,
+) -> tuple[float, float]:
+    """Intersect the user-selected EQ range with enabled crossover passband edges."""
+    if sample_rate < 8000:
+        raise ValueError("Частота дискретизации должна быть не ниже 8 кГц.")
+    low_hz = float(user_low_hz)
+    high_hz = min(float(user_high_hz), sample_rate / 2.0 - 1.0)
+    if hpf_enabled:
+        low_hz = max(low_hz, float(hpf_frequency_hz))
+    if lpf_enabled:
+        high_hz = min(high_hz, float(lpf_frequency_hz))
+    if not np.isfinite(low_hz) or not np.isfinite(high_hz) or not 0 < low_hz < high_hz < sample_rate / 2.0:
+        raise ValueError(
+            f"Рабочая полоса AutoEQ некорректна: {low_hz:.0f}–{high_hz:.0f} Hz."
+        )
+    return low_hz, high_hz
+
+
 @dataclass(frozen=True)
 class AutoEQSolution:
     filters: tuple[Biquad, ...]
