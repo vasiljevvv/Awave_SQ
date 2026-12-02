@@ -1,0 +1,80 @@
+"""Independent, serializable tuning state for each loudspeaker.
+
+The state machine keeps measurements and derived stages isolated per speaker.
+Changing an upstream stage invalidates only dependent results for that speaker.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+
+@dataclass
+class SpeakerWorkflowState:
+    speaker_id: str
+    display_name: str
+    driver_type: str = "custom"
+    model: str = ""
+    measurement: dict[str, Any] | None = None
+    acoustic_crossover: dict[str, Any] | None = None
+    target: dict[str, Any] | None = None
+    digital_crossover: dict[str, Any] | None = None
+    peq: list[dict[str, Any]] = field(default_factory=list)
+    preamp_db: float = 0.0
+    rear_profile: str = "off"
+    geometric_delay_ms: float = 0.0
+    rear_fill_delay_ms: float = 0.0
+
+    def set_measurement(self, measurement: dict[str, Any]) -> None:
+        self.measurement = dict(measurement)
+        self.acoustic_crossover = None
+        self.digital_crossover = None
+        self.peq = []
+        self.preamp_db = 0.0
+
+    def set_acoustic_crossover(self, crossover: dict[str, Any]) -> None:
+        self.acoustic_crossover = dict(crossover)
+        self.digital_crossover = None
+        self.peq = []
+        self.preamp_db = 0.0
+
+    def set_target(self, target: dict[str, Any]) -> None:
+        self.target = dict(target)
+        self.peq = []
+        self.preamp_db = 0.0
+
+    def set_digital_crossover(self, crossover: dict[str, Any]) -> None:
+        self.digital_crossover = dict(crossover)
+        self.peq = []
+        self.preamp_db = 0.0
+
+    def set_equalization(self, filters: list[dict[str, Any]], preamp_db: float) -> None:
+        if self.digital_crossover is None:
+            raise ValueError("Сначала необходимо рассчитать цифровой кроссовер.")
+        if any(float(item.get("gain_db", 0.0)) > 3.000001 for item in filters):
+            raise ValueError("Усиление отдельного PEQ-фильтра не может превышать +3 дБ.")
+        self.peq = [dict(item) for item in filters]
+        self.preamp_db = min(0.0, float(preamp_db))
+
+    def invalidate_from(self, stage: str) -> None:
+        order = ("measurement", "acoustic_crossover", "target", "digital_crossover", "peq")
+        if stage not in order:
+            raise ValueError(f"Неизвестный этап: {stage}")
+        index = order.index(stage)
+        for name in order[index:]:
+            if name == "measurement":
+                self.measurement = None
+            elif name == "peq":
+                self.peq = []
+                self.preamp_db = 0.0
+            else:
+                setattr(self, name, None)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "SpeakerWorkflowState":
+        allowed = cls.__dataclass_fields__.keys()
+        values = {key: value for key, value in payload.items() if key in allowed}
+        return cls(**values)
