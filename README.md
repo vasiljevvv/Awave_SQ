@@ -22,7 +22,7 @@ This is an early measurement build. MMM capture is implemented as an experimenta
 - Save diagnostic recordings and REW export packages inside the active project when one is selected.
 - Use a compact left-side workflow navigator with locked stages; later steps unlock only after the required project, speaker, measurement, crossover and AutoEQ conditions are met.
 - Select one of the configured loudspeakers directly on a clickable top-view car schematic: left/right A-pillar widebands, left/right front-door midbass drivers, and the trunk subwoofer (five selectable positions total).
-- Associate each MMM or imported REW response with the selected speaker and prevent accidental reuse of a response after switching to another speaker.
+- Associate each MMM or imported REW response with the selected speaker and prevent accidental reuse of a response or stale MMM export after switching speakers or projects.
 - Experimental AutoEQ with up to 31 RBJ peaking filters, custom target-curve import, joint boost/cut fitting and a headroom estimate.
 - Experimental magnitude-only acoustic crossover synthesis for Linkwitz–Riley and Butterworth targets (12–48 dB/oct), with automatic digital-section count/frequency/Q selection.
 - Unit tests for calibration parsing/interpolation, pink-noise generation, synthetic MMM spectrum analysis, project management and vehicle speaker mapping.
