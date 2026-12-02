@@ -31,7 +31,7 @@ def optimize_peq(
     min_frequency_hz: float = 20.0,
     max_frequency_hz: float = 20000.0,
     min_q: float = 0.3,
-    max_q: float = 10.0,
+    max_q: float = 15.0,
     max_boost_db: float = 6.0,
     max_cut_db: float = 12.0,
     improvement_threshold_db: float = 0.035,
