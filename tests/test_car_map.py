@@ -2,7 +2,7 @@ from awavesq.car_map import CarSpeakerMap
 
 
 def test_default_vehicle_map_has_expected_speaker_positions():
-    assert set(CarSpeakerMap.SPEAKERS) == {"wide_l", "wide_r", "mid_l", "mid_r", "sub"}
+    assert set(CarSpeakerMap.SPEAKERS) == {"wide_l", "wide_r", "mid_l", "mid_r", "rear_l", "rear_r", "sub"}
     assert CarSpeakerMap.SPEAKERS["wide_l"][0] == "Широкополосник — левый"
     assert CarSpeakerMap.SPEAKERS["wide_r"][0] == "Широкополосник — правый"
     assert CarSpeakerMap.SPEAKERS["mid_l"][0] == "Мидбас — левый"
