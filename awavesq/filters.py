@@ -1,0 +1,282 @@
+"""Digital biquad primitives and magnitude-domain acoustic crossover synthesis.
+
+The requested crossover describes the acoustic target. The returned digital
+biquads are only a candidate implementation; phase summation still requires
+valid complex measurements of every acoustic way.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal, Sequence
+
+import numpy as np
+from scipy.optimize import least_squares
+
+FilterKind = Literal["peaking", "lowpass", "highpass"]
+Alignment = Literal["lowpass", "highpass"]
+
+
+@dataclass(frozen=True)
+class Biquad:
+    """Normalized digital biquad coefficients and descriptive parameters."""
+    b0: float
+    b1: float
+    b2: float
+    a0: float
+    a1: float
+    a2: float
+    kind: str
+    frequency_hz: float
+    q: float
+    gain_db: float = 0.0
+
+    @property
+    def normalized(self) -> tuple[np.ndarray, np.ndarray]:
+        return (
+            np.asarray([self.b0, self.b1, self.b2], dtype=float) / self.a0,
+            np.asarray([1.0, self.a1 / self.a0, self.a2 / self.a0], dtype=float),
+        )
+
+
+@dataclass(frozen=True)
+class CrossoverSolution:
+    alignment: str
+    acoustic_family: str
+    acoustic_order: int
+    acoustic_frequency_hz: float
+    filters: tuple[Biquad, ...]
+    frequencies_hz: np.ndarray
+    target_db: np.ndarray
+    predicted_db: np.ndarray
+    error_rms_db: float
+    success: bool
+    message: str
+
+
+def _validate_design(sample_rate: int, frequency_hz: float, q: float) -> None:
+    if sample_rate < 8000:
+        raise ValueError("Частота дискретизации должна быть не ниже 8 кГц.")
+    if not np.isfinite(frequency_hz) or not 0 < frequency_hz < sample_rate / 2:
+        raise ValueError("Частота фильтра должна находиться между 0 и Nyquist.")
+    if not np.isfinite(q) or q <= 0:
+        raise ValueError("Добротность Q должна быть положительной.")
+
+
+def design_biquad(
+    kind: FilterKind,
+    sample_rate: int,
+    frequency_hz: float,
+    q: float = 1 / np.sqrt(2),
+    gain_db: float = 0.0,
+) -> Biquad:
+    """Design an RBJ cookbook lowpass, highpass or peaking-EQ biquad."""
+    _validate_design(sample_rate, frequency_hz, q)
+    if kind not in ("peaking", "lowpass", "highpass"):
+        raise ValueError(f"Неподдерживаемый тип biquad: {kind}")
+    if not np.isfinite(gain_db) or not -24 <= gain_db <= 24:
+        raise ValueError("Gain должен находиться в диапазоне от -24 до +24 дБ.")
+
+    omega = 2.0 * np.pi * frequency_hz / sample_rate
+    cosine = np.cos(omega)
+    alpha = np.sin(omega) / (2.0 * q)
+
+    if kind == "lowpass":
+        b0 = (1.0 - cosine) / 2.0
+        b1 = 1.0 - cosine
+        b2 = (1.0 - cosine) / 2.0
+        a0 = 1.0 + alpha
+        a1 = -2.0 * cosine
+        a2 = 1.0 - alpha
+    elif kind == "highpass":
+        b0 = (1.0 + cosine) / 2.0
+        b1 = -(1.0 + cosine)
+        b2 = (1.0 + cosine) / 2.0
+        a0 = 1.0 + alpha
+        a1 = -2.0 * cosine
+        a2 = 1.0 - alpha
+    else:
+        amplitude = 10.0 ** (gain_db / 40.0)
+        b0 = 1.0 + alpha * amplitude
+        b1 = -2.0 * cosine
+        b2 = 1.0 - alpha * amplitude
+        a0 = 1.0 + alpha / amplitude
+        a1 = -2.0 * cosine
+        a2 = 1.0 - alpha / amplitude
+
+    return Biquad(
+        float(b0), float(b1), float(b2), float(a0), float(a1), float(a2),
+        kind, float(frequency_hz), float(q), float(gain_db),
+    )
+
+
+def biquad_response(
+    section: Biquad, frequencies_hz: np.ndarray, sample_rate: int
+) -> np.ndarray:
+    """Evaluate the exact complex response of one normalized biquad."""
+    frequencies = np.asarray(frequencies_hz, dtype=float)
+    if np.any(~np.isfinite(frequencies)) or np.any(frequencies < 0) or np.any(frequencies > sample_rate / 2):
+        raise ValueError("Частоты должны находиться в диапазоне 0…Nyquist.")
+    b, a = section.normalized
+    z1 = np.exp(-2j * np.pi * frequencies / sample_rate)
+    z2 = z1 * z1
+    numerator = b[0] + b[1] * z1 + b[2] * z2
+    denominator = a[0] + a[1] * z1 + a[2] * z2
+    return numerator / denominator
+
+
+def cascade_response(
+    sections: Sequence[Biquad], frequencies_hz: np.ndarray, sample_rate: int
+) -> np.ndarray:
+    """Evaluate a cascade by multiplying complex transfer functions."""
+    frequencies = np.asarray(frequencies_hz, dtype=float)
+    response = np.ones(frequencies.shape, dtype=np.complex128)
+    for section in sections:
+        response *= biquad_response(section, frequencies, sample_rate)
+    return response
+
+
+def acoustic_crossover_target(
+    frequencies_hz: np.ndarray,
+    frequency_hz: float,
+    order: int = 4,
+    alignment: Alignment = "lowpass",
+    family: str = "Linkwitz-Riley",
+) -> np.ndarray:
+    """Return ideal acoustic magnitude target as linear amplitude.
+
+    LR targets are defined for even orders 2, 4, 6 and 8. Butterworth targets
+    support orders 2, 4, 6 and 8 and are -3 dB at the nominal frequency.
+    """
+    frequencies = np.asarray(frequencies_hz, dtype=float)
+    if frequency_hz <= 0 or np.any(frequencies < 0):
+        raise ValueError("Частоты должны быть неотрицательными, Fc — положительной.")
+    if alignment not in ("lowpass", "highpass"):
+        raise ValueError("Тип раздела должен быть lowpass или highpass.")
+    if order not in (2, 4, 6, 8):
+        raise ValueError("Поддерживаются порядки 12, 24, 36 и 48 дБ/окт.")
+    ratio = np.maximum(frequencies / frequency_hz, 1e-30)
+    family_key = family.strip().lower().replace("-", "").replace(" ", "")
+    if family_key in ("linkwitzriley", "lr"):
+        # Cascaded Butterworth sections of order N/2.
+        if alignment == "lowpass":
+            magnitude = 1.0 / (1.0 + ratio ** order)
+        else:
+            magnitude = ratio ** order / (1.0 + ratio ** order)
+    elif family_key == "butterworth":
+        denominator = np.sqrt(1.0 + ratio ** (2 * order))
+        magnitude = 1.0 / denominator if alignment == "lowpass" else ratio ** order / denominator
+    else:
+        raise ValueError("Пока поддерживаются акустические цели Linkwitz-Riley и Butterworth.")
+    if alignment == "lowpass":
+        magnitude[frequencies == 0] = 1.0
+    else:
+        magnitude[frequencies == 0] = 0.0
+    return magnitude
+
+
+def _target_section_count(order: int) -> int:
+    # Each RBJ biquad contributes a second-order section.
+    return order // 2
+
+
+def synthesize_acoustic_crossover(
+    frequencies_hz: np.ndarray,
+    measured_response_db: np.ndarray,
+    sample_rate: int,
+    acoustic_frequency_hz: float,
+    acoustic_order: int = 4,
+    alignment: Alignment = "highpass",
+    family: str = "Linkwitz-Riley",
+    max_q: float = 3.0,
+) -> CrossoverSolution:
+    """Fit a cascade of digital RBJ sections to an acoustic magnitude target.
+
+    The measured response is normalized to its passband median before fitting.
+    The objective is weighted least-squares in dB around the transition band.
+    This is magnitude-only: no acoustic phase alignment or multi-way summation
+    is claimed by this routine.
+    """
+    frequencies = np.asarray(frequencies_hz, dtype=float).reshape(-1)
+    measured = np.asarray(measured_response_db, dtype=float).reshape(-1)
+    if frequencies.shape != measured.shape or frequencies.size < 32:
+        raise ValueError("Нужно не менее 32 согласованных точек измеренной АЧХ.")
+    if np.any(~np.isfinite(frequencies)) or np.any(np.diff(frequencies) <= 0) or frequencies[0] < 0:
+        raise ValueError("Частоты должны быть конечными и строго возрастающими.")
+    if np.any(~np.isfinite(measured)):
+        raise ValueError("Измеренная АЧХ содержит NaN или бесконечные значения.")
+    if not 0 < acoustic_frequency_hz < sample_rate / 2:
+        raise ValueError("Акустическая частота должна быть ниже Nyquist.")
+    if acoustic_order not in (2, 4, 6, 8):
+        raise ValueError("Поддерживаются акустические порядки 12, 24, 36 и 48 дБ/окт.")
+    if alignment not in ("lowpass", "highpass"):
+        raise ValueError("Неподдерживаемое направление фильтра.")
+    if not 0.5 < max_q <= 10:
+        raise ValueError("max_q должен быть больше 0.5 и не выше 10.")
+
+    target_amp = acoustic_crossover_target(
+        frequencies, acoustic_frequency_hz, acoustic_order, alignment, family
+    )
+    target_db = 20.0 * np.log10(np.maximum(target_amp, 1e-9))
+    if alignment == "highpass":
+        passband = (frequencies >= acoustic_frequency_hz * 2.0) & (frequencies <= min(acoustic_frequency_hz * 5.0, sample_rate * 0.45))
+    else:
+        passband = (frequencies >= max(frequencies[0], acoustic_frequency_hz * 0.15)) & (frequencies <= acoustic_frequency_hz * 0.45)
+    if np.count_nonzero(passband) < 5:
+        raise ValueError("В измерении недостаточно точек в полосе пропускания для нормировки.")
+    normalized_measured = measured - float(np.median(measured[passband]))
+
+    fit_mask = (
+        (frequencies >= max(10.0, acoustic_frequency_hz / 8.0))
+        & (frequencies <= min(sample_rate * 0.45, acoustic_frequency_hz * 8.0))
+    )
+    fit_f = frequencies[fit_mask]
+    fit_measured = normalized_measured[fit_mask]
+    fit_target = target_db[fit_mask]
+    if fit_f.size < 24:
+        raise ValueError("Недостаточно точек вокруг частоты акустического раздела.")
+
+    # Equal weighting per logarithmic-frequency interval.
+    log_f = np.log(np.maximum(fit_f, 1e-9))
+    spacing = np.gradient(log_f)
+    weights = np.sqrt(spacing / np.mean(spacing))
+    section_count = _target_section_count(acoustic_order)
+    digital_kind = "highpass" if alignment == "highpass" else "lowpass"
+    initial = np.tile([np.log(acoustic_frequency_hz), np.log(1 / np.sqrt(2))], section_count)
+    lower = np.tile([np.log(max(10.0, acoustic_frequency_hz / 4.0)), np.log(0.25)], section_count)
+    upper = np.tile([np.log(min(sample_rate * 0.45, acoustic_frequency_hz * 4.0)), np.log(max_q)], section_count)
+
+    def build(parameters: np.ndarray) -> tuple[Biquad, ...]:
+        result = []
+        for index in range(section_count):
+            fc = float(np.exp(parameters[index * 2]))
+            q = float(np.exp(parameters[index * 2 + 1]))
+            result.append(design_biquad(digital_kind, sample_rate, fc, q))
+        return tuple(result)
+
+    def residual(parameters: np.ndarray) -> np.ndarray:
+        response = cascade_response(build(parameters), fit_f, sample_rate)
+        predicted = fit_measured + 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
+        return (predicted - fit_target) * weights
+
+    result = least_squares(
+        residual, initial, bounds=(lower, upper), method="trf",
+        max_nfev=1600, ftol=1e-10, xtol=1e-10, gtol=1e-10,
+    )
+    filters = build(result.x)
+    full_response = cascade_response(filters, frequencies, sample_rate)
+    predicted_db = normalized_measured + 20.0 * np.log10(np.maximum(np.abs(full_response), 1e-12))
+    error = predicted_db[fit_mask] - target_db[fit_mask]
+    rms = float(np.sqrt(np.mean(error ** 2)))
+    return CrossoverSolution(
+        alignment=alignment,
+        acoustic_family=family,
+        acoustic_order=acoustic_order,
+        acoustic_frequency_hz=float(acoustic_frequency_hz),
+        filters=filters,
+        frequencies_hz=frequencies.copy(),
+        target_db=target_db,
+        predicted_db=predicted_db,
+        error_rms_db=rms,
+        success=bool(result.success),
+        message=str(result.message),
+    )
