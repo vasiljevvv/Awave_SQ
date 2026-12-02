@@ -43,8 +43,8 @@ def test_validation_requires_full_active_band_coverage():
 
 def test_reoptimization_uses_validation_measurement_and_returns_full_solution():
     f = np.geomspace(20, 20000, 1000)
-    target = np.zeros_like(f)
     crossover = -12.0 * np.log10(1.0 + (400.0 / f) ** 4)
+    target = crossover.copy()
     current_peq = 2.0 * np.exp(-0.5 * (np.log(f / 1200.0) / 0.25) ** 2)
     current = crossover + current_peq
     validated = crossover + current_peq + 1.0 * np.exp(
