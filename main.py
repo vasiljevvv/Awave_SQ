@@ -1239,6 +1239,7 @@ class Window(QMainWindow):
         self.cross_family = QComboBox()
         self.cross_family.addItem("Linkwitz–Riley", "Linkwitz-Riley")
         self.cross_family.addItem("Butterworth", "Butterworth")
+        self.cross_family.addItem("Bessel", "Bessel")
         self.cross_hpf_order = QComboBox()
         self.cross_lpf_order = QComboBox()
         for label, order in (("12 дБ/окт", 2), ("24 дБ/окт", 4), ("36 дБ/окт", 6), ("48 дБ/окт", 8)):
