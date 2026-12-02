@@ -197,9 +197,10 @@ class Window(QMainWindow):
         title.setStyleSheet("font-size:18pt;font-weight:600")
         layout.addWidget(title)
         layout.addWidget(QLabel(
-            "Воспроизводится периодический розовый шум и одновременно записывается "
-            "сигнал USB-микрофона. Во время измерения медленно перемещайте микрофон "
-            "в зоне головы. Измерение показывает только АЧХ, не фазу и не задержку."
+            "Методика REW RTA: периодический розовый шум 64k, FFT 64k, Rectangular, "
+            "93,75% overlap. Сядьте на водительское место и медленно перемещайте "
+            "направленный вверх микрофон от уха к уху, делая круговые движения у каждого уха. "
+            "Измеряется один динамик за раз; MMM не измеряет фазу и задержку."
         ))
         form = QFormLayout()
         self.mmm_output = QComboBox()
@@ -267,14 +268,22 @@ class Window(QMainWindow):
         layout.addWidget(self.mmm_canvas, 1)
         self.addtab("MMM", w)
 
+    def set_mmm_preset(self, index):
+        presets = {0: 100, 1: 80, 2: 50}
+        if index in presets:
+            self.mmm_averages.setValue(presets[index])
+        self.update_mmm_sample_time()
+
     def update_mmm_sample_time(self, *_):
         if not hasattr(self, "mmm_record_samples"):
             return
         rate = int(self.rate.currentText())
         seconds = self.mmm_record_samples.value() / rate
-        average_seconds = self.mmm_average_samples.value() / rate
+        required = (65536 + (self.mmm_averages.value() - 1) * 4096) / rate
         self.mmm_record_time.setText(f"{seconds:.2f} с при {rate} Hz")
-        self.mmm_average_time.setText(f"{average_seconds:.2f} с при {rate} Hz")
+        self.mmm_average_time.setText(
+            f"{required:.2f} с при {rate} Hz; FFT 64k, overlap 93,75%"
+        )
 
     def start_mmm(self):
         device = self.selected_device()
@@ -308,17 +317,23 @@ class Window(QMainWindow):
             "measurement_started_at": datetime.now().astimezone().isoformat(),
             "microphone_calibration_orientation": self.orientation.currentText(),
             "microphone_calibration_source": calibration.source if calibration else None,
-            "digital_stimulus_level_dbfs_rms": float(self.mmm_level.value()),
-            "record_samples": int(self.mmm_record_samples.value()),
-            "averaging_samples": int(self.mmm_average_samples.value()),
-            "record_duration_seconds": self.mmm_record_samples.value() / int(self.rate.currentText()),
+            "digital_stimulus_level_dbfs_peak": float(self.mmm_level.value()),
+            "driver_type": self.mmm_driver_type.currentText(),
+            "averages_count": int(self.mmm_averages.value()),
+            "fft_length": 65536,
+            "window": "Rectangular",
+            "overlap_percent": 93.75,
+            "rta_smoothing": "1/48 octave display",
+            "record_samples_limit": int(self.mmm_record_samples.value()),
+            "record_duration_limit_seconds": self.mmm_record_samples.value() / int(self.rate.currentText()),
         }
-        if self.mmm_average_samples.value() > self.mmm_record_samples.value():
-            QMessageBox.warning(self, "Неверные параметры", "Время усреднения не может быть больше длины записи.")
+        required_samples = 65536 + (self.mmm_averages.value() - 1) * 4096
+        if required_samples > self.mmm_record_samples.value():
+            QMessageBox.warning(self, "Недостаточная длина записи", f"Для выбранного числа усреднений нужно не менее {required_samples} сэмплов.")
             return
         self.mmm_start.setEnabled(False)
         self.mmm_stop.setEnabled(True)
-        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_average_samples):
+        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_averages, self.mmm_driver_type):
             control.setEnabled(False)
         self.mmm_status.setText(
             "Измерение выполняется. Медленно перемещайте микрофон в зоне головы; "
@@ -326,7 +341,7 @@ class Window(QMainWindow):
         )
         self.mmm_worker = MmmWorker(
             device.index, int(output_device), int(self.rate.currentText()),
-            int(self.mmm_record_samples.value()), int(self.mmm_average_samples.value()),
+            int(self.mmm_record_samples.value()), int(self.mmm_averages.value()),
             float(self.mmm_level.value()), calibration, user_data_dir() / "Measurements" / "MMM",
         )
         self.mmm_worker.result_ready.connect(self.on_mmm_result)
