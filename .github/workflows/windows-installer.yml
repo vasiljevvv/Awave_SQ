@@ -45,7 +45,7 @@ jobs:
       - name: Create installer script
         shell: pwsh
         run: |
-          @'
+          $installerScript = @'
           #define MyAppName "AwaveSQ"
           #define MyAppVersion "0.9.2-alpha"
           #define MyAppPublisher "AwaveSQ"
@@ -85,7 +85,8 @@ jobs:
 
           [Run]
           Filename: "{app}\{#MyAppExeName}"; Description: "Запустить AwaveSQ"; Flags: postinstall nowait skipifsilent
-          '@ | Set-Content -Path installer.iss -Encoding UTF8
+          '@
+          $installerScript | Set-Content -Path installer.iss -Encoding UTF8
 
       - name: Compile Windows installer
         shell: pwsh
