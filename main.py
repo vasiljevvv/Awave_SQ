@@ -256,8 +256,11 @@ class Window(QMainWindow):
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return
+        self.mmm_calibration_used = calibration is not None
         self.mmm_start.setEnabled(False)
         self.mmm_stop.setEnabled(True)
+        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output):
+            control.setEnabled(False)
         self.mmm_status.setText(
             "Измерение выполняется. Медленно перемещайте микрофон в зоне головы; "
             "не меняйте громкость и не переключайте устройства."
@@ -292,7 +295,7 @@ class Window(QMainWindow):
         self.mmm_axes.grid(True, which="both", alpha=0.25)
         self.mmm_canvas.draw()
         warnings = "; ".join(result.callback_warnings) if result.callback_warnings else "нет"
-        calibration_used = self.calibrations.get(self.orientation.currentText()) is not None
+        calibration_used = self.mmm_calibration_used
         clipping_warning = (
             "ВНИМАНИЕ: входной сигнал клиппирует — уменьшите уровень и повторите измерение. "
             if result.input_peak >= 0.999 else ""
@@ -316,6 +319,8 @@ class Window(QMainWindow):
             self.mmm_worker = None
         self.mmm_start.setEnabled(True)
         self.mmm_stop.setEnabled(False)
+        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output):
+            control.setEnabled(True)
         if worker is not None:
             worker.deleteLater()
 
