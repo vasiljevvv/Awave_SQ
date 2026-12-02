@@ -285,3 +285,12 @@ def test_automatic_crossover_search_returns_one_logical_hpf_design():
     assert all(section.kind == "highpass" for section in solution.filters)
     assert all(100 <= section.frequency_hz <= 1600 for section in solution.filters)
     assert solution.error_rms_db <= 3.0
+
+
+
+@pytest.mark.parametrize("order", [2, 4, 6, 8])
+def test_linkwitz_riley_targets_are_minus_six_db_at_crossover(order):
+    target = acoustic_crossover_target(
+        np.array([400.0]), 400.0, order, "lowpass", "Linkwitz-Riley"
+    )
+    assert 20.0 * np.log10(target[0]) == pytest.approx(-6.0206, abs=1e-4)
