@@ -655,9 +655,9 @@ class Window(QMainWindow):
         buttons.addWidget(refresh)
         layout.addLayout(buttons)
 
-        rew_import = QPushButton("Импортировать измерение REW (.frd / .txt / .csv)")
-        rew_import.clicked.connect(self.load_eq_measurement)
-        layout.addWidget(rew_import)
+        self.rew_import_button = QPushButton("Импортировать измерение REW (.frd / .txt / .csv)")
+        self.rew_import_button.clicked.connect(self.load_eq_measurement)
+        layout.addWidget(self.rew_import_button)
 
         self.mmm_status = QLabel(
             "Перед запуском выберите выходное устройство и проверьте, что "
@@ -732,6 +732,16 @@ class Window(QMainWindow):
             if answer != QMessageBox.StandardButton.Yes:
                 return
         self.mmm_calibration_used = calibration is not None
+        self.eq_measurement = None
+        self.last_mmm_payload = None
+        self.last_mmm_context = None
+        self.mmm_export.setEnabled(False)
+        if hasattr(self, "eq_source_status"):
+            self.eq_source_status.setText("Источник АЧХ: выполняется новое MMM-измерение.")
+            self.crossover_source_status.setText("Источник АЧХ: выполняется новое MMM-измерение.")
+        self._invalidate_eq_stages("Запущено новое измерение MMM")
+        self.mmm_axes.clear()
+        self.mmm_canvas.draw_idle()
         self.pending_mmm_context = {
             "input_device": device.name,
             "input_host_api": device.host_api,
@@ -759,7 +769,7 @@ class Window(QMainWindow):
         self.mmm_start.setEnabled(False)
         self.mmm_start.setText("MMM выполняется…")
         self.mmm_stop.setEnabled(True)
-        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_averages, self.mmm_driver_type):
+        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_averages, self.mmm_driver_type, self.rew_import_button):
             control.setEnabled(False)
         self.mmm_status.setText(
             "Измерение выполняется. Медленно перемещайте микрофон в зоне головы; "
@@ -880,7 +890,7 @@ class Window(QMainWindow):
         self.mmm_start.setEnabled(True)
         self.mmm_start.setText("Начать MMM")
         self.mmm_stop.setEnabled(False)
-        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_averages, self.mmm_driver_type):
+        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_averages, self.mmm_driver_type, self.rew_import_button):
             control.setEnabled(True)
         if worker is not None:
             worker.deleteLater()
