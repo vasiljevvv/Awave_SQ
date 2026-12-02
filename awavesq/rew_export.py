@@ -32,8 +32,8 @@ def _response_text(frequencies: np.ndarray, magnitude_db: np.ndarray) -> str:
         raise ValueError("Нет конечных точек АЧХ в диапазоне 20 Гц–20 кГц.")
     lines = ["* AwaveSQ MMM magnitude-only response; no phase data",
              "* Frequency_Hz    Level_dB"]
-    lines.extend(f"{f:.8g}\\t{v:.8f}" for f, v in zip(frequencies[mask], magnitude_db[mask]))
-    return "\\n".join(lines) + "\\n"
+    lines.extend(f"{f:.8g}\t{v:.8f}" for f, v in zip(frequencies[mask], magnitude_db[mask]))
+    return "\n".join(lines) + "\n"
 
 
 def export_mmm_rew(result: MmmResult, destination: str | Path,
@@ -76,7 +76,7 @@ def export_mmm_rew(result: MmmResult, destination: str | Path,
         "audio_callback_warnings": list(result.callback_warnings),
         "important": ("This MMM package is not an impulse response. Do not import its WAV as an IR or infer phase/delay from it. Response text files contain frequency and magnitude only; no phase column is fabricated.")
     })
-    files["metadata.json"] = (json.dumps(details, ensure_ascii=False, indent=2, allow_nan=False) + "\\n").encode("utf-8")
+    files["metadata.json"] = (json.dumps(details, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
     if calibration_file:
         cal_path = Path(calibration_file)
         if cal_path.is_file():
