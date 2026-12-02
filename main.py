@@ -239,6 +239,12 @@ class Window(QMainWindow):
         if device is None or output_device is None:
             QMessageBox.warning(self, "Нет устройства", "Выберите микрофон и выходное аудиоустройство.")
             return
+        if int(self.channels.currentData() or 1) != 1:
+            QMessageBox.warning(
+                self, "Нужен один канал",
+                "Текущая версия MMM записывает один входной канал. Выберите 1 канал на вкладке «Микрофон».",
+            )
+            return
         calibration = self.calibrations.get(self.orientation.currentText())
         if calibration is None:
             answer = QMessageBox.question(
