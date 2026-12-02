@@ -1886,6 +1886,7 @@ class Window(QMainWindow):
                     finally:
                         for control in controls:
                             control.blockSignals(False)
+                    self._save_current_crossover_settings()
                     enabled = []
                     if self.cross_hpf_enabled.isChecked():
                         enabled.append((
