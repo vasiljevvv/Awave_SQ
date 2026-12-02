@@ -1745,6 +1745,42 @@ class Window(QMainWindow):
         if folder:
             self.project_parent_edit.setText(folder)
 
+    def _reset_project_workflow(self):
+        self.selected_speaker_id = None
+        self.selected_speaker_name = ""
+        self.eq_measurement = None
+        self.eq_target = None
+        self.eq_solution = None
+        self.crossover_solution = None
+        self.target_level_confirmed = False
+        self.recommended_target_level = None
+        self.last_mmm_payload = None
+        self.last_mmm_context = None
+        self.pending_mmm_context = None
+        if hasattr(self, "car_speaker_map"):
+            self.car_speaker_map.set_selected(None)
+        if hasattr(self, "selected_speaker_status"):
+            self.selected_speaker_status.setText("Динамик не выбран")
+        if hasattr(self, "vehicle_next_button"):
+            self.vehicle_next_button.setEnabled(False)
+        if hasattr(self, "mmm_driver_type"):
+            self.mmm_driver_type.blockSignals(True)
+            self.mmm_driver_type.setCurrentIndex(-1)
+            self.mmm_driver_type.setEditText("")
+            self.mmm_driver_type.blockSignals(False)
+        if hasattr(self, "eq_source_status"):
+            self.eq_source_status.setText("Источник АЧХ: ещё не выбран.")
+            self.crossover_source_status.setText("Источник АЧХ: ещё не выбран.")
+            self.eq_target_status.setText("Цель: ровная характеристика 0 дБ.")
+            self._invalidate_eq_stages("Открыт другой проект")
+        if hasattr(self, "sweep_step_index"):
+            self.sweep_step_index = 0
+            self.sweep_completed_steps.clear()
+            self.update_sweep_route_preview()
+        if hasattr(self, "mmm_export"):
+            self.mmm_export.setEnabled(False)
+        self._refresh_navigation()
+
     def create_new_project(self):
         name = self.project_name_edit.text().strip()
         if not name:
@@ -1761,6 +1797,7 @@ class Window(QMainWindow):
             manifest = create_project(name, parent)
             self.project_data = dict(manifest)
             self.project_data["project_dir"] = str(parent / manifest["folder_name"])
+            self._reset_project_workflow()
             self.refresh_project_display()
             self.statusBar().showMessage(f"Создан проект: {self.project_data['project_dir']}")
             self._refresh_navigation()
@@ -1781,6 +1818,7 @@ class Window(QMainWindow):
             return
         try:
             self.project_data = load_project(folder)
+            self._reset_project_workflow()
             self.refresh_project_display()
             self.statusBar().showMessage(f"Открыт проект: {folder}")
             self._refresh_navigation()
