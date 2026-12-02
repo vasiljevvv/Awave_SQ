@@ -204,7 +204,7 @@ def capture_mmm(
             raise sd.CallbackStop
 
     with sd.Stream(
-        device=(output_device, input_device),
+        device=(input_device, output_device),
         samplerate=sample_rate,
         channels=(1, 1),
         dtype="float32",
