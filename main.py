@@ -1085,9 +1085,10 @@ class Window(QMainWindow):
                 "Широкополосник — правый", "Широкополосник — левый",
                 "Мидбас — правый", "Мидбас — левый", "Сабвуфер", "Другой динамик",
             ]
+            default_driver = drivers.index(self.selected_speaker_name) if self.selected_speaker_name in drivers else 0
             driver, accepted = QInputDialog.getItem(
                 self, "Назначить динамик", "К какому динамику относится импортируемая АЧХ?",
-                drivers, 0, False
+                drivers, default_driver, False
             )
             if not accepted:
                 return
