@@ -47,6 +47,7 @@ def compare_post_eq_response(
     target_db: np.ndarray,
     *,
     active_band_hz: tuple[float, float] = (20.0, 20000.0),
+    reference_band_hz: tuple[float, float] = (500.0, 1000.0),
     tolerances_db: tuple[float, float, float] = (1.5, 1.0, 1.5),
 ) -> ValidationReport:
     """Compare an independent physical measurement with the locked target."""
@@ -69,8 +70,18 @@ def compare_post_eq_response(
         raise ValueError("Контрольное измерение не покрывает всю активную полосу динамика.")
     if tf[0] > low or tf[-1] < high:
         raise ValueError("Зафиксированная цель не покрывает активную полосу.")
-    target_on_f = np.interp(np.log(f), np.log(tf), target)
-    measured_smooth = smooth_fractional_octave(f, measured, 12)
+    ref_low, ref_high = map(float, reference_band_hz)
+    measured_ref = (f >= ref_low) & (f <= ref_high)
+    target_ref = (tf >= ref_low) & (tf <= ref_high)
+    if np.count_nonzero(measured_ref) < 5 or np.count_nonzero(target_ref) < 5:
+        raise ValueError("Измерение и цель должны покрывать фиксированную опорную полосу динамика.")
+    # MMM is normalized in a fixed reference band. Apply the same reference
+    # normalization to the locked target; do not pretend normalized MMM can
+    # validate absolute SPL or a constant target-level offset.
+    measured_relative = measured - float(np.median(measured[measured_ref]))
+    target_relative = target - float(np.median(target[target_ref]))
+    target_on_f = np.interp(np.log(f), np.log(tf), target_relative)
+    measured_smooth = smooth_fractional_octave(f, measured_relative, 12)
     residual = target_on_f - measured_smooth
     ranges = ((20.0, 200.0, tolerances_db[0]), (200.0, 10000.0, tolerances_db[1]),
               (10000.0, 20000.0, tolerances_db[2]))
