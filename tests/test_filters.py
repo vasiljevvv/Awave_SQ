@@ -10,6 +10,39 @@ from awavesq.filters import (
 )
 
 
+
+def test_linkwitz_riley_24_uses_two_fixed_q_sections_at_one_cutoff():
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 1600)
+    solution = synthesize_acoustic_crossover(
+        frequencies, np.zeros_like(frequencies), fs, 400, 4, "highpass", "Linkwitz-Riley"
+    )
+    assert solution.success
+    assert len(solution.filters) == 2
+    assert all(section.kind == "highpass" for section in solution.filters)
+    assert all(section.q == pytest.approx(1 / np.sqrt(2), abs=0.005) for section in solution.filters)
+    assert solution.filters[0].frequency_hz == pytest.approx(solution.filters[1].frequency_hz, abs=1.0)
+    assert solution.error_rms_db < 0.35
+
+
+def test_linkwitz_riley_bandpass_uses_one_logical_filter_per_edge_and_fixed_q():
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 1800)
+    solution = synthesize_acoustic_bandpass(
+        frequencies, np.zeros_like(frequencies), fs,
+        highpass_frequency_hz=70, highpass_order=4,
+        lowpass_frequency_hz=400, lowpass_order=4,
+        family="Linkwitz-Riley",
+    )
+    assert solution.success
+    hp = [section for section in solution.filters if section.kind == "highpass"]
+    lp = [section for section in solution.filters if section.kind == "lowpass"]
+    assert len(hp) == 2 and len(lp) == 2
+    for sections in (hp, lp):
+        assert all(section.q == pytest.approx(1 / np.sqrt(2), abs=0.005) for section in sections)
+        assert sections[0].frequency_hz == pytest.approx(sections[1].frequency_hz, abs=1.0)
+
+
 def test_rbj_peaking_boost_and_cut_are_inverse_at_center():
     fs = 48000
     boost = design_biquad("peaking", fs, 1000, q=1.0, gain_db=6.0)
