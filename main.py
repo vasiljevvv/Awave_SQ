@@ -477,6 +477,7 @@ class Window(QMainWindow):
         self.target_level_db.setValue(0.0)
         self.target_level_db.setSuffix(" dB")
         self.target_level_db.setEnabled(False)
+        self.target_level_db.valueChanged.connect(self._manual_target_level_changed)
         self.target_level_mode.currentIndexChanged.connect(self._target_level_mode_changed)
         form.addRow("Режим установки уровня", self.target_level_mode)
         form.addRow("Уровень цели, dB", self.target_level_db)
@@ -651,6 +652,11 @@ class Window(QMainWindow):
         self.target_level_db.setEnabled(self.target_level_mode.currentData() == "manual")
         self._invalidate_eq_stages("Режим или уровень целевой кривой изменён")
         self._preview_eq_plot()
+
+    def _manual_target_level_changed(self, _value):
+        if self.target_level_mode.currentData() == "manual":
+            self._invalidate_eq_stages("Ручной уровень целевой кривой изменён")
+            self._preview_eq_plot()
 
     def _invalidate_crossover_stage(self):
         self.crossover_solution = None
