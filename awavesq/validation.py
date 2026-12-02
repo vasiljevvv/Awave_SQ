@@ -125,6 +125,7 @@ def reoptimize_from_validation(
     max_frequency_hz: float = 20000.0,
     max_boost_db: float = 6.0,
     max_cut_db: float = 12.0,
+    reference_band_hz: tuple[float, float] = (500.0, 1000.0),
 ) -> AutoEQSolution:
     """Re-fit the complete PEQ bank using the independent validation result.
 
@@ -140,7 +141,15 @@ def reoptimize_from_validation(
     if any(array.shape != f.shape for array in (measured, target, current, crossover)):
         raise ValueError("Частотные массивы контрольной коррекции не совпадают по размеру.")
     current_peq_db = current - crossover
-    reconstructed_pre_eq = measured - current_peq_db
+    ref_low, ref_high = map(float, reference_band_hz)
+    ref_mask = (f >= ref_low) & (f <= ref_high)
+    if np.count_nonzero(ref_mask) < 5:
+        raise ValueError("Недостаточно точек в опорной полосе для восстановления исходной АЧХ.")
+    # The physical validation MMM is reference-normalized. Remove only the
+    # relative PEQ shape here, retaining its reference-band offset so the
+    # approved target level remains part of the complete replacement fit.
+    current_peq_relative = current_peq_db - float(np.median(current_peq_db[ref_mask]))
+    reconstructed_pre_eq = measured - current_peq_relative
     return optimize_peq(
         f, reconstructed_pre_eq, target, int(sample_rate),
         max_filters=max_filters,
