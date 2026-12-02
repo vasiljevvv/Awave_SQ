@@ -47,15 +47,16 @@ The planned sweep timing reference is the right CDT ES-02A, using an REW-style a
 ### First MMM test
 
 1. Install and launch AwaveSQ.
-2. Connect the Eversolo EM-01 (or another supported USB measurement microphone).
+2. Open **Проект**, enter a project name, choose the parent folder and create the project (or open an existing AwaveSQ project).
+3. Connect the Eversolo EM-01 (or another supported USB measurement microphone).
 4. Open **Микрофон**, refresh devices and select the microphone input. Choose 48 kHz and one input channel.
 5. Load the correct 0° or 90° calibration file.
-6. Open **MMM** and select an output device using the same Host API as the microphone input (preferably WASAPI for both).
-7. Set a conservative amplifier/system volume first. The periodic test signal defaults to -3 dBFS peak; increase vehicle volume only after checking safe speaker and amplifier limits.
+6. Open **MMM**, select the active output device and choose the exact loudspeaker being measured (for example, wideband right or midbass left).
+7. Set a conservative amplifier/system volume first. The periodic test signal defaults to -3 dBFS peak; check safe speaker and amplifier limits.
 8. Select the speaker preset (100/80/50 averages) or enter a custom average count. The record-sample value is a safety limit; capture stops automatically after the selected number of averages. Start MMM and slowly move the microphone between the ears. Do not change volume or routing during the measurement.
-9. Inspect the response graph. The curve is normalized to 500–1000 Hz. WAV and CSV files are saved under %LOCALAPPDATA%\AwaveSQ\Measurements\MMM.
+9. Inspect the response graph. The curve is normalized to 500–1000 Hz. WAV and CSV files are saved in the active project under `Measurements/MMM/<speaker>`.
 
-If the input and output devices cannot be opened as a duplex pair, choose matching Host API entries for both devices. Do not increase the playback level to compensate for a weak input until the amplifier and speaker safety have been checked.
+The selected speaker is a measurement label and determines the project subfolder. It does not automatically mute or isolate other DSP outputs. Mute all non-target speakers manually before capture. If the input and output devices cannot be opened as a duplex pair, choose matching Host API entries for both devices.
 
 ### Build
 
