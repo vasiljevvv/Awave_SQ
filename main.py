@@ -2090,12 +2090,13 @@ class Window(QMainWindow):
                 raise RuntimeError("Расчёт AutoEQ или кроссовера был изменён. Контрольный результат не принят.")
             active_band = self._effective_eq_band(int(result.sample_rate))
             report = compare_post_eq_response(
-                result.frequencies_hz, result.normalized_response_db,
+                result.frequencies_hz, result.calibrated_response_db,
                 self.eq_solution.frequencies_hz, self.eq_solution.target_db,
                 active_band_hz=active_band,
+                reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
             )
             self.validation_report = report
-            self.validation_payload = (result.frequencies_hz.copy(), result.normalized_response_db.copy())
+            self.validation_payload = (result.frequencies_hz.copy(), report.measured_smoothed_db.copy())
             history_item = {
                 "created_at": datetime.now().astimezone().isoformat(),
                 "speaker_id": self.selected_speaker_id,
@@ -2167,8 +2168,7 @@ class Window(QMainWindow):
             frequencies, _raw_measured = self.validation_payload
             measured = self.validation_report.measured_smoothed_db
             solution = reoptimize_from_validation(
-                frequencies, measured,
-                np.interp(np.log(frequencies), np.log(self.eq_solution.frequencies_hz), self.eq_solution.target_db),
+                frequencies, measured, self.validation_report.target_db,
                 np.interp(np.log(frequencies), np.log(self.eq_solution.frequencies_hz), self.eq_solution.predicted_db),
                 np.interp(np.log(frequencies), np.log(self.crossover_solution.frequencies_hz), self.crossover_solution.predicted_db),
                 int(self.rate.currentText()), max_filters=int(self.count.value()),
@@ -2233,10 +2233,11 @@ class Window(QMainWindow):
         self.validation_canvas.setMinimumHeight(260)
         layout.addWidget(self.validation_canvas, 1)
         note = QLabel(
-            "Анализ: сглаживание 1/12 октавы; 20–200 Hz ±1,5 dB; 200 Hz–10 kHz ±1 dB; "
-            "10–20 kHz ±1,5 dB. Решение принимается по 95-му процентилю абсолютной ошибки, "
-            "а не по единичному узкому пику. Коррекция заново оптимизирует весь набор PEQ, "
-            "а не добавляет бесконтрольно фильтры поверх старых."
+            "Анализ формы АЧХ: сглаживание 1/12 октавы; 20–200 Hz ±1,5 dB; 200 Hz–10 kHz ±1 dB; "
+            "10–20 kHz ±1,5 dB. Ошибка оценивается по 95-му процентилю, а не по единичному узкому пику. "
+            "MMM нормируется по опорной полосе, поэтому абсолютный SPL и постоянное смещение уровня цели "
+            "этот этап не проверяет — для этого предназначено отдельное измерение SPL. "
+            "Коррекция заново оптимизирует весь набор PEQ, а не добавляет фильтры поверх старых."
         )
         note.setWordWrap(True)
         layout.addWidget(note)
