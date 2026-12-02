@@ -37,8 +37,13 @@ QPushButton[role="primary"]:hover{background:#2180c8}
 QPushButton[role="primary"]:pressed{background:#0d4778;border:2px solid #8ccaff}
 QPushButton[role="danger"]{background:#71363a;border:1px solid #a34d54}
 QPushButton[role="danger"]:pressed{background:#482126}
-QComboBox,QSpinBox,QDoubleSpinBox{background:#202a35;color:#e7edf5;padding:4px;min-height:22px;border:1px solid #3a4655;border-radius:5px}
+QComboBox,QSpinBox,QDoubleSpinBox,QLineEdit{background:#202a35;color:#e7edf5;padding:5px;min-height:22px;border:1px solid #3a4655;border-radius:5px}
 QTableWidget{background:#1b232d;gridline-color:#354252}
+QPushButton[nav="true"]{text-align:left;background:#1a2531;border:1px solid #344556;padding:8px 9px;min-height:24px;color:#c7d4e0}
+QPushButton[nav="true"]:checked{background:#123d5e;border:1px solid #36a9e8;color:#ffffff}
+QPushButton[nav="true"]:disabled{background:#171e27;color:#647384;border-color:#27313d}
+QTabWidget::pane{border:1px solid #2b3a49;border-radius:8px;background:#151d27}
+QScrollArea{border:0;background:transparent}
 QHeaderView::section{background:#293543;padding:7px}
 QGroupBox{border:1px solid #3a4655;border-radius:8px;margin-top:12px;padding:10px;font-weight:600}
 QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px}
@@ -56,8 +61,13 @@ QPushButton[role="primary"]:hover{background:#2180c8}
 QPushButton[role="primary"]:pressed{background:#0d4778;border:2px solid #7ab9ef}
 QPushButton[role="danger"]{background:#a94349;border:1px solid #8f343a;color:white}
 QPushButton[role="danger"]:pressed{background:#76262c}
-QComboBox,QSpinBox,QDoubleSpinBox{background:white;color:#202a35;padding:4px;min-height:22px;border:1px solid #cbd5e1;border-radius:5px}
+QComboBox,QSpinBox,QDoubleSpinBox,QLineEdit{background:white;color:#202a35;padding:5px;min-height:22px;border:1px solid #cbd5e1;border-radius:5px}
 QTableWidget{background:white}
+QPushButton[nav="true"]{text-align:left;background:#ffffff;border:1px solid #cbd5e1;padding:8px 9px;min-height:24px;color:#334155}
+QPushButton[nav="true"]:checked{background:#dceeff;border:1px solid #2d83c7;color:#154e7b}
+QPushButton[nav="true"]:disabled{background:#edf0f3;color:#9aa5b1;border-color:#d6dde5}
+QTabWidget::pane{border:1px solid #cbd5e1;border-radius:8px;background:#f3f6fa}
+QScrollArea{border:0;background:transparent}
 QHeaderView::section{background:#e7edf4;padding:7px}
 QGroupBox{border:1px solid #cbd5e1;border-radius:8px;margin-top:12px;padding:10px;font-weight:600}
 QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px}
