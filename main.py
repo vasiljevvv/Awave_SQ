@@ -1503,10 +1503,11 @@ class Window(QMainWindow):
         if hasattr(self, "cross_table"):
             self.cross_table.setRowCount(0)
             self.digital_cross_table.setRowCount(0)
-        # The crossover shape and active passband affect the recommended
-        # target level. A previous confirmation is therefore no longer valid.
-        self.target_level_confirmed = False
-        self.recommended_target_level = None
+        # The user's confirmed target level is an invariant. Changing HPF/LPF
+        # invalidates only the digital crossover and downstream PEQ; it must
+        # never silently recalculate or shift the target level.
+        if not self.target_level_confirmed:
+            self.recommended_target_level = None
         if hasattr(self, "autoeq_run_button"):
             self.autoeq_run_button.setEnabled(False)
             self.cross_run_button.setEnabled(False)
@@ -1550,9 +1551,10 @@ class Window(QMainWindow):
             band = (frequencies >= low_hz) & (frequencies <= high_hz)
             if np.count_nonzero(band) < 8:
                 raise ValueError("Недостаточно измерительных точек в диапазоне AutoEQ.")
-            crossover_target = self._acoustic_crossover_target_db(frequencies)
-            combined_target_shape = target_shape + crossover_target
-            required = measured[band] - combined_target_shape[band]
+            # Select target level from the measured response and user target
+            # only. Crossover roll-off is a frequency-dependent filter shape,
+            # not a reason to raise/lower the confirmed passband target level.
+            required = measured[band] - target_shape[band]
             lower = float(np.max(required - float(self.eq_cut.value())))
             upper = float(np.min(required + float(self.eq_boost.value())))
             if lower <= upper:
@@ -1615,7 +1617,7 @@ class Window(QMainWindow):
             self.eq_axes.clear()
             configure_frequency_plot(self.eq_canvas, self.eq_axes, self.eq_readout)
             self.eq_axes.semilogx(frequencies[mask], measured[mask], label="Исходное измерение")
-            self.eq_axes.semilogx(frequencies[mask], target[mask], label="Целевая кривая с учётом кроссовера")
+            self.eq_axes.semilogx(frequencies[mask], target[mask], label="Целевая кривая (зафиксированный уровень)")
             self.eq_axes.set_xlim(20, min(20000, sample_rate / 2))
             self.eq_axes.set_xlabel("Частота, Hz")
             self.eq_axes.set_ylabel("Уровень, dB")
@@ -1661,13 +1663,22 @@ class Window(QMainWindow):
                 if self.target_level_mode.currentData() == "auto"
                 else "задан вручную и подтверждён до кроссовера"
             )
-            # Match the system target multiplied by the intended acoustic
-            # crossover response. This prevents PEQ from flattening the
-            # designed HPF/LPF transition and undoing the crossover.
-            target = (
-                target_shape + target_level
-                + np.asarray(self.crossover_solution.target_db, dtype=float)
-            )
+            # Preserve the confirmed target's absolute level in the passband.
+            # Only the frequency-dependent acoustic crossover roll-off is
+            # applied at the band edges; its passband gain must be 0 dB.
+            crossover_shape = np.asarray(self.crossover_solution.target_db, dtype=float)
+            if crossover_shape.shape != target_shape.shape:
+                raise ValueError("Размер целевой характеристики кроссовера не совпадает с измерением.")
+            target = target_shape + target_level + crossover_shape
+            passband_mask = fit_band & np.isfinite(crossover_shape)
+            if np.count_nonzero(passband_mask) < 8:
+                raise ValueError("Недостаточно точек в рабочей полосе для проверки уровня цели.")
+            passband_shift = float(np.median(crossover_shape[passband_mask]))
+            if abs(passband_shift) > 0.10:
+                raise RuntimeError(
+                    f"Кроссовер изменяет уровень целевой кривой в полосе пропускания "
+                    f"на {passband_shift:+.2f} dB. Расчёт остановлен."
+                )
 
             solution = optimize_peq(
                 frequencies, post_crossover, target, sample_rate,
