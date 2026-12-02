@@ -49,7 +49,7 @@ The planned sweep timing reference is the right CDT ES-02A, using an REW-style a
 4. Load the correct 0° or 90° calibration file.
 5. Open **MMM** and select an output device using the same Host API as the microphone input (preferably WASAPI for both).
 6. Set a conservative amplifier/system volume first. Start with the default digital noise level of -20 dBFS RMS.
-7. Set 20–30 seconds, start MMM and slowly move the microphone through the listening-area region. Do not change volume or routing during the measurement.
+7. Set the recording length in samples (default 1,440,000 = 30 s at 48 kHz) and the spectral averaging window in samples (default 8192), start MMM and slowly move the microphone through the listening-area region. Do not change volume or routing during the measurement.
 8. Inspect the response graph. The curve is normalized to 500–1000 Hz. WAV and CSV files are saved under %LOCALAPPDATA%\AwaveSQ\Measurements\MMM.
 
 If the input and output devices cannot be opened as a duplex pair, choose matching Host API entries for both devices. Do not increase the playback level to compensate for a weak input until the amplifier and speaker safety have been checked.
@@ -69,3 +69,10 @@ After a successful MMM measurement, use **Экспорт пакета для REW
 - The selected microphone calibration file, when its source file is still accessible.
 
 In REW, import a response text file as a frequency response for magnitude comparison. The WAV files are source recordings, **not** impulse responses; do not load them as IRs or infer phase, group delay or acoustic delay from MMM. The stereo channel order is documented in metadata. For an algorithm comparison, analyze the same captured signal/reference pair with both systems; for a full system comparison, perform matched MMM measurements with unchanged playback routing, volume and microphone movement procedure.
+
+
+### MMM sample-count controls
+
+- Recording length is specified as an exact sample count (default 1,440,000 samples; 30 s at 48 kHz). The UI shows the equivalent duration for the selected sample rate.
+- Spectral averaging window is specified in samples (default 8192). The window must be a power of two; 50% overlap is used. It controls FFT resolution and the number of averaged spectral frames, not a phase/impulse-response window.
+- The MMM WAV is synchronized stereo IEEE-float32: channel 1 is the digital output reference and channel 2 is the raw microphone input. The recording length is exact in samples.
