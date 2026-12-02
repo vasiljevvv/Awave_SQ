@@ -251,6 +251,200 @@ class Window(QMainWindow):
         scroll.setWidget(widget)
         self.tabs.addTab(scroll, title)
 
+    def _build_navigation(self):
+        items = [
+            ("01", "Проект", 0),
+            ("02", "Автомобиль и динамики", 1),
+            ("03", "Микрофон", 2),
+            ("04", "Измерение MMM", 3),
+            ("05", "Цель и кроссовер", 4),
+            ("06", "AutoEQ / PEQ", 5),
+            ("07", "Сведение и фаза", 6),
+        ]
+        for number, label, page_index in items:
+            button = QPushButton(f"{number}   {label}")
+            button.setCheckable(True)
+            button.setMinimumHeight(39)
+            button.setProperty("nav", "true")
+            button.clicked.connect(
+                lambda checked=False, idx=page_index: self._navigate_to(idx)
+            )
+            self.nav_layout.addWidget(button)
+            self.nav_buttons.append((page_index, button, number, label))
+        self._refresh_navigation()
+
+    def _can_enter_stage(self, index):
+        if index == 0:
+            return True, ""
+        if not self.project_data:
+            return False, "Сначала создайте или откройте проект."
+        if index == 1:
+            return True, ""
+        if not self.selected_speaker_id:
+            return False, "Сначала выберите динамик на схеме автомобиля."
+        if index == 2:
+            return True, ""
+        if index == 3:
+            if self.mic.currentData() is None:
+                return False, "Выберите USB-микрофон на предыдущем этапе."
+            return True, ""
+        if index == 4:
+            # This page must remain accessible so the user can import a REW file
+            # instead of performing a new MMM capture.
+            return True, ""
+        if index == 5:
+            if not self.target_level_confirmed or self.crossover_solution is None:
+                return False, "Сначала подтвердите уровень целевой кривой и рассчитайте кроссовер."
+            if self.eq_solution is None:
+                return False, "Сначала выполните AutoEQ на предыдущем этапе."
+            return True, ""
+        if index == 6:
+            if self.eq_solution is None:
+                return False, "Сначала завершите AutoEQ."
+            return True, ""
+        return False, "Этот этап пока недоступен."
+
+    def _refresh_navigation(self):
+        if not getattr(self, "nav_buttons", None):
+            return
+        completed = {
+            0: bool(self.project_data),
+            1: bool(self.selected_speaker_id),
+            2: self.mic.currentData() is not None if hasattr(self, "mic") else False,
+            3: bool(self.eq_measurement),
+            4: bool(self.target_level_confirmed and self.crossover_solution is not None),
+            5: bool(self.eq_solution),
+            6: False,
+        }
+        for index, button, number, label in self.nav_buttons:
+            allowed, reason = self._can_enter_stage(index)
+            button.setEnabled(allowed)
+            button.setText(f"{number}   {label}" + ("   ✓" if completed.get(index) else ""))
+            button.setToolTip("Этап выполнен." if completed.get(index) else (reason or "Открыть раздел"))
+            button.setChecked(self.tabs.currentIndex() == index)
+        current = self.tabs.currentIndex()
+        allowed, _ = self._can_enter_stage(current)
+        if current > 0 and not allowed:
+            for index in range(current - 1, -1, -1):
+                if self._can_enter_stage(index)[0]:
+                    self.tabs.setCurrentIndex(index)
+                    break
+
+    def _sync_navigation_selection(self, index):
+        for page_index, button, _number, _label in self.nav_buttons:
+            button.setChecked(page_index == index)
+
+    def _navigate_to(self, index):
+        allowed, reason = self._can_enter_stage(index)
+        if not allowed:
+            self.statusBar().showMessage(reason)
+            return
+        self.tabs.setCurrentIndex(index)
+        self._sync_navigation_selection(index)
+
+    def vehicle_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(8)
+        heading = QLabel("Автомобиль и расположение динамиков")
+        heading.setStyleSheet("font-size:16pt;font-weight:650")
+        layout.addWidget(heading)
+        intro = QLabel(
+            "Нажмите на маркер динамика. AwaveSQ выберет соответствующую полосу "
+            "и откроет её рабочий этап. Перед MMM необходимо отключить остальные полосы в DSP вручную."
+        )
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        row = QHBoxLayout()
+        row.setSpacing(16)
+        self.car_speaker_map = CarSpeakerMap()
+        self.car_speaker_map.speakerSelected.connect(self.select_speaker)
+        row.addWidget(self.car_speaker_map, 1)
+        details = QVBoxLayout()
+        details.setSpacing(8)
+        details.addWidget(QLabel("КОНФИГУРАЦИЯ АУДИОСИСТЕМЫ"))
+        self.selected_speaker_status = QLabel("Динамик не выбран")
+        self.selected_speaker_status.setWordWrap(True)
+        self.selected_speaker_status.setStyleSheet(
+            "font-size:15pt;font-weight:650;padding:12px;background:#1d2b39;"
+            "border:1px solid #3c617b;border-radius:8px;color:#e8f7ff"
+        )
+        details.addWidget(self.selected_speaker_status)
+        details.addWidget(QLabel(
+            "Широкополосники: левая и правая стойки A\n"
+            "Мидбасы: передние двери\n"
+            "Сабвуфер: багажное отделение"
+        ))
+        details.addWidget(QLabel(
+            "Схема показывает расположение элементов системы, а не физическую "
+            "маршрутизацию DSP. Выбор маркера не выполняет Mute других динамиков."
+        ))
+        details.addStretch(1)
+        self.vehicle_next_button = QPushButton("Перейти к настройке выбранного динамика")
+        self.vehicle_next_button.setProperty("role", "primary")
+        self.vehicle_next_button.setEnabled(False)
+        self.vehicle_next_button.clicked.connect(self.start_selected_speaker_work)
+        details.addWidget(self.vehicle_next_button)
+        row.addLayout(details, 1)
+        layout.addLayout(row, 1)
+        self.addtab("02 Автомобиль", page)
+
+    def _select_speaker_by_name(self, name, navigate=False):
+        clean = str(name or "").strip()
+        if not clean:
+            return
+        speaker_id = next(
+            (sid for sid, (label, _x, _y) in CarSpeakerMap.SPEAKERS.items() if label == clean),
+            "custom",
+        )
+        self.selected_speaker_id = speaker_id
+        self.selected_speaker_name = clean
+        if hasattr(self, "car_speaker_map"):
+            self.car_speaker_map.set_selected(speaker_id)
+        if hasattr(self, "mmm_driver_type") and self.mmm_driver_type.currentText() != clean:
+            self.mmm_driver_type.blockSignals(True)
+            self.mmm_driver_type.setCurrentText(clean)
+            self.mmm_driver_type.blockSignals(False)
+        if hasattr(self, "selected_speaker_status"):
+            self.selected_speaker_status.setText(clean)
+        if hasattr(self, "vehicle_next_button"):
+            self.vehicle_next_button.setEnabled(bool(self.project_data))
+        self._refresh_navigation()
+        if navigate:
+            self.start_selected_speaker_work()
+
+    def _speaker_text_changed(self, text):
+        clean = str(text or "").strip()
+        if not clean:
+            return
+        self._select_speaker_by_name(clean, navigate=False)
+
+    def select_speaker(self, speaker_id):
+        if not self.project_data:
+            self.tabs.setCurrentIndex(0)
+            QMessageBox.information(self, "Сначала проект", "Создайте или откройте проект, затем выберите динамик.")
+            return
+        if speaker_id not in CarSpeakerMap.SPEAKERS:
+            return
+        label = CarSpeakerMap.SPEAKERS[speaker_id][0]
+        self._select_speaker_by_name(label, navigate=False)
+        self.statusBar().showMessage(f"Выбран динамик: {label}")
+        self.start_selected_speaker_work()
+
+    def start_selected_speaker_work(self):
+        if not self.selected_speaker_id:
+            return
+        if self.mic.currentData() is None:
+            self.tabs.setCurrentIndex(2)
+            self.statusBar().showMessage("Сначала выберите USB-микрофон и калибровку.")
+        else:
+            self.tabs.setCurrentIndex(3)
+            self.statusBar().showMessage(
+                f"Готово к измерению: {self.selected_speaker_name}. Проверьте Mute остальных полос DSP."
+            )
+        self._refresh_navigation()
+
     def measure_tab(self):
         w = QWidget()
         layout = QVBoxLayout(w)
