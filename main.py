@@ -6,7 +6,7 @@ from pathlib import Path
 from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
-    QLabel, QMainWindow, QMessageBox, QPushButton, QSpinBox, QStatusBar,
+    QLabel, QLineEdit, QMainWindow, QMessageBox, QInputDialog, QPushButton, QSpinBox, QStatusBar,
     QScrollArea, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -21,6 +21,7 @@ from awavesq.calibration import load_calibration
 from awavesq.mmm import capture_mmm, list_output_devices
 from awavesq.rew_export import export_mmm_rew
 from awavesq.paths import user_data_dir
+from awavesq.projects import add_measurement, create_project, get_current_project, load_project, safe_folder_name
 
 DARK = """
 QMainWindow,QWidget{background:#151a21;color:#e7edf5;font-family:'Segoe UI';font-size:9pt}
@@ -185,6 +186,7 @@ class Window(QMainWindow):
         self.crossover_solution = None
         self.target_level_confirmed = False
         self.recommended_target_level = None
+        self.project_data = get_current_project()
 
         root = QWidget()
         outer = QHBoxLayout(root)
@@ -213,12 +215,12 @@ class Window(QMainWindow):
         self.setStatusBar(QStatusBar())
         self.setStyleSheet(LIGHT)
 
+        self.project_tab()
         self.measure_tab()
         self.mic_tab()
         self.mmm_tab()
         self.eq_tab()
         self.phase_tab()
-        self.project_tab()
         self.refresh_devices()
 
     def addtab(self, title, widget):
@@ -340,7 +342,11 @@ class Window(QMainWindow):
         self.mmm_record_samples.setSingleStep(48000)
         self.mmm_record_samples.setValue(1440000)
         self.mmm_driver_type = QComboBox()
-        self.mmm_driver_type.addItems(["Твитер / широкополосник", "Мидбас / СЧ", "Сабвуфер", "Пользовательский"])
+        self.mmm_driver_type.setEditable(True)
+        self.mmm_driver_type.addItems([
+            "Широкополосник — правый", "Широкополосник — левый",
+            "Мидбас — правый", "Мидбас — левый", "Сабвуфер", "Другой динамик",
+        ])
         self.mmm_averages = QSpinBox()
         self.mmm_averages.setRange(2, 500)
         self.mmm_averages.setValue(100)
@@ -406,7 +412,7 @@ class Window(QMainWindow):
         self.addtab("MMM", w)
 
     def set_mmm_preset(self, index):
-        presets = {0: 100, 1: 80, 2: 50}
+        presets = {0: 100, 1: 100, 2: 80, 3: 80, 4: 50}
         if index in presets:
             self.mmm_averages.setValue(presets[index])
         self.update_mmm_sample_time()
@@ -423,6 +429,10 @@ class Window(QMainWindow):
         )
 
     def start_mmm(self):
+        if not self.project_data:
+            QMessageBox.warning(self, "Нет активного проекта", "Сначала создайте или откройте проект на вкладке «Проект».")
+            self.tabs.setCurrentIndex(0)
+            return
         device = self.selected_device()
         output_device = self.mmm_output.currentData()
         if device is None or output_device is None:
@@ -455,7 +465,9 @@ class Window(QMainWindow):
             "microphone_calibration_orientation": self.orientation.currentText(),
             "microphone_calibration_source": calibration.source if calibration else None,
             "digital_stimulus_level_dbfs_peak": float(self.mmm_level.value()),
-            "driver_type": self.mmm_driver_type.currentText(),
+            "driver_type": self.mmm_driver_type.currentText().strip(),
+            "project_name": self.project_data.get("project_name"),
+            "project_dir": self.project_data.get("project_dir"),
             "averages_count": int(self.mmm_averages.value()),
             "fft_length": 65536,
             "window": "Rectangular",
@@ -477,10 +489,13 @@ class Window(QMainWindow):
             "Измерение выполняется. Медленно перемещайте микрофон в зоне головы; "
             "не меняйте громкость и не переключайте устройства."
         )
+        driver_folder = safe_folder_name(self.mmm_driver_type.currentText().strip()).replace(" ", "_")
+        measurement_dir = Path(self.project_data["project_dir"]) / "Measurements" / "MMM" / driver_folder
+        measurement_dir.mkdir(parents=True, exist_ok=True)
         self.mmm_worker = MmmWorker(
             device.index, int(output_device), int(self.rate.currentText()),
             int(self.mmm_record_samples.value()), int(self.mmm_averages.value()),
-            float(self.mmm_level.value()), calibration, user_data_dir() / "Measurements" / "MMM",
+            float(self.mmm_level.value()), calibration, measurement_dir,
         )
         self.mmm_worker.result_ready.connect(self.on_mmm_result)
         self.mmm_worker.failed.connect(self.on_mmm_failed)
@@ -504,6 +519,17 @@ class Window(QMainWindow):
         if hasattr(self, "crossover_source_status"):
             self.crossover_source_status.setText("Источник АЧХ: последнее измерение MMM")
         self.last_mmm_context = dict(self.pending_mmm_context or {})
+        try:
+            add_measurement(self.project_data["project_dir"], {
+                "mode": "MMM", "created_at": self.last_mmm_context.get("measurement_started_at"),
+                "driver": self.last_mmm_context.get("driver_type"),
+                "wav_file": str(wav_path), "csv_file": str(csv_path),
+                "sample_rate_hz": int(result.sample_rate), "averages": int(result.segments_averaged),
+                "microphone_calibration": self.last_mmm_context.get("microphone_calibration_source"),
+            })
+            self.refresh_project_display()
+        except Exception as exc:
+            self.statusBar().showMessage(f"Измерение сохранено, но журнал проекта не обновлён: {exc}")
         self.mmm_export.setEnabled(True)
         mask = (result.frequencies_hz >= 20) & (result.frequencies_hz <= 20000)
         self.mmm_axes.clear()
