@@ -11,17 +11,17 @@ def test_effective_eq_band_respects_enabled_hpf_and_lpf_only():
     assert effective_eq_band(
         20, 20000, fs, hpf_enabled=True, hpf_frequency_hz=400,
         lpf_enabled=False, lpf_frequency_hz=500,
-    ) == pytest.approx((400, 20000))
+    ) == pytest.approx((500, 20000))
     # A band-pass speaker is equalized only inside its active acoustic band.
     assert effective_eq_band(
         20, 20000, fs, hpf_enabled=True, hpf_frequency_hz=70,
         lpf_enabled=True, lpf_frequency_hz=400,
-    ) == pytest.approx((70, 400))
+    ) == pytest.approx((87.5, 320))
     # LPF-only: lower edge is not artificially raised.
     assert effective_eq_band(
         20, 20000, fs, hpf_enabled=False, hpf_frequency_hz=400,
         lpf_enabled=True, lpf_frequency_hz=70,
-    ) == pytest.approx((20, 70))
+    ) == pytest.approx((20, 56))
 
 
 def test_effective_eq_band_rejects_crossed_or_empty_passband():
