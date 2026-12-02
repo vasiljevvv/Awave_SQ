@@ -2,7 +2,7 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtGui import QImage, QPainter
+from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
 
 from awavesq.car_map import CarSpeakerMap
@@ -33,11 +33,7 @@ def test_car_map_paint_event_renders_without_python_override_error():
     app.processEvents()
     image = QImage(420, 620, QImage.Format.Format_ARGB32)
     image.fill(0)
-    painter = QPainter(image)
-    try:
-        widget.render(painter)
-    finally:
-        painter.end()
+    widget.render(image)
     assert not image.isNull()
     assert set(widget._points) == set(CarSpeakerMap.SPEAKERS)
     widget.close()
