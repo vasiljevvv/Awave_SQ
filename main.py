@@ -1437,6 +1437,13 @@ class Window(QMainWindow):
         # Re-reference both measured and target shapes inside the actual
         # working band, then keep absolute/relative level as a separate value.
         low_hz, high_hz = self._effective_eq_band(sample_rate)
+        if self.eq_target is not None:
+            target_frequencies = np.asarray(self.eq_target[0], dtype=float)
+            if low_hz < target_frequencies[0] or high_hz > target_frequencies[-1]:
+                raise ValueError(
+                    f"Целевая кривая не покрывает рабочую полосу "
+                    f"{low_hz:.0f}–{high_hz:.0f} Hz. Загрузите файл с полным диапазоном."
+                )
         reference_mask = (
             (frequencies >= low_hz) & (frequencies <= high_hz)
             & np.isfinite(measured) & np.isfinite(target)
