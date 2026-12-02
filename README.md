@@ -17,7 +17,9 @@ This is an early measurement build. MMM capture is implemented as an experimenta
 - Calculate a power-spectrum transfer estimate from paired input/output data and average multiple spectral segments.
 - Apply the selected microphone calibration to the MMM response.
 - Display the normalized response and save the raw microphone recording as WAV plus frequency-response data as CSV.
-- Store new diagnostic and measurement files under the stable per-user AwaveSQ data directory.
+- Create/open named measurement projects in a user-selected parent directory; maintain a project manifest and persist the active project between launches.
+- Save MMM WAV/CSV captures in speaker-specific subfolders inside the active project; archive imported REW response files with explicit speaker assignment.
+- Save diagnostic recordings and REW export packages inside the active project when one is selected.
 - Unit tests for calibration parsing/interpolation, pink-noise generation and synthetic MMM spectrum analysis.
 
 ### MMM limitations in this alpha
@@ -46,12 +48,12 @@ The planned sweep timing reference is the right CDT ES-02A, using an REW-style a
 
 1. Install and launch AwaveSQ.
 2. Connect the Eversolo EM-01 (or another supported USB measurement microphone).
-3. Open **Микрофон**, refresh devices and select the microphone input. Choose 48 kHz and one input channel.
-4. Load the correct 0° or 90° calibration file.
-5. Open **MMM** and select an output device using the same Host API as the microphone input (preferably WASAPI for both).
-6. Set a conservative amplifier/system volume first. The periodic test signal defaults to -3 dBFS peak; increase vehicle volume only after checking safe speaker and amplifier limits.
-7. Select the speaker preset (100/80/50 averages) or enter a custom average count. The record-sample value is a safety limit; capture stops automatically after the selected number of averages. Start MMM and slowly move the microphone between the ears. Do not change volume or routing during the measurement.
-8. Inspect the response graph. The curve is normalized to 500–1000 Hz. WAV and CSV files are saved under %LOCALAPPDATA%\AwaveSQ\Measurements\MMM.
+4. Open **Микрофон**, refresh devices and select the microphone input. Choose 48 kHz and one input channel.
+5. Load the correct 0° or 90° calibration file.
+6. Open **MMM** and select an output device using the same Host API as the microphone input (preferably WASAPI for both).
+7. Set a conservative amplifier/system volume first. The periodic test signal defaults to -3 dBFS peak; increase vehicle volume only after checking safe speaker and amplifier limits.
+8. Select the speaker preset (100/80/50 averages) or enter a custom average count. The record-sample value is a safety limit; capture stops automatically after the selected number of averages. Start MMM and slowly move the microphone between the ears. Do not change volume or routing during the measurement.
+9. Inspect the response graph. The curve is normalized to 500–1000 Hz. WAV and CSV files are saved under %LOCALAPPDATA%\AwaveSQ\Measurements\MMM.
 
 If the input and output devices cannot be opened as a duplex pair, choose matching Host API entries for both devices. Do not increase the playback level to compensate for a weak input until the amplifier and speaker safety have been checked.
 
