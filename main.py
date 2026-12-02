@@ -3,11 +3,11 @@ import numpy as np
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
     QLabel, QMainWindow, QMessageBox, QPushButton, QSpinBox, QStatusBar,
-    QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QScrollArea, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
@@ -23,9 +23,9 @@ from awavesq.rew_export import export_mmm_rew
 from awavesq.paths import user_data_dir
 
 DARK = """
-QMainWindow,QWidget{background:#151a21;color:#e7edf5;font-family:'Segoe UI'}
+QMainWindow,QWidget{background:#151a21;color:#e7edf5;font-family:'Segoe UI';font-size:9pt}
 QFrame#side{background:#10151b}
-QPushButton{background:#293746;color:#f4f7fb;border:1px solid #506174;border-radius:8px;padding:9px 13px;font-weight:600;min-height:20px}
+QPushButton{background:#293746;color:#f4f7fb;border:1px solid #506174;border-radius:6px;padding:6px 9px;font-weight:600;min-height:18px}
 QPushButton:hover{background:#35485c;border-color:#7890a8}
 QPushButton:pressed{background:#101820;border:2px solid #68a8e8;padding-top:10px;padding-bottom:8px}
 QPushButton:focus{border:2px solid #68a8e8}
@@ -35,16 +35,16 @@ QPushButton[role="primary"]:hover{background:#2180c8}
 QPushButton[role="primary"]:pressed{background:#0d4778;border:2px solid #8ccaff}
 QPushButton[role="danger"]{background:#71363a;border:1px solid #a34d54}
 QPushButton[role="danger"]:pressed{background:#482126}
-QComboBox,QSpinBox{background:#202a35;color:#e7edf5;padding:7px;border:1px solid #3a4655;border-radius:5px}
+QComboBox,QSpinBox,QDoubleSpinBox{background:#202a35;color:#e7edf5;padding:4px;min-height:22px;border:1px solid #3a4655;border-radius:5px}
 QTableWidget{background:#1b232d;gridline-color:#354252}
 QHeaderView::section{background:#293543;padding:7px}
 QGroupBox{border:1px solid #3a4655;border-radius:8px;margin-top:12px;padding:10px;font-weight:600}
 QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px}
 """
 LIGHT = """
-QMainWindow,QWidget{background:#f3f6fa;color:#202a35;font-family:'Segoe UI'}
+QMainWindow,QWidget{background:#f3f6fa;color:#202a35;font-family:'Segoe UI';font-size:9pt}
 QFrame#side{background:#e8edf4}
-QPushButton{background:#ffffff;color:#253344;border:1px solid #b8c5d4;border-radius:8px;padding:9px 13px;font-weight:600;min-height:20px}
+QPushButton{background:#ffffff;color:#253344;border:1px solid #b8c5d4;border-radius:6px;padding:6px 9px;font-weight:600;min-height:18px}
 QPushButton:hover{background:#eaf3fc;border-color:#6b9bc8}
 QPushButton:pressed{background:#c9def2;border:2px solid #2878bd;padding-top:10px;padding-bottom:8px}
 QPushButton:focus{border:2px solid #2878bd}
@@ -54,7 +54,7 @@ QPushButton[role="primary"]:hover{background:#2180c8}
 QPushButton[role="primary"]:pressed{background:#0d4778;border:2px solid #7ab9ef}
 QPushButton[role="danger"]{background:#a94349;border:1px solid #8f343a;color:white}
 QPushButton[role="danger"]:pressed{background:#76262c}
-QComboBox,QSpinBox{background:white;color:#202a35;padding:7px;border:1px solid #cbd5e1;border-radius:5px}
+QComboBox,QSpinBox,QDoubleSpinBox{background:white;color:#202a35;padding:4px;min-height:22px;border:1px solid #cbd5e1;border-radius:5px}
 QTableWidget{background:white}
 QHeaderView::section{background:#e7edf4;padding:7px}
 QGroupBox{border:1px solid #cbd5e1;border-radius:8px;margin-top:12px;padding:10px;font-weight:600}
@@ -169,7 +169,8 @@ class Window(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("AwaveSQ — Automotive Audio Tuning")
-        self.resize(1120, 740)
+        self.resize(1000, 680)
+        self.setMinimumSize(820, 560)
         self.dark = False
         self.devices = []
         self.output_devices = []
@@ -187,9 +188,11 @@ class Window(QMainWindow):
 
         root = QWidget()
         outer = QHBoxLayout(root)
+        outer.setContentsMargins(8, 8, 8, 8)
+        outer.setSpacing(8)
         side = QFrame()
         side.setObjectName("side")
-        side.setFixedWidth(205)
+        side.setFixedWidth(165)
         sl = QVBoxLayout(side)
         brand = QLabel("AwaveSQ")
         brand.setStyleSheet("font-size:22pt;font-weight:700")
@@ -219,13 +222,21 @@ class Window(QMainWindow):
         self.refresh_devices()
 
     def addtab(self, title, widget):
-        self.tabs.addTab(widget, title)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setWidget(widget)
+        self.tabs.addTab(scroll, title)
 
     def measure_tab(self):
         w = QWidget()
         layout = QVBoxLayout(w)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(7)
         title = QLabel("Измерительная система")
-        title.setStyleSheet("font-size:18pt;font-weight:600")
+        title.setStyleSheet("font-size:14pt;font-weight:600")
         layout.addWidget(title)
         layout.addWidget(QLabel(
             "Текущая тестовая версия проверяет аудиовход, сохраняет диагностическую "
@@ -247,10 +258,14 @@ class Window(QMainWindow):
         w = QWidget()
         layout = QVBoxLayout(w)
         title = QLabel("USB-микрофон и калибровка")
-        title.setStyleSheet("font-size:18pt;font-weight:600")
+        title.setStyleSheet("font-size:14pt;font-weight:600")
         layout.addWidget(title)
 
         form = QFormLayout()
+        form.setContentsMargins(0, 2, 0, 2)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(5)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         self.mic = QComboBox()
         self.mic.currentIndexChanged.connect(self.device_changed)
         self.rate = QComboBox()
@@ -302,7 +317,7 @@ class Window(QMainWindow):
         w = QWidget()
         layout = QVBoxLayout(w)
         title = QLabel("MMM — пространственно усреднённая АЧХ")
-        title.setStyleSheet("font-size:18pt;font-weight:600")
+        title.setStyleSheet("font-size:14pt;font-weight:600")
         layout.addWidget(title)
         layout.addWidget(QLabel(
             "Методика REW RTA: периодический розовый шум 64k, FFT 64k, Rectangular, "
@@ -559,7 +574,7 @@ class Window(QMainWindow):
         w = QWidget()
         layout = QVBoxLayout(w)
         title = QLabel("1. Измерение и целевая кривая")
-        title.setStyleSheet("font-size:18pt;font-weight:600")
+        title.setStyleSheet("font-size:14pt;font-weight:600")
         layout.addWidget(title)
         layout.addWidget(QLabel(
             "Загрузите MMM/REW-измерение, выберите целевую кривую и подтвердите её абсолютный уровень. "
@@ -610,6 +625,7 @@ class Window(QMainWindow):
         self.target_level_db = QDoubleSpinBox()
         self.target_level_db.setRange(-60.0, 12.0)
         self.target_level_db.setDecimals(1)
+        self.target_level_db.setSingleStep(0.1)
         self.target_level_db.setValue(0.0)
         self.target_level_db.setSuffix(" dB")
         self.target_level_db.setEnabled(False)
@@ -658,12 +674,13 @@ class Window(QMainWindow):
         configure_frequency_plot(self.eq_canvas, self.eq_axes, self.eq_readout)
         self.eq_canvas.setMinimumHeight(300)
         layout.addWidget(self.eq_canvas, 1)
-        self.addtab("1. Цель", w)
 
         cross = QWidget()
         cl = QVBoxLayout(cross)
+        cl.setContentsMargins(10, 8, 10, 8)
+        cl.setSpacing(6)
         cross_title = QLabel("2. Акустический кроссовер")
-        cross_title.setStyleSheet("font-size:18pt;font-weight:600")
+        cross_title.setStyleSheet("font-size:14pt;font-weight:600")
         cl.addWidget(cross_title)
         cl.addWidget(QLabel(
             "Пользователь задаёт акустическую цель. AwaveSQ подбирает цифровые "
@@ -673,6 +690,10 @@ class Window(QMainWindow):
         self.crossover_source_status.setWordWrap(True)
         cl.addWidget(self.crossover_source_status)
         cf = QFormLayout()
+        cf.setContentsMargins(0, 2, 0, 2)
+        cf.setHorizontalSpacing(12)
+        cf.setVerticalSpacing(5)
+        cf.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         self.cross_alignment = QComboBox()
         self.cross_alignment.addItem("ФВЧ (HPF)", "highpass")
         self.cross_alignment.addItem("ФНЧ (LPF)", "lowpass")
@@ -721,7 +742,8 @@ class Window(QMainWindow):
         self.cross_table = QTableWidget(8, 4)
         self.cross_table.setHorizontalHeaderLabels(["№", "Цифровой фильтр", "Частота, Hz", "Q"])
         cl.addWidget(self.cross_table)
-        self.addtab("2. Кроссовер", cross)
+        layout.insertWidget(layout.indexOf(run), cross)
+        self.addtab("1. Цель + кроссовер", w)
 
         p = QWidget()
         pl = QVBoxLayout(p)
