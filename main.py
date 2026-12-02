@@ -270,6 +270,7 @@ class Window(QMainWindow):
             "input_host_api": device.host_api,
             "output_device": next((d.name for d in self.output_devices if d.index == int(output_device)), None),
             "output_host_api": next((d.host_api for d in self.output_devices if d.index == int(output_device)), None),
+            "measurement_started_at": datetime.now().astimezone().isoformat(),
             "microphone_calibration_orientation": self.orientation.currentText(),
             "microphone_calibration_source": calibration.source if calibration else None,
             "digital_stimulus_level_dbfs_rms": float(self.mmm_level.value()),
