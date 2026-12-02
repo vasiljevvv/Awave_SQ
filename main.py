@@ -1182,7 +1182,10 @@ class Window(QMainWindow):
         try:
             drivers = [
                 "Широкополосник — правый", "Широкополосник — левый",
-                "Мидбас — правый", "Мидбас — левый", "Сабвуфер", "Другой динамик",
+                "Мидбас — правый", "Мидбас — левый",
+                "Тыловой динамик — правый (положение условное)",
+                "Тыловой динамик — левый (положение условное)",
+                "Сабвуфер", "Другой динамик",
             ]
             default_driver = drivers.index(self.selected_speaker_name) if self.selected_speaker_name in drivers else 0
             driver, accepted = QInputDialog.getItem(
