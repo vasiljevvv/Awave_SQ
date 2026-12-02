@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QWidget
 
 
 class CarSpeakerMap(QWidget):
-    """Clickable top-view schematic for the default UNI-S front-stage + sub setup."""
+    """Clickable top-view schematic with front stage, configurable rear fill and subwoofer."""
 
     speakerSelected = Signal(str)
 
@@ -15,6 +15,8 @@ class CarSpeakerMap(QWidget):
         "wide_r": ("Широкополосник — правый", 0.675, 0.205),
         "mid_l": ("Мидбас — левый", 0.205, 0.405),
         "mid_r": ("Мидбас — правый", 0.795, 0.405),
+        "rear_l": ("Тыловой динамик — левый (положение условное)", 0.205, 0.690),
+        "rear_r": ("Тыловой динамик — правый (положение условное)", 0.795, 0.690),
         "sub": ("Сабвуфер", 0.500, 0.835),
     }
 
@@ -118,7 +120,8 @@ class CarSpeakerMap(QWidget):
             # Label sits outside the body where possible.
             short_label = {
                 "wide_l": "Ширик L", "wide_r": "Ширик R",
-                "mid_l": "Мидбас L", "mid_r": "Мидбас R", "sub": "Сабвуфер",
+                "mid_l": "Мидбас L", "mid_r": "Мидбас R",
+                "rear_l": "Тыл L", "rear_r": "Тыл R", "sub": "Сабвуфер",
             }[sid]
             if sid.endswith("_l"):
                 label_rect = QRectF(3, cy - 13, max(62, x - 10), 26)
