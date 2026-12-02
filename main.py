@@ -732,16 +732,6 @@ class Window(QMainWindow):
             if answer != QMessageBox.StandardButton.Yes:
                 return
         self.mmm_calibration_used = calibration is not None
-        self.eq_measurement = None
-        self.last_mmm_payload = None
-        self.last_mmm_context = None
-        self.mmm_export.setEnabled(False)
-        if hasattr(self, "eq_source_status"):
-            self.eq_source_status.setText("Источник АЧХ: выполняется новое MMM-измерение.")
-            self.crossover_source_status.setText("Источник АЧХ: выполняется новое MMM-измерение.")
-        self._invalidate_eq_stages("Запущено новое измерение MMM")
-        self.mmm_axes.clear()
-        self.mmm_canvas.draw_idle()
         self.pending_mmm_context = {
             "input_device": device.name,
             "input_host_api": device.host_api,
@@ -766,6 +756,16 @@ class Window(QMainWindow):
         if required_samples > self.mmm_record_samples.value():
             QMessageBox.warning(self, "Недостаточная длина записи", f"Для выбранного числа усреднений нужно не менее {required_samples} сэмплов.")
             return
+        self.eq_measurement = None
+        self.last_mmm_payload = None
+        self.last_mmm_context = None
+        self.mmm_export.setEnabled(False)
+        if hasattr(self, "eq_source_status"):
+            self.eq_source_status.setText("Источник АЧХ: выполняется новое MMM-измерение.")
+            self.crossover_source_status.setText("Источник АЧХ: выполняется новое MMM-измерение.")
+        self._invalidate_eq_stages("Запущено новое измерение MMM")
+        self.mmm_axes.clear()
+        self.mmm_canvas.draw_idle()
         self.mmm_start.setEnabled(False)
         self.mmm_start.setText("MMM выполняется…")
         self.mmm_stop.setEnabled(True)
