@@ -15,7 +15,7 @@ from matplotlib.figure import Figure
 
 from awavesq.audio import capture_input_test, list_input_devices
 from awavesq.autoeq import effective_eq_band, optimize_peq
-from awavesq.curves import interpolate_response, load_frequency_response, normalize_response
+from awavesq.curves import interpolate_response, load_frequency_response
 from awavesq.filters import CrossoverSolution, synthesize_acoustic_crossover, synthesize_acoustic_bandpass
 from awavesq.calibration import load_calibration
 from awavesq.mmm import capture_mmm, list_output_devices
@@ -1195,7 +1195,6 @@ class Window(QMainWindow):
             if not accepted:
                 return
             frequencies, response = load_frequency_response(path)
-            response = normalize_response(frequencies, response)
             source_path = Path(path)
             destination_dir = Path(self.project_data["project_dir"]) / "Measurements" / "REW"
             destination_dir.mkdir(parents=True, exist_ok=True)
@@ -1239,7 +1238,7 @@ class Window(QMainWindow):
             frequencies, response = load_frequency_response(path)
             self.eq_target = (frequencies, response, Path(path).name)
             self._invalidate_eq_stages("Целевая кривая изменена")
-            self.eq_target_status.setText(f"Цель: {Path(path).name} (форма нормирована по 500–1000 Hz).")
+            self.eq_target_status.setText(f"Цель: {Path(path).name}. Нормировка формы будет выполнена в рабочей полосе динамика.")
             self._preview_eq_plot()
         except Exception as exc:
             QMessageBox.critical(self, "Ошибка загрузки целевой кривой", str(exc))
