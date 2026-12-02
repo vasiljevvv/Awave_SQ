@@ -86,3 +86,15 @@ def test_mmm_normalizes_subwoofer_shape_inside_its_own_band():
     assert np.count_nonzero(band) >= 3
     assert abs(np.median(raw[band]) + 8.0) < 0.15
     assert abs(np.median(normalized[band])) < 1e-9
+
+
+
+def test_mmm_rejects_non_finite_capture_samples():
+    output = np.ones(48000 * 2, dtype=float)
+    input_signal = output.copy()
+    input_signal[100] = np.nan
+    import pytest
+    with pytest.raises(ValueError, match="NaN"):
+        analyze_mmm_recording(
+            input_signal, output, 48000, segment_length=4096, hop_length=2048
+        )
