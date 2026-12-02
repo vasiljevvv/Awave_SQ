@@ -188,6 +188,18 @@ def acoustic_crossover_target(
     return magnitude
 
 
+
+def _linkwitz_riley_section_qs(order: int) -> tuple[float, ...]:
+    """Canonical second-order-section Q values for realizable LR orders."""
+    values = {
+        2: (0.5,),
+        4: (1.0 / np.sqrt(2.0), 1.0 / np.sqrt(2.0)),
+        6: (0.5, 1.0, 1.0),
+        8: (0.541196100146197, 1.306562964876377, 0.541196100146197, 1.306562964876377),
+    }
+    return values[order]
+
+
 def _target_section_count(order: int) -> int:
     # Each RBJ biquad contributes a second-order section.
     return order // 2
@@ -286,14 +298,14 @@ def synthesize_acoustic_crossover(
         # collection of independently optimized biquads. Each second-order
         # Butterworth section has fixed Q=1/sqrt(2), all share one Fc, and the
         # section count is dictated by the requested acoustic order.
-        section_count = _target_section_count(acoustic_order)
-        fixed_q = 1.0 / np.sqrt(2.0)
+        q_values = _linkwitz_riley_section_qs(acoustic_order)
+        section_count = len(q_values)
 
         def build_lr(parameters: np.ndarray) -> tuple[Biquad, ...]:
             fc = float(np.exp(parameters[0]))
             return tuple(
-                design_biquad(digital_kind, sample_rate, fc, fixed_q)
-                for _ in range(section_count)
+                design_biquad(digital_kind, sample_rate, fc, q)
+                for q in q_values
             )
 
         def residual_lr(parameters: np.ndarray) -> np.ndarray:
@@ -313,8 +325,8 @@ def synthesize_acoustic_crossover(
         filters = build_lr(result.x)
         fit_success = bool(result.success)
         fit_message = (
-            f"Linkwitz-Riley: {section_count} fixed-Q biquad section(s), "
-            f"Q={fixed_q:.6f}; shared Fc optimized locally. {result.message}"
+            f"Linkwitz-Riley: canonical Q sections {tuple(round(q, 6) for q in q_values)}; "
+            f"shared Fc optimized locally. {result.message}"
         )
     else:
         # Butterworth sections use their established pole Q values; retain
@@ -471,17 +483,18 @@ def synthesize_acoustic_bandpass(
     if family_key in ("linkwitzriley", "lr"):
         # Keep each requested edge as one logical LR filter. Internally it is
         # implemented by the exact number of fixed-Q Butterworth biquads.
-        hp_count = max_hp_sections
-        lp_count = max_lp_sections
-        fixed_q = 1.0 / np.sqrt(2.0)
+        hp_q_values = _linkwitz_riley_section_qs(highpass_order)
+        lp_q_values = _linkwitz_riley_section_qs(lowpass_order)
+        hp_count = len(hp_q_values)
+        lp_count = len(lp_q_values)
 
         def build_lr(parameters: np.ndarray) -> tuple[Biquad, ...]:
             hp_fc, lp_fc = np.exp(parameters)
             return tuple(
-                [design_biquad("highpass", sample_rate, float(hp_fc), fixed_q)
-                 for _ in range(hp_count)]
-                + [design_biquad("lowpass", sample_rate, float(lp_fc), fixed_q)
-                   for _ in range(lp_count)]
+                [design_biquad("highpass", sample_rate, float(hp_fc), q)
+                 for q in hp_q_values]
+                + [design_biquad("lowpass", sample_rate, float(lp_fc), q)
+                   for q in lp_q_values]
             )
 
         def residual_lr(parameters: np.ndarray) -> np.ndarray:
@@ -503,8 +516,9 @@ def synthesize_acoustic_bandpass(
         filters = build_lr(result.x)
         fit_success = bool(result.success)
         fit_message = (
-            f"Linkwitz-Riley: HPF {hp_count} and LPF {lp_count} fixed-Q section(s), "
-            f"Q={fixed_q:.6f}; each edge has one shared Fc. {result.message}"
+            f"Linkwitz-Riley canonical sections: HPF Q={tuple(round(q, 6) for q in hp_q_values)}, "
+            f"LPF Q={tuple(round(q, 6) for q in lp_q_values)}; each edge has one shared Fc. "
+            f"{result.message}"
         )
     else:
         candidates = []
