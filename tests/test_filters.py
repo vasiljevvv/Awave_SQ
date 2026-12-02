@@ -87,7 +87,7 @@ def test_bandpass_synthesizer_jointly_fits_hpf_and_lpf():
     assert sum(section.kind == "lowpass" for section in solution.filters) == 2
 
 
-def test_bandpass_synthesizer_preserves_input_level():
+def test_bandpass_prediction_equals_absolute_measurement_plus_real_filter_cascade():
     fs = 48000
     frequencies = np.geomspace(20, 20000, 1600)
     measured = np.full_like(frequencies, -7.5)
@@ -97,8 +97,12 @@ def test_bandpass_synthesizer_preserves_input_level():
         lowpass_frequency_hz=400, lowpass_order=4,
     )
     assert solution.success
-    passband = (frequencies >= 150) & (frequencies <= 250)
-    assert np.median(solution.predicted_db[passband]) == pytest.approx(-7.5, abs=0.15)
+    cascade_db = 20 * np.log10(np.maximum(
+        np.abs(cascade_response(solution.filters, frequencies, fs)), 1e-12
+    ))
+    # The predicted trace must include the intended filter attenuation but
+    # must not silently remove or add the source measurement's absolute offset.
+    np.testing.assert_allclose(solution.predicted_db, measured + cascade_db, atol=1e-9)
 
 
 @pytest.mark.parametrize("alignment", ["lowpass", "highpass"])
