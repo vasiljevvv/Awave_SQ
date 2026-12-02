@@ -342,6 +342,7 @@ class Window(QMainWindow):
         self.eq_measurement = (
             result.frequencies_hz.copy(), result.normalized_response_db.copy(), "Последнее измерение MMM"
         )
+        self._invalidate_eq_stages("Получено новое измерение MMM")
         if hasattr(self, "eq_source_status"):
             self.eq_source_status.setText("Источник АЧХ: последнее измерение MMM")
         if hasattr(self, "crossover_source_status"):
@@ -455,14 +456,18 @@ class Window(QMainWindow):
         self.high = QSpinBox()
         self.high.setRange(100, 30000)
         self.high.setValue(20000)
+        self.low.valueChanged.connect(lambda _v: self._invalidate_eq_stages("Диапазон AutoEQ изменён"))
+        self.high.valueChanged.connect(lambda _v: self._invalidate_eq_stages("Диапазон AutoEQ изменён"))
         self.eq_boost = QDoubleSpinBox()
         self.eq_boost.setRange(0.5, 18.0)
         self.eq_boost.setValue(6.0)
         self.eq_boost.setSuffix(" dB")
+        self.eq_boost.valueChanged.connect(lambda _v: self._invalidate_eq_stages("Ограничение буста изменено"))
         self.eq_cut = QDoubleSpinBox()
         self.eq_cut.setRange(0.5, 24.0)
         self.eq_cut.setValue(12.0)
         self.eq_cut.setSuffix(" dB")
+        self.eq_cut.valueChanged.connect(lambda _v: self._invalidate_eq_stages("Ограничение среза изменено"))
         self.target_level_mode = QComboBox()
         self.target_level_mode.addItem("Автоматический уровень", "auto")
         self.target_level_mode.addItem("Ручной уровень", "manual")
@@ -472,15 +477,12 @@ class Window(QMainWindow):
         self.target_level_db.setValue(0.0)
         self.target_level_db.setSuffix(" dB")
         self.target_level_db.setEnabled(False)
-        self.target_level_mode.currentIndexChanged.connect(
-            lambda _index: self.target_level_db.setEnabled(
-                self.target_level_mode.currentData() == "manual"
-            )
-        )
+        self.target_level_mode.currentIndexChanged.connect(self._target_level_mode_changed)
         form.addRow("Режим установки уровня", self.target_level_mode)
         form.addRow("Уровень цели, dB", self.target_level_db)
         self.recommend_level_button = QPushButton("Рассчитать рекомендуемый уровень")
         self.recommend_level_button.clicked.connect(self.recommend_target_level)
+        self.recommend_level_button.setEnabled(False)
         self.confirm_level_button = QPushButton("Подтвердить уровень цели")
         self.confirm_level_button.clicked.connect(self.confirm_target_level)
         self.confirm_level_button.setEnabled(False)
@@ -645,6 +647,11 @@ class Window(QMainWindow):
             )
         return frequencies, measured, target, sample_rate, source_name
 
+    def _target_level_mode_changed(self, _index):
+        self.target_level_db.setEnabled(self.target_level_mode.currentData() == "manual")
+        self._invalidate_eq_stages("Режим или уровень целевой кривой изменён")
+        self._preview_eq_plot()
+
     def _invalidate_crossover_stage(self):
         self.crossover_solution = None
         if hasattr(self, "autoeq_run_button"):
@@ -658,6 +665,7 @@ class Window(QMainWindow):
         self.eq_solution = None
         if hasattr(self, "confirm_level_button"):
             self.confirm_level_button.setEnabled(self.eq_measurement is not None)
+            self.recommend_level_button.setEnabled(self.eq_measurement is not None)
             self.cross_run_button.setEnabled(False)
             self.autoeq_run_button.setEnabled(False)
             self.target_level_status.setText(
@@ -701,7 +709,9 @@ class Window(QMainWindow):
                 level = float(self.recommended_target_level)
             else:
                 level = float(self.target_level_db.value())
+            self.target_level_db.blockSignals(True)
             self.target_level_db.setValue(level)
+            self.target_level_db.blockSignals(False)
             self.target_level_confirmed = True
             self.cross_run_button.setEnabled(True)
             self.autoeq_run_button.setEnabled(False)
@@ -799,8 +809,8 @@ class Window(QMainWindow):
             self.eq_axes.legend(loc="best")
             self.eq_canvas.draw()
             self.eq_status.setText(
-                f"Источник: {source_name}. Кроссовер: {crossover.acoustic_family} "
-                f"{crossover.acoustic_order * 6} дБ/окт, {crossover.acoustic_frequency_hz:.0f} Hz. "
+                f"Источник: {source_name}. Кроссовер: {self.crossover_solution.acoustic_family} "
+                f"{self.crossover_solution.acoustic_order * 6} дБ/окт, {self.crossover_solution.acoustic_frequency_hz:.0f} Hz. "
                 f"Уровень цели: {target_level:.1f} dB ({level_note}). "
                 f"PEQ: {len(solution.filters)} из {self.count.value()}. "
                 f"Ошибка RMS: {solution.error_rms_db:.2f} dB. "
