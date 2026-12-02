@@ -1,0 +1,181 @@
+"""Joint multi-band PEQ optimization with positive and negative gains."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from scipy.optimize import least_squares
+
+from .filters import Biquad, cascade_response, design_biquad
+
+
+@dataclass(frozen=True)
+class AutoEQSolution:
+    filters: tuple[Biquad, ...]
+    frequencies_hz: np.ndarray
+    target_db: np.ndarray
+    predicted_db: np.ndarray
+    error_rms_db: float
+    peak_correction_db: float
+    recommended_preamp_db: float
+    success: bool
+    message: str
+
+
+def optimize_peq(
+    frequencies_hz: np.ndarray,
+    measured_response_db: np.ndarray,
+    target_response_db: np.ndarray,
+    sample_rate: int,
+    max_filters: int = 31,
+    min_frequency_hz: float = 20.0,
+    max_frequency_hz: float = 20000.0,
+    min_q: float = 0.3,
+    max_q: float = 10.0,
+    max_boost_db: float = 6.0,
+    max_cut_db: float = 12.0,
+    improvement_threshold_db: float = 0.035,
+    joint_refine: bool = True,
+) -> AutoEQSolution:
+    """Fit up to 31 RBJ peaking filters to a measured/target magnitude response.
+
+    Boosts and cuts are both valid optimization variables. The objective uses
+    the exact complex product of the full biquad cascade, converted to dB only
+    after multiplication. A greedy initializer locates useful bands, followed
+    by a joint least-squares refinement of all selected sections.
+    """
+    frequencies = np.asarray(frequencies_hz, dtype=float).reshape(-1)
+    measured = np.asarray(measured_response_db, dtype=float).reshape(-1)
+    target = np.asarray(target_response_db, dtype=float).reshape(-1)
+    if frequencies.shape != measured.shape or frequencies.shape != target.shape or frequencies.size < 64:
+        raise ValueError("Нужны три массива одинаковой длины, минимум 64 частотные точки.")
+    if np.any(~np.isfinite(frequencies)) or np.any(~np.isfinite(measured)) or np.any(~np.isfinite(target)):
+        raise ValueError("Измерение и целевая кривая должны содержать только конечные значения.")
+    if np.any(frequencies <= 0) or np.any(np.diff(frequencies) <= 0):
+        raise ValueError("Частоты должны быть положительными и строго возрастающими.")
+    if frequencies[-1] > sample_rate / 2:
+        raise ValueError("Измеренная частотная ось выходит за предел Nyquist.")
+    if not 1 <= max_filters <= 31:
+        raise ValueError("Количество PEQ должно быть от 1 до 31.")
+    if not 0 < min_frequency_hz < max_frequency_hz < sample_rate / 2:
+        raise ValueError("Некорректные границы частот оптимизации.")
+    if not 0 < min_q < max_q <= 20:
+        raise ValueError("Некорректный диапазон Q.")
+    if not 0 < max_boost_db <= 18 or not 0 < max_cut_db <= 24:
+        raise ValueError("Ограничения Gain должны быть положительными и разумными.")
+
+    fit_mask = (frequencies >= min_frequency_hz) & (frequencies <= max_frequency_hz)
+    fit_f = frequencies[fit_mask]
+    fit_measured = measured[fit_mask]
+    fit_target = target[fit_mask]
+    if fit_f.size < 48:
+        raise ValueError("В выбранной полосе слишком мало измерительных точек.")
+
+    # Work on an evenly spaced logarithmic grid so that every octave has
+    # approximately equal influence, independent of the source FFT spacing.
+    grid_f = np.geomspace(fit_f[0], fit_f[-1], min(768, max(256, fit_f.size)))
+    grid_measured = np.interp(np.log(grid_f), np.log(fit_f), fit_measured)
+    grid_target = np.interp(np.log(grid_f), np.log(fit_f), fit_target)
+    residual = grid_target - grid_measured
+    log_spacing = np.gradient(np.log(grid_f))
+    weights = np.sqrt(log_spacing / np.mean(log_spacing))
+    sections: list[Biquad] = []
+    correction = np.zeros_like(grid_f)
+    q_initial = float(np.sqrt(min_q * max_q))
+    lower_single = [np.log(min_frequency_hz), np.log(min_q), -max_cut_db]
+    upper_single = [np.log(max_frequency_hz), np.log(max_q), max_boost_db]
+
+    for _ in range(max_filters):
+        current_error = residual - correction
+        peak_index = int(np.argmax(np.abs(current_error)))
+        if abs(current_error[peak_index]) < improvement_threshold_db:
+            break
+        center = float(grid_f[peak_index])
+        initial_gain = float(np.clip(current_error[peak_index], -max_cut_db, max_boost_db))
+        initial = [np.log(center), np.log(q_initial), initial_gain]
+
+        def make_one(parameters: np.ndarray) -> Biquad:
+            return design_biquad(
+                "peaking", sample_rate, float(np.exp(parameters[0])),
+                float(np.exp(parameters[1])), float(parameters[2]),
+            )
+
+        def single_residual(parameters: np.ndarray) -> np.ndarray:
+            response = cascade_response([make_one(parameters)], grid_f, sample_rate)
+            section_db = 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
+            # A very small penalty discourages gratuitous gain without
+            # privileging cuts over boosts.
+            return np.concatenate(((correction + section_db - residual) * weights,
+                                   [0.008 * parameters[2]]))
+
+        candidate = least_squares(
+            single_residual, initial, bounds=(lower_single, upper_single),
+            max_nfev=180, ftol=1e-7, xtol=1e-7, gtol=1e-7,
+        )
+        section = make_one(candidate.x)
+        candidate_response = cascade_response([section], grid_f, sample_rate)
+        candidate_db = 20.0 * np.log10(np.maximum(np.abs(candidate_response), 1e-12))
+        old_rms = float(np.sqrt(np.mean(((correction - residual) * weights) ** 2)))
+        new_rms = float(np.sqrt(np.mean(((correction + candidate_db - residual) * weights) ** 2)))
+        if old_rms - new_rms < improvement_threshold_db:
+            break
+        sections.append(section)
+        correction += candidate_db
+
+    if sections and joint_refine:
+        initial = []
+        lower = []
+        upper = []
+        for section in sections:
+            initial.extend([np.log(section.frequency_hz), np.log(section.q), section.gain_db])
+            lower.extend(lower_single)
+            upper.extend(upper_single)
+
+        def build(parameters: np.ndarray) -> tuple[Biquad, ...]:
+            return tuple(
+                design_biquad(
+                    "peaking", sample_rate,
+                    float(np.exp(parameters[i * 3])),
+                    float(np.exp(parameters[i * 3 + 1])),
+                    float(parameters[i * 3 + 2]),
+                )
+                for i in range(len(sections))
+            )
+
+        def joint_residual(parameters: np.ndarray) -> np.ndarray:
+            response = cascade_response(build(parameters), grid_f, sample_rate)
+            response_db = 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
+            gain_penalty = 0.008 * parameters[2::3]
+            return np.concatenate(((grid_measured + response_db - grid_target) * weights,
+                                   gain_penalty))
+
+        refined = least_squares(
+            joint_residual, np.asarray(initial), bounds=(np.asarray(lower), np.asarray(upper)),
+            max_nfev=100, ftol=1e-6, xtol=1e-6, gtol=1e-6,
+        )
+        sections = list(build(refined.x))
+        success = bool(refined.success)
+        message = str(refined.message)
+    else:
+        success = True
+        message = "Greedy PEQ fit completed; joint refinement was not requested or no filters were needed."
+
+    sections = [section for section in sections if abs(section.gain_db) >= 0.03]
+    full_response = cascade_response(sections, frequencies, sample_rate)
+    correction_db = 20.0 * np.log10(np.maximum(np.abs(full_response), 1e-12))
+    predicted = measured + correction_db
+    final_error = predicted[fit_mask] - target[fit_mask]
+    rms = float(np.sqrt(np.mean(final_error ** 2)))
+    peak_correction = float(np.max(correction_db[(frequencies >= min_frequency_hz) & (frequencies <= max_frequency_hz)]))
+    recommended_preamp = -max(0.0, peak_correction)
+    return AutoEQSolution(
+        filters=tuple(sections),
+        frequencies_hz=frequencies.copy(),
+        target_db=target.copy(),
+        predicted_db=predicted,
+        error_rms_db=rms,
+        peak_correction_db=peak_correction,
+        recommended_preamp_db=recommended_preamp,
+        success=success,
+        message=message,
+    )
