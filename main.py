@@ -183,10 +183,11 @@ def configure_frequency_plot(canvas, axes, readout):
         x0, x1 = axes.get_xlim()
         y0, y1 = axes.get_ylim()
         x_center = max(float(event.xdata), 1e-9)
-        x0 = max(1.0, x0)
+        log_x0, log_x1 = np.log10(max(x0, 1e-9)), np.log10(max(x1, 1e-9))
+        log_center = np.log10(x_center)
         axes.set_xlim(
-            x_center - (x_center - x0) * factor,
-            x_center + (x1 - x_center) * factor,
+            10 ** (log_center - (log_center - log_x0) * factor),
+            10 ** (log_center + (log_x1 - log_center) * factor),
         )
         y_center = float(event.ydata)
         axes.set_ylim(
@@ -305,7 +306,7 @@ class Window(QMainWindow):
         self.tabs.tabBar().hide()
         self.tabs.setDocumentMode(True)
         self.tabs.currentChanged.connect(self._sync_navigation_selection)
-        workspace_layout.addWidget(self.tabs, 5)
+        workspace_layout.addWidget(self.tabs, 6)
         self._build_frequency_panel()
         workspace_layout.addWidget(self.frequency_panel, 4)
         outer.addWidget(workspace, 1)
@@ -360,7 +361,7 @@ class Window(QMainWindow):
         self.frequency_axes.set_xscale("log")
         self.frequency_axes.set_xlim(20, 20000)
         self.frequency_axes.set_xlabel("Частота, Hz")
-        self.frequency_axes.set_ylabel("Уровень, dB (SPL при абсолютной калибровке)")
+        self.frequency_axes.set_ylabel("SPL / уровень, dB")
         self.frequency_readout = QLabel("Курсор: наведите на график")
         self.frequency_readout.setStyleSheet(
             "padding:3px 5px;background:#e8eef5;color:#263545;border:1px solid #c5d0dc;"
@@ -395,8 +396,8 @@ class Window(QMainWindow):
         scale_note.setWordWrap(True)
         scale_note.setStyleSheet("font-size:8pt;color:#718096;padding:2px")
         panel_layout.addWidget(scale_note)
-        self.frequency_panel.setMinimumWidth(340)
-        self.frequency_panel.setMaximumWidth(620)
+        self.frequency_panel.setMinimumWidth(300)
+        self.frequency_panel.setMaximumWidth(500)
 
     def refresh_frequency_plot(self):
         """Overlay source, crossover and AutoEQ responses in the single shared plot."""
@@ -434,7 +435,7 @@ class Window(QMainWindow):
         axes.set_xscale("log")
         axes.set_xlim(20.0, 20000.0)
         axes.set_xlabel("Частота, Hz")
-        axes.set_ylabel("Уровень, dB (SPL при абсолютной калибровке)")
+        axes.set_ylabel("SPL / уровень, dB")
         axes.grid(True, which="major", alpha=0.35)
         axes.grid(True, which="minor", alpha=0.12)
         if plotted:
@@ -481,7 +482,7 @@ class Window(QMainWindow):
         for number, label, page_index in items:
             button = QPushButton(f"{number}   {label}")
             button.setCheckable(True)
-            button.setMinimumHeight(39)
+            button.setMinimumHeight(34)
             button.setProperty("nav", "true")
             button.clicked.connect(
                 lambda checked=False, idx=page_index: self._navigate_to(idx)
