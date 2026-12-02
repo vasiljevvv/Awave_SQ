@@ -16,7 +16,7 @@ from matplotlib.figure import Figure
 from awavesq.audio import capture_input_test, list_input_devices
 from awavesq.autoeq import optimize_peq
 from awavesq.curves import interpolate_response, load_frequency_response, normalize_response
-from awavesq.filters import CrossoverSolution, synthesize_acoustic_crossover
+from awavesq.filters import CrossoverSolution, synthesize_acoustic_crossover, synthesize_acoustic_bandpass
 from awavesq.calibration import load_calibration
 from awavesq.mmm import capture_mmm, list_output_devices
 from awavesq.rew_export import export_mmm_rew
@@ -1493,39 +1493,28 @@ class Window(QMainWindow):
                 )
                 rows = [("Отключён", "—", "—", "—")]
             else:
-                stages = []
-                stage_input = measured.copy()
-                for alignment, order, cutoff in enabled:
-                    stage = synthesize_acoustic_crossover(
-                        frequencies, stage_input, sample_rate, cutoff, order,
+                if len(enabled) == 2:
+                    # Fit HPF and LPF together against the combined target.
+                    # Sequential fitting can make the second filter compensate
+                    # for the first filter's slope and distort the band-pass.
+                    hp = next(item for item in enabled if item[0] == "highpass")
+                    lp = next(item for item in enabled if item[0] == "lowpass")
+                    solution = synthesize_acoustic_bandpass(
+                        frequencies, measured, sample_rate,
+                        hp[2], hp[1], lp[2], lp[1],
+                        str(self.cross_family.currentData())
+                    )
+                else:
+                    alignment, order, cutoff = enabled[0]
+                    solution = synthesize_acoustic_crossover(
+                        frequencies, measured, sample_rate, cutoff, order,
                         alignment, str(self.cross_family.currentData())
                     )
-                    if not stage.success:
-                        raise RuntimeError(
-                            f"Не удалось рассчитать {'HPF' if alignment == 'highpass' else 'LPF'}: "
-                            + stage.message
-                        )
-                    stages.append(stage)
-                    stage_input = stage.predicted_db.copy()
-
-                if len(stages) == 1:
-                    solution = stages[0]
-                else:
-                    first, second = stages
-                    solution = CrossoverSolution(
-                        alignment="bandpass",
-                        acoustic_family=str(self.cross_family.currentData()),
-                        acoustic_order=0,
-                        acoustic_frequency_hz=0.0,
-                        filters=tuple(section for stage in stages for section in stage.filters),
-                        frequencies_hz=frequencies.copy(),
-                        target_db=first.target_db + second.target_db,
-                        predicted_db=second.predicted_db.copy(),
-                        error_rms_db=max(stage.error_rms_db for stage in stages),
-                        success=True,
-                        message="HPF and LPF stages calculated sequentially."
+                if not solution.success:
+                    raise RuntimeError(
+                        "Не удалось рассчитать кроссовер: " + solution.message
                     )
-                rows = []
+                rows = [];
                 for alignment, order, cutoff in enabled:
                     rows.append((
                         "HPF (ФВЧ)" if alignment == "highpass" else "LPF (ФНЧ)",
