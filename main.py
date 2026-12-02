@@ -75,6 +75,8 @@ class Window(QMainWindow):
         self.eq_target = None
         self.eq_solution = None
         self.crossover_solution = None
+        self.target_level_confirmed = False
+        self.recommended_target_level = None
 
         root = QWidget()
         outer = QHBoxLayout(root)
@@ -475,16 +477,28 @@ class Window(QMainWindow):
                 self.target_level_mode.currentData() == "manual"
             )
         )
-        form.addRow("Уровень целевой кривой", self.target_level_mode)
-        form.addRow("Ручной уровень цели", self.target_level_db)
+        form.addRow("Режим установки уровня", self.target_level_mode)
+        form.addRow("Уровень цели, dB", self.target_level_db)
+        self.recommend_level_button = QPushButton("Рассчитать рекомендуемый уровень")
+        self.recommend_level_button.clicked.connect(self.recommend_target_level)
+        self.confirm_level_button = QPushButton("Подтвердить уровень цели")
+        self.confirm_level_button.clicked.connect(self.confirm_target_level)
+        self.confirm_level_button.setEnabled(False)
+        form.addRow(self.recommend_level_button)
+        form.addRow(self.confirm_level_button)
+        self.target_level_status = QLabel("Сначала выполните или импортируйте измерение и выберите целевую кривую.")
+        self.target_level_status.setWordWrap(True)
+        form.addRow(self.target_level_status)
         form.addRow("Максимум PEQ", self.count)
         form.addRow("Нижняя частота, Hz", self.low)
         form.addRow("Верхняя частота, Hz", self.high)
         form.addRow("Максимальный буст", self.eq_boost)
         form.addRow("Максимальный срез", self.eq_cut)
         layout.addLayout(form)
-        run = QPushButton("Рассчитать: кроссовер → AutoEQ")
+        run = QPushButton("Выполнить AutoEQ")
         run.clicked.connect(self.run_autoeq)
+        run.setEnabled(False)
+        self.autoeq_run_button = run
         layout.addWidget(run)
         self.eq_status = QLabel("Расчёт ещё не выполнялся.")
         self.eq_status.setWordWrap(True)
@@ -526,13 +540,20 @@ class Window(QMainWindow):
         self.cross_frequency = QSpinBox()
         self.cross_frequency.setRange(20, 20000)
         self.cross_frequency.setValue(400)
+        for control in (self.cross_alignment, self.cross_family, self.cross_order, self.cross_frequency):
+            if isinstance(control, QComboBox):
+                control.currentIndexChanged.connect(lambda _index: self._invalidate_crossover_stage())
+            else:
+                control.valueChanged.connect(lambda _value: self._invalidate_crossover_stage())
         cf.addRow("Направление", self.cross_alignment)
         cf.addRow("Акустический тип", self.cross_family)
         cf.addRow("Акустический порядок", self.cross_order)
         cf.addRow("Акустическая частота, Hz", self.cross_frequency)
         cl.addLayout(cf)
-        cross_run = QPushButton("Подобрать цифровой фильтр")
+        cross_run = QPushButton("Рассчитать акустический кроссовер")
         cross_run.clicked.connect(self.run_acoustic_crossover)
+        cross_run.setEnabled(False)
+        self.cross_run_button = cross_run
         cl.addWidget(cross_run)
         self.cross_status = QLabel("Расчёт кроссовера ещё не выполнялся.")
         self.cross_status.setWordWrap(True)
@@ -573,6 +594,7 @@ class Window(QMainWindow):
             frequencies, response = load_frequency_response(path)
             response = normalize_response(frequencies, response)
             self.eq_measurement = (frequencies, response, Path(path).name)
+            self._invalidate_eq_stages("Измерение изменено")
             self.eq_source_status.setText(f"Источник АЧХ: {Path(path).name}")
             self.crossover_source_status.setText(f"Источник АЧХ: {Path(path).name}")
             self._preview_eq_plot()
@@ -590,6 +612,7 @@ class Window(QMainWindow):
         try:
             frequencies, response = load_frequency_response(path)
             self.eq_target = (frequencies, normalize_response(frequencies, response), Path(path).name)
+            self._invalidate_eq_stages("Целевая кривая изменена")
             self.eq_target_status.setText(f"Цель: {Path(path).name} (форма нормирована по 500–1000 Hz).")
             self._preview_eq_plot()
         except Exception as exc:
@@ -597,6 +620,7 @@ class Window(QMainWindow):
 
     def clear_eq_target(self):
         self.eq_target = None
+        self._invalidate_eq_stages("Выбрана ровная целевая кривая")
         self.eq_target_status.setText("Цель: ровная характеристика.")
         self._preview_eq_plot()
 
@@ -621,33 +645,90 @@ class Window(QMainWindow):
             )
         return frequencies, measured, target, sample_rate, source_name
 
+    def _invalidate_crossover_stage(self):
+        self.crossover_solution = None
+        if hasattr(self, "autoeq_run_button"):
+            self.autoeq_run_button.setEnabled(False)
+            self.cross_status.setText("Параметры кроссовера изменены. Пересчитайте кроссовер.")
+
+    def _invalidate_eq_stages(self, reason):
+        self.target_level_confirmed = False
+        self.recommended_target_level = None
+        self.crossover_solution = None
+        self.eq_solution = None
+        if hasattr(self, "confirm_level_button"):
+            self.confirm_level_button.setEnabled(self.eq_measurement is not None)
+            self.cross_run_button.setEnabled(False)
+            self.autoeq_run_button.setEnabled(False)
+            self.target_level_status.setText(
+                f"{reason}. Рассчитайте и подтвердите уровень целевой кривой."
+            )
+
+    def recommend_target_level(self):
+        try:
+            frequencies, measured, target_shape, sample_rate, _ = self._eq_data()
+            low_hz = float(self.low.value())
+            high_hz = float(min(self.high.value(), sample_rate / 2 - 1))
+            band = (frequencies >= low_hz) & (frequencies <= high_hz)
+            if np.count_nonzero(band) < 8:
+                raise ValueError("Недостаточно измерительных точек в диапазоне AutoEQ.")
+            required = measured[band] - target_shape[band]
+            lower = float(np.max(required - float(self.eq_cut.value())))
+            upper = float(np.min(required + float(self.eq_boost.value())))
+            if lower <= upper:
+                level = 0.5 * (lower + upper)
+                note = "уровень помещает требуемую коррекцию в заданные пределы Gain"
+            else:
+                level = float(np.median(required))
+                note = "компромиссный уровень: ограничения Gain не позволяют охватить весь диапазон"
+            self.recommended_target_level = level
+            self.target_level_db.setValue(level)
+            self.target_level_status.setText(
+                f"Рекомендуемый уровень: {level:.1f} dB; {note}. "
+                "Проверьте график и подтвердите уровень либо измените его вручную."
+            )
+            self._preview_eq_plot()
+        except Exception as exc:
+            QMessageBox.warning(self, "Не удалось подобрать уровень", str(exc))
+
+    def confirm_target_level(self):
+        try:
+            if self.target_level_mode.currentData() == "auto":
+                if self.recommended_target_level is None:
+                    self.recommend_target_level()
+                if self.recommended_target_level is None:
+                    return
+                level = float(self.recommended_target_level)
+            else:
+                level = float(self.target_level_db.value())
+            self.target_level_db.setValue(level)
+            self.target_level_confirmed = True
+            self.cross_run_button.setEnabled(True)
+            self.autoeq_run_button.setEnabled(False)
+            self.crossover_solution = None
+            self.target_level_status.setText(
+                f"Уровень цели подтверждён: {level:.1f} dB. Следующий этап — настройка акустического кроссовера."
+            )
+            self._preview_eq_plot()
+        except Exception as exc:
+            QMessageBox.warning(self, "Ошибка подтверждения уровня", str(exc))
+
     def _preview_eq_plot(self):
-        """Show the selected target before optimization, after crossover fitting."""
-        if self.eq_measurement is None or not hasattr(self, "cross_frequency"):
+        """Show raw measured response and the target before crossover design."""
+        if self.eq_measurement is None or not hasattr(self, "target_level_db"):
             return
         try:
             frequencies, measured, target_shape, sample_rate, _source_name = self._eq_data()
-            crossover = synthesize_acoustic_crossover(
-                frequencies, measured, sample_rate,
-                float(self.cross_frequency.value()),
-                int(self.cross_order.currentData()),
-                str(self.cross_alignment.currentData()),
-                str(self.cross_family.currentData()),
-            )
-            post_crossover = crossover.predicted_db
             if self.target_level_mode.currentData() == "manual":
                 level = float(self.target_level_db.value())
+            elif self.recommended_target_level is not None:
+                level = float(self.recommended_target_level)
             else:
-                band = ((frequencies >= float(self.low.value()))
-                        & (frequencies <= float(min(self.high.value(), sample_rate / 2 - 1))))
-                if np.count_nonzero(band) < 8:
-                    band = frequencies >= self.cross_frequency.value() * 2
-                level = float(np.median(post_crossover[band] - target_shape[band]))
+                level = 0.0
             target = target_shape + level
             mask = (frequencies >= 20) & (frequencies <= min(20000, sample_rate / 2))
             self.eq_axes.clear()
-            self.eq_axes.semilogx(frequencies[mask], measured[mask], label="Исходная АЧХ")
-            self.eq_axes.semilogx(frequencies[mask], post_crossover[mask], label="После кроссовера")
+            self.eq_axes.semilogx(frequencies[mask], measured[mask], label="Исходное измерение")
             self.eq_axes.semilogx(frequencies[mask], target[mask], label="Целевая кривая")
             self.eq_axes.set_xlim(20, min(20000, sample_rate / 2))
             self.eq_axes.set_xlabel("Частота, Hz")
@@ -657,45 +738,30 @@ class Window(QMainWindow):
             self.eq_axes.legend(loc="best")
             self.eq_canvas.draw()
         except Exception:
-            # Preview must not block measurement import; full diagnostics appear
-            # when the user explicitly starts the calculation.
             return
 
     def run_autoeq(self):
         try:
+            if not self.target_level_confirmed:
+                raise ValueError("Сначала выберите и подтвердите уровень целевой кривой.")
+            if self.crossover_solution is None:
+                raise ValueError("Сначала рассчитайте акустический кроссовер.")
             frequencies, measured, target_shape, sample_rate, source_name = self._eq_data()
+            post_crossover = self.crossover_solution.predicted_db.copy()
 
-            # Stage 1: fit the requested acoustic crossover to the measured driver.
-            crossover = synthesize_acoustic_crossover(
-                frequencies, measured, sample_rate,
-                float(self.cross_frequency.value()),
-                int(self.cross_order.currentData()),
-                str(self.cross_alignment.currentData()),
-                str(self.cross_family.currentData()),
-            )
-            self.crossover_solution = crossover
-            post_crossover = crossover.predicted_db.copy()
-
-            # Stage 2: select the absolute target level, then fit PEQ to the
-            # response after crossover filtering, never to the raw response.
+            # PEQ is fitted only after the user has confirmed target level and
+            # completed the acoustic crossover stage.
             low_hz = float(self.low.value())
             high_hz = float(min(self.high.value(), sample_rate / 2 - 1))
             fit_band = (frequencies >= low_hz) & (frequencies <= high_hz)
             if np.count_nonzero(fit_band) < 48:
                 raise ValueError("Недостаточно точек в выбранной полосе AutoEQ.")
-            if self.target_level_mode.currentData() == "auto":
-                required = post_crossover[fit_band] - target_shape[fit_band]
-                lower_level = float(np.max(required - float(self.eq_cut.value())))
-                upper_level = float(np.min(required + float(self.eq_boost.value())))
-                if lower_level <= upper_level:
-                    target_level = 0.5 * (lower_level + upper_level)
-                    level_note = "автоматически: оптимальный уровень в пределах лимитов Gain"
-                else:
-                    target_level = float(np.median(required))
-                    level_note = "автоматически: компромиссный уровень; ограничения Gain не позволяют полностью покрыть диапазон"
-            else:
-                target_level = float(self.target_level_db.value())
-                level_note = "задан вручную"
+            target_level = float(self.target_level_db.value())
+            level_note = (
+                "автоматически подобран и подтверждён до кроссовера"
+                if self.target_level_mode.currentData() == "auto"
+                else "задан вручную и подтверждён до кроссовера"
+            )
             target = target_shape + target_level
 
             solution = optimize_peq(
@@ -747,6 +813,8 @@ class Window(QMainWindow):
 
     def run_acoustic_crossover(self):
         try:
+            if not self.target_level_confirmed:
+                raise ValueError("Сначала выберите и подтвердите уровень целевой кривой.")
             frequencies, measured, _target, sample_rate, source_name = self._eq_data()
             solution = synthesize_acoustic_crossover(
                 frequencies, measured, sample_rate,
@@ -756,6 +824,7 @@ class Window(QMainWindow):
                 str(self.cross_family.currentData()),
             )
             self.crossover_solution = solution
+            self.autoeq_run_button.setEnabled(True)
             self.cross_table.setRowCount(max(8, len(solution.filters)))
             for row in range(self.cross_table.rowCount()):
                 if row < len(solution.filters):
