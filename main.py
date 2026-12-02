@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
+    QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
     QLabel, QMainWindow, QMessageBox, QPushButton, QSpinBox, QStatusBar,
     QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
@@ -25,18 +25,40 @@ from awavesq.paths import user_data_dir
 DARK = """
 QMainWindow,QWidget{background:#151a21;color:#e7edf5;font-family:'Segoe UI'}
 QFrame#side{background:#10151b}
-QPushButton{background:#27313d;color:#e7edf5;border:1px solid #3a4655;border-radius:7px;padding:8px}
-QComboBox,QSpinBox{background:#202a35;color:#e7edf5;padding:6px}
-QTableWidget{background:#1b232d}
+QPushButton{background:#293746;color:#f4f7fb;border:1px solid #506174;border-radius:8px;padding:9px 13px;font-weight:600;min-height:20px}
+QPushButton:hover{background:#35485c;border-color:#7890a8}
+QPushButton:pressed{background:#101820;border:2px solid #68a8e8;padding-top:10px;padding-bottom:8px}
+QPushButton:focus{border:2px solid #68a8e8}
+QPushButton:disabled{background:#20262e;color:#75808d;border:1px solid #303944}
+QPushButton[role="primary"]{background:#1769aa;border:1px solid #328bd0;color:white}
+QPushButton[role="primary"]:hover{background:#2180c8}
+QPushButton[role="primary"]:pressed{background:#0d4778;border:2px solid #8ccaff}
+QPushButton[role="danger"]{background:#71363a;border:1px solid #a34d54}
+QPushButton[role="danger"]:pressed{background:#482126}
+QComboBox,QSpinBox{background:#202a35;color:#e7edf5;padding:7px;border:1px solid #3a4655;border-radius:5px}
+QTableWidget{background:#1b232d;gridline-color:#354252}
 QHeaderView::section{background:#293543;padding:7px}
+QGroupBox{border:1px solid #3a4655;border-radius:8px;margin-top:12px;padding:10px;font-weight:600}
+QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px}
 """
 LIGHT = """
 QMainWindow,QWidget{background:#f3f6fa;color:#202a35;font-family:'Segoe UI'}
 QFrame#side{background:#e8edf4}
-QPushButton{background:white;color:#253344;border:1px solid #cbd5e1;border-radius:7px;padding:8px}
-QComboBox,QSpinBox{background:white;color:#202a35;padding:6px}
+QPushButton{background:#ffffff;color:#253344;border:1px solid #b8c5d4;border-radius:8px;padding:9px 13px;font-weight:600;min-height:20px}
+QPushButton:hover{background:#eaf3fc;border-color:#6b9bc8}
+QPushButton:pressed{background:#c9def2;border:2px solid #2878bd;padding-top:10px;padding-bottom:8px}
+QPushButton:focus{border:2px solid #2878bd}
+QPushButton:disabled{background:#edf0f3;color:#9aa5b1;border:1px solid #d6dde5}
+QPushButton[role="primary"]{background:#1769aa;border:1px solid #1769aa;color:white}
+QPushButton[role="primary"]:hover{background:#2180c8}
+QPushButton[role="primary"]:pressed{background:#0d4778;border:2px solid #7ab9ef}
+QPushButton[role="danger"]{background:#a94349;border:1px solid #8f343a;color:white}
+QPushButton[role="danger"]:pressed{background:#76262c}
+QComboBox,QSpinBox{background:white;color:#202a35;padding:7px;border:1px solid #cbd5e1;border-radius:5px}
 QTableWidget{background:white}
 QHeaderView::section{background:#e7edf4;padding:7px}
+QGroupBox{border:1px solid #cbd5e1;border-radius:8px;margin-top:12px;padding:10px;font-weight:600}
+QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px}
 """
 
 
@@ -235,8 +257,10 @@ class Window(QMainWindow):
 
         buttons = QHBoxLayout()
         self.mmm_start = QPushButton("Начать MMM")
+        self.mmm_start.setProperty("role", "primary")
         self.mmm_start.clicked.connect(self.start_mmm)
         self.mmm_stop = QPushButton("Остановить")
+        self.mmm_stop.setProperty("role", "danger")
         self.mmm_stop.setEnabled(False)
         self.mmm_stop.clicked.connect(self.stop_mmm)
         refresh = QPushButton("Обновить устройства")
@@ -332,6 +356,7 @@ class Window(QMainWindow):
             QMessageBox.warning(self, "Недостаточная длина записи", f"Для выбранного числа усреднений нужно не менее {required_samples} сэмплов.")
             return
         self.mmm_start.setEnabled(False)
+        self.mmm_start.setText("MMM выполняется…")
         self.mmm_stop.setEnabled(True)
         for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_averages, self.mmm_driver_type):
             control.setEnabled(False)
@@ -431,6 +456,7 @@ class Window(QMainWindow):
         if worker is self.mmm_worker:
             self.mmm_worker = None
         self.mmm_start.setEnabled(True)
+        self.mmm_start.setText("Начать MMM")
         self.mmm_stop.setEnabled(False)
         for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_averages, self.mmm_driver_type):
             control.setEnabled(True)
@@ -902,12 +928,112 @@ class Window(QMainWindow):
     def phase_tab(self):
         w = QWidget()
         layout = QVBoxLayout(w)
-        layout.addWidget(QLabel("Фаза и временное сведение"))
-        layout.addWidget(QLabel(
-            "Планируемый режим Sweep. Штатный акустический референс — "
-            "правый CDT ES-02A. Измерительный движок ещё не реализован."
-        ))
-        self.addtab("Фаза", w)
+        title = QLabel("Sweep — импульсная характеристика, фаза и задержки")
+        title.setStyleSheet("font-size:18pt;font-weight:650")
+        layout.addWidget(title)
+        intro = QLabel(
+            "Измерения выполняются по одному динамику. Правый CDT ES-02A служит "
+            "постоянной акустической временной опорой; для остальных динамиков "
+            "свиптон идёт по L, а маркеры синхронизации — по R."
+        )
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+
+        route = QGroupBox("Маршрутизация аудиоканалов")
+        route_layout = QFormLayout(route)
+        self.sweep_output = QComboBox()
+        self.sweep_reference = QLabel("R — правый CDT ES-02A (всегда активен)")
+        self.sweep_measurement = QLabel("L — только выбранный измеряемый динамик")
+        self.sweep_driver = QComboBox()
+        self.sweep_driver.addItems([
+            "Правый CDT ES-02A (референсный динамик)",
+            "Левый CDT ES-02A",
+            "Левый мидбас",
+            "Правый мидбас",
+            "Сабвуфер",
+            "Другой динамик…",
+        ])
+        route_layout.addRow("Выходное устройство", self.sweep_output)
+        route_layout.addRow("Канал временной опоры", self.sweep_reference)
+        route_layout.addRow("Канал свиптона", self.sweep_measurement)
+        route_layout.addRow("Измеряемый динамик", self.sweep_driver)
+        layout.addWidget(route)
+
+        rules = QGroupBox("Обязательные условия в DSP перед замером")
+        rules_layout = QVBoxLayout(rules)
+        self.sweep_route_confirm = QCheckBox(
+            "Матрица DSP настроена: вход R → только правый CDT ES-02A; вход L → остальные выходы"
+        )
+        self.sweep_mute_confirm = QCheckBox(
+            "В DSP включён только правый референсный CDT и один выбранный измеряемый динамик"
+        )
+        self.sweep_gate_confirm = QCheckBox(
+            "Noise Gate и прочие алгоритмы шумоподавления / автоотключения сигнала выключены"
+        )
+        for control in (self.sweep_route_confirm, self.sweep_mute_confirm, self.sweep_gate_confirm):
+            rules_layout.addWidget(control)
+        layout.addWidget(rules)
+
+        note = QLabel(
+            "Если измеряется сам правый CDT, свиптон и временные маркеры должны "
+            "воспроизводиться через R; все остальные выходы DSP остаются в Mute. "
+            "При измерении любого другого динамика R остаётся референсом, а свиптон "
+            "подаётся только на L. Программа пока не управляет матрицей DSP напрямую: "
+            "маршрутизацию необходимо подтвердить вручную в ПО процессора."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet("padding:10px;border-radius:7px;background:rgba(90,130,170,0.13)")
+        layout.addWidget(note)
+
+        self.sweep_ready_button = QPushButton("Проверить готовность измерительной схемы")
+        self.sweep_ready_button.setProperty("role", "primary")
+        self.sweep_ready_button.clicked.connect(self.check_sweep_readiness)
+        layout.addWidget(self.sweep_ready_button)
+        self.sweep_status = QLabel(
+            "Ожидает проверки. Запуск Sweep станет доступен после реализации "
+            "двухмаркерного измерительного движка и коррекции clock drift."
+        )
+        self.sweep_status.setWordWrap(True)
+        self.sweep_status.setStyleSheet("padding:10px;border:1px solid #8a713d;border-radius:7px")
+        layout.addWidget(self.sweep_status)
+        layout.addStretch()
+        self.addtab("Sweep / Фаза", w)
+
+    def check_sweep_readiness(self):
+        output_index = self.sweep_output.currentData()
+        output = next((d for d in self.output_devices if d.index == output_index), None)
+        input_device = self.selected_device()
+        problems = []
+        if output is None:
+            problems.append("не выбрано выходное устройство")
+        elif output.channels < 2:
+            problems.append("выходное устройство не предоставляет два независимых канала L/R")
+        if input_device is None:
+            problems.append("не выбран USB-микрофон")
+        if not self.sweep_route_confirm.isChecked():
+            problems.append("не подтверждена маршрутизация L/R в DSP")
+        if not self.sweep_mute_confirm.isChecked():
+            problems.append("не подтверждено отключение всех лишних динамиков")
+        if not self.sweep_gate_confirm.isChecked():
+            problems.append("не подтверждено отключение Noise Gate")
+        if problems:
+            self.sweep_status.setText("Схема не готова:\n• " + "\n• ".join(problems))
+            self.sweep_status.setStyleSheet("padding:10px;border:1px solid #bd5b5b;border-radius:7px")
+            self.statusBar().showMessage("Проверка Sweep: обнаружены незаполненные условия.")
+            return
+        driver = self.sweep_driver.currentText()
+        if self.sweep_driver.currentIndex() == 0:
+            route_text = "Свиптон + маркеры: R; активен только правый CDT ES-02A."
+        else:
+            route_text = "Свиптон: L; временные маркеры: R; активны правый CDT и выбранный динамик."
+        self.sweep_status.setText(
+            "Маршрутизация подтверждена пользователем.\n"
+            f"Динамик: {driver}. {route_text}\n"
+            "Аппаратная схема подготовлена, но сам запуск Sweep пока недоступен: "
+            "измерительный движок и проверка clock drift ещё разрабатываются."
+        )
+        self.sweep_status.setStyleSheet("padding:10px;border:1px solid #4b9b70;border-radius:7px")
+        self.statusBar().showMessage("Схема Sweep проверена; запуск измерения пока не реализован.")
 
     def project_tab(self):
         w = QWidget()
@@ -959,6 +1085,21 @@ class Window(QMainWindow):
                     if output_index >= 0:
                         self.mmm_output.setCurrentIndex(output_index)
                 self.mmm_output.blockSignals(False)
+            if hasattr(self, "sweep_output"):
+                previous_sweep_output = self.sweep_output.currentData()
+                self.sweep_output.blockSignals(True)
+                self.sweep_output.clear()
+                for output in self.output_devices:
+                    label = (
+                        f"{output.index}: {output.name} — {output.host_api} "
+                        f"({output.channels} ch, {output.default_samplerate:.0f} Hz)"
+                    )
+                    self.sweep_output.addItem(label, output.index)
+                if previous_sweep_output is not None:
+                    output_index = self.sweep_output.findData(previous_sweep_output)
+                    if output_index >= 0:
+                        self.sweep_output.setCurrentIndex(output_index)
+                self.sweep_output.blockSignals(False)
             self.statusBar().showMessage(
                 f"Обнаружено входных устройств: {len(self.devices)}"
             )
