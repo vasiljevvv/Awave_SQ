@@ -202,6 +202,7 @@ class Window(QMainWindow):
         self.selected_speaker_id = None
         self.selected_speaker_name = ""
         self.speaker_workflows = {}
+        self.level_alignment_applied = False
         self.nav_buttons = []
         self.capture_lock_active = False
 
@@ -447,6 +448,16 @@ class Window(QMainWindow):
         )
         self.selected_speaker_id = speaker_id
         self.selected_speaker_name = clean
+        self.level_alignment_applied = False
+        if hasattr(self, "level_alignment_apply_button"):
+            state_for_level = self.speaker_workflows.get(speaker_id)
+            self.level_alignment_apply_button.setEnabled(False)
+            if state_for_level is not None:
+                self.level_alignment_gain.setValue(float(state_for_level.level_trim_db))
+                self.level_alignment_status.setText(
+                    f"Сохранённая поправка этого динамика: {state_for_level.level_trim_db:+.1f} dB. "
+                    "Проверьте её после загрузки соответствующих измерений."
+                )
         if speaker_id not in self.speaker_workflows:
             driver_type = (
                 "wideband" if speaker_id.startswith("wide_") else
