@@ -18,6 +18,7 @@ class AutoEQSolution:
     error_rms_db: float
     peak_correction_db: float
     recommended_preamp_db: float
+    estimated_output_peak_dbfs: float
     success: bool
     message: str
 
@@ -32,10 +33,12 @@ def optimize_peq(
     max_frequency_hz: float = 20000.0,
     min_q: float = 0.3,
     max_q: float = 15.0,
-    max_boost_db: float = 6.0,
+    max_boost_db: float = 3.0,
     max_cut_db: float = 12.0,
     improvement_threshold_db: float = 0.035,
     joint_refine: bool = True,
+    digital_input_peak_dbfs: float = 0.0,
+    clip_margin_db: float = 1.0,
 ) -> AutoEQSolution:
     """Fit up to 31 RBJ peaking filters to a measured/target magnitude response.
 
@@ -63,8 +66,15 @@ def optimize_peq(
     # Q 0.30…15.00 in 0.01. Clamp user settings to the device limits.
     min_q = max(0.30, float(min_q))
     max_q = min(15.0, float(max_q))
-    max_boost_db = min(15.0, float(max_boost_db))
+    # User-defined safety ceiling: no individual PEQ boost may exceed +3 dB.
+    max_boost_db = min(3.0, float(max_boost_db))
     max_cut_db = min(15.0, float(max_cut_db))
+    digital_input_peak_dbfs = float(digital_input_peak_dbfs)
+    clip_margin_db = float(clip_margin_db)
+    if not -60.0 <= digital_input_peak_dbfs <= 0.0:
+        raise ValueError("Цифровой входной пик должен быть в диапазоне −60…0 dBFS.")
+    if not 0.0 <= clip_margin_db <= 12.0:
+        raise ValueError("Запас до клиппинга должен быть в диапазоне 0…12 дБ.")
     if not 0 < min_q < max_q <= 15:
         raise ValueError("Диапазон Q должен находиться в пределах 0,30…15,00.")
     if not 0 < max_boost_db <= 15 or not 0 < max_cut_db <= 15:
@@ -178,7 +188,11 @@ def optimize_peq(
     final_error = predicted[fit_mask] - target[fit_mask]
     rms = float(np.sqrt(np.mean(final_error ** 2)))
     peak_correction = float(np.max(correction_db[(frequencies >= min_frequency_hz) & (frequencies <= max_frequency_hz)]))
-    recommended_preamp = -max(0.0, peak_correction)
+    # Conservative peak bound: input peak + maximum cascade gain + preamp
+    # must remain below -clip_margin_db. Programme crest factor is not
+    # inferable from a magnitude-response measurement, so 0 dBFS is default.
+    estimated_output_peak = digital_input_peak_dbfs + peak_correction
+    recommended_preamp = min(0.0, -clip_margin_db - estimated_output_peak)
     return AutoEQSolution(
         filters=tuple(sections),
         frequencies_hz=frequencies.copy(),
@@ -187,6 +201,7 @@ def optimize_peq(
         error_rms_db=rms,
         peak_correction_db=peak_correction,
         recommended_preamp_db=recommended_preamp,
+        estimated_output_peak_dbfs=estimated_output_peak + recommended_preamp,
         success=success,
         message=message,
     )
