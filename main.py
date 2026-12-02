@@ -269,7 +269,7 @@ class Window(QMainWindow):
             ("04", "Измерение (MMM / REW)", 3),
             ("05", "Цель и кроссовер", 4),
             ("06", "AutoEQ / PEQ", 5),
-            ("07", "Сведение и фаза", 6),
+            ("07", "Sweep / временная опора", 6),
         ]
         for number, label, page_index in items:
             button = QPushButton(f"{number}   {label}")
@@ -1508,7 +1508,7 @@ class Window(QMainWindow):
     def phase_tab(self):
         w = QWidget()
         layout = QVBoxLayout(w)
-        title = QLabel("Сведение — последовательные измерения Sweep")
+        title = QLabel("Sweep: подготовка измерений и временная опора")
         title.setStyleSheet("font-size:18pt;font-weight:650")
         layout.addWidget(title)
         intro = QLabel(
@@ -1520,13 +1520,11 @@ class Window(QMainWindow):
         layout.addWidget(intro)
 
         self.sweep_steps = [
-            {"name": "Правый CDT ES-02A", "channel": "R", "reference_only": False},
-            {"name": "Левый CDT ES-02A", "channel": "L", "reference_only": True},
-            {"name": "Левый фронтальный мидбас", "channel": "L", "reference_only": True},
-            {"name": "Правый фронтальный мидбас", "channel": "L", "reference_only": True},
-            {"name": "Левый тыловой динамик", "channel": "L", "reference_only": True},
-            {"name": "Правый тыловой динамик", "channel": "L", "reference_only": True},
-            {"name": "Сабвуфер", "channel": "L", "reference_only": True},
+            {"name": "Широкополосник — правый CDT ES-02A", "channel": "R", "reference_only": False},
+            {"name": "Широкополосник — левый CDT ES-02A", "channel": "L", "reference_only": True},
+            {"name": "Мидбас — левый Best Balance R6", "channel": "L", "reference_only": True},
+            {"name": "Мидбас — правый Best Balance R6", "channel": "L", "reference_only": True},
+            {"name": "Сабвуфер — Recoil PW10D2", "channel": "L", "reference_only": True},
         ]
         self.sweep_step_index = 0
         self.sweep_completed_steps = set()
