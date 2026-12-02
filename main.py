@@ -422,12 +422,12 @@ class Window(QMainWindow):
     def eq_tab(self):
         w = QWidget()
         layout = QVBoxLayout(w)
-        title = QLabel("AutoEQ — оптимизация по целевой АЧХ")
+        title = QLabel("1. Измерение и целевая кривая")
         title.setStyleSheet("font-size:18pt;font-weight:600")
         layout.addWidget(title)
         layout.addWidget(QLabel(
-            "Расчёт выполняется последовательно: сначала акустический кроссовер, "
-            "затем PEQ по целевой кривой с учётом уже применённого кроссовера."
+            "Загрузите MMM/REW-измерение, выберите целевую кривую и подтвердите её абсолютный уровень. "
+            "Затем перейдите к настройке акустического кроссовера. AutoEQ станет доступен после этого этапа."
         ))
         source_row = QHBoxLayout()
         load_measurement = QPushButton("Загрузить измеренную АЧХ")
@@ -498,7 +498,7 @@ class Window(QMainWindow):
         form.addRow("Максимальный буст", self.eq_boost)
         form.addRow("Максимальный срез", self.eq_cut)
         layout.addLayout(form)
-        run = QPushButton("Выполнить AutoEQ")
+        run = QPushButton("3. Выполнить AutoEQ")
         run.clicked.connect(self.run_autoeq)
         run.setEnabled(False)
         self.autoeq_run_button = run
@@ -515,11 +515,11 @@ class Window(QMainWindow):
         self.eq_axes.set_ylabel("Уровень, dB")
         self.eq_axes.grid(True, which="both", alpha=0.25)
         layout.addWidget(self.eq_canvas, 1)
-        self.addtab("AutoEQ", w)
+        self.addtab("1. Цель", w)
 
         cross = QWidget()
         cl = QVBoxLayout(cross)
-        cross_title = QLabel("Синтез акустического кроссовера")
+        cross_title = QLabel("2. Акустический кроссовер")
         cross_title.setStyleSheet("font-size:18pt;font-weight:600")
         cl.addWidget(cross_title)
         cl.addWidget(QLabel(
@@ -573,7 +573,7 @@ class Window(QMainWindow):
         self.cross_table = QTableWidget(8, 4)
         self.cross_table.setHorizontalHeaderLabels(["№", "Цифровой фильтр", "Частота, Hz", "Q"])
         cl.addWidget(self.cross_table)
-        self.addtab("Кроссовер", cross)
+        self.addtab("2. Кроссовер", cross)
 
         p = QWidget()
         pl = QVBoxLayout(p)
