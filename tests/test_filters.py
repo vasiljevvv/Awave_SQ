@@ -31,10 +31,10 @@ def test_cascade_uses_complex_product_and_lowpass_is_unity_at_dc():
 
 def test_lr24_acoustic_target_is_minus_six_db_at_crossover():
     target = acoustic_crossover_target(
-        np.array([100.0, 400.0, 1600.0]), 400.0, 4, "lowpass", "Linkwitz-Riley"
+        np.array([100.0, 400.0, 800.0]), 400.0, 4, "lowpass", "Linkwitz-Riley"
     )
     assert abs(20 * np.log10(target[1]) + 6.0206) < 1e-8
-    assert abs(20 * np.log10(target[2]) + 24.0) < 0.05
+    assert abs(20 * np.log10(target[2]) + 24.61) < 0.08
 
 
 @pytest.mark.parametrize("alignment", ["lowpass", "highpass"])
@@ -62,3 +62,5 @@ def test_synthesizer_compensates_existing_natural_rolloff():
     )
     assert solution.success
     assert np.isfinite(solution.error_rms_db)
+    assert len(solution.filters) == 1
+    assert solution.error_rms_db < 0.5
