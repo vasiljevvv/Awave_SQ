@@ -1866,19 +1866,18 @@ class Window(QMainWindow):
                         family_index = self.cross_family.findData(solution.acoustic_family)
                         if family_index >= 0:
                             self.cross_family.setCurrentIndex(family_index)
-                        for kind, order_control, frequency_control in (
-                            ("highpass", self.cross_hpf_order, self.cross_hpf_frequency),
-                            ("lowpass", self.cross_lpf_order, self.cross_lpf_frequency),
+                        for order_control, selected_order in (
+                            (self.cross_hpf_order, solution.highpass_order),
+                            (self.cross_lpf_order, solution.lowpass_order),
                         ):
-                            sections = [section for section in solution.filters if section.kind == kind]
-                            if sections:
-                                inferred_order = min(8, max(2, 2 * len(sections)))
-                                order_index = order_control.findData(inferred_order)
+                            if selected_order is not None:
+                                order_index = order_control.findData(int(selected_order))
                                 if order_index >= 0:
                                     order_control.setCurrentIndex(order_index)
-                                frequency_control.setValue(int(round(float(np.mean(
-                                    [section.frequency_hz for section in sections]
-                                )))))
+                        # Do not overwrite the acoustic target boundary with
+                        # the optimized digital Fc. They are distinct values:
+                        # the target boundary remains user-defined, while the
+                        # digital implementation Fc is shown in its own table.
                     finally:
                         for control in controls:
                             control.blockSignals(False)
