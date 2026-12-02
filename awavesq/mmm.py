@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import threading
-import wave
+from scipy.io import wavfile
 
 import numpy as np
 import sounddevice as sd
@@ -260,12 +260,8 @@ def capture_mmm(
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     wav_path = root / f"MMM_{stamp}.wav"
     csv_path = root / f"MMM_{stamp}.csv"
-    stereo = np.column_stack((outgoing, incoming)).astype("<f4", copy=False)
-    with wave.open(str(wav_path), "wb") as wav:
-        wav.setnchannels(2)
-        wav.setsampwidth(4)
-        wav.setframerate(sample_rate)
-        wav.writeframes(stereo.tobytes())
+    stereo = np.column_stack((outgoing, incoming)).astype(np.float32, copy=False)
+    wavfile.write(str(wav_path), sample_rate, stereo)
     table = np.column_stack((frequencies, raw, calibrated, normalized))
     np.savetxt(
         csv_path, table, delimiter=",",
