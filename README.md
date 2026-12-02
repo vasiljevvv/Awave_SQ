@@ -2,7 +2,7 @@
 
 Windows desktop application for automotive audio measurement and tuning.
 
-## Current development build: 0.7.0-alpha
+## Current development build: 0.8.0-alpha
 
 This is an early measurement build. MMM capture is implemented as an experimental first end-to-end measurement mode; it is not yet a complete calibrated acoustic measurement or AutoEQ application.
 
