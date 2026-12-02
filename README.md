@@ -27,6 +27,12 @@ This is an early measurement build. MMM capture is implemented as an experimenta
 - Experimental magnitude-only acoustic crossover synthesis for Linkwitz–Riley and Butterworth targets (12–48 dB/oct), with automatic digital-section count/frequency/Q selection.
 - Unit tests for calibration parsing/interpolation, pink-noise generation, synthetic MMM spectrum analysis, project management and vehicle speaker mapping.
 
+### Per-speaker tuning state and level matching
+
+- Measurement traces, target curves and crossover settings are stored separately for each selected speaker in the project manifest. Switching speakers restores that speaker's own measurement and target; derived crossover and PEQ results must be recalculated after switching.
+- Initial crossover settings are speaker-specific: CDT ES-02A HPF 400 Hz with LPF disabled; front midbass 70–400 Hz; subwoofer 20–70 Hz. Rear-fill 300 Hz–5 kHz is a provisional starting point only.
+- Level matching requires an absolute SPL reading entered from a calibrated SPL meter or an absolutely calibrated measurement chain. Normalized MMM response cannot establish absolute SPL and is not used to invent a level trim.
+
 ### MMM limitations in this alpha
 
 - The displayed MMM curve is normalized to a driver-appropriate reference band (wideband/rear: 500–1000 Hz; midbass: 150–300 Hz; subwoofer: 30–60 Hz). It is a relative response, not an absolute SPL measurement.
