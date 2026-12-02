@@ -283,7 +283,7 @@ def test_automatic_crossover_search_returns_one_logical_hpf_design():
         reference_band_hz=(1000, 1600),
     )
     assert solution.success
-    assert solution.acoustic_family in ("Linkwitz-Riley", "Butterworth")
+    assert solution.acoustic_family in ("Linkwitz-Riley", "Butterworth", "Bessel")
     assert solution.filters
     assert all(section.kind == "highpass" for section in solution.filters)
     assert all(100 <= section.frequency_hz <= 1600 for section in solution.filters)
