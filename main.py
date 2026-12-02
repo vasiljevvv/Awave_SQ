@@ -1960,6 +1960,11 @@ class Window(QMainWindow):
             match = calculate_level_match(
                 self.selected_speaker_id, measured_spl, target_spl
             )
+            if not -24.0 <= match.trim_db <= 12.0:
+                raise ValueError(
+                    f"Требуемая поправка {match.trim_db:+.1f} dB выходит за безопасный "
+                    "диапазон Gain −24…+12 dB. Проверьте SPL-измерения и целевой уровень."
+                )
         except (ValueError, TypeError) as exc:
             QMessageBox.warning(self, "Некорректный SPL", str(exc) or "Введите измеренный и целевой SPL.")
             return
