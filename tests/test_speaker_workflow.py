@@ -1,4 +1,4 @@
-from awavesq.speaker_workflow import SpeakerWorkflowState
+from awavesq.speaker_workflow import SpeakerWorkflowState, default_crossover_settings
 
 
 def test_each_speaker_keeps_independent_workflow_state():
@@ -46,3 +46,22 @@ def test_speaker_state_round_trips_as_json_compatible_dict():
     assert restored.speaker_id == "rear_l"
     assert restored.model == "не задан"
     assert restored.measurement == {"source": "REW"}
+
+
+
+def test_default_crossovers_match_configured_front_system_bands():
+    wide = default_crossover_settings("wide_r")
+    mid = default_crossover_settings("mid_l")
+    sub = default_crossover_settings("sub")
+    assert wide["hpf_enabled"] and wide["hpf_frequency_hz"] == 400
+    assert not wide["lpf_enabled"]
+    assert mid["hpf_frequency_hz"] == 70 and mid["lpf_frequency_hz"] == 400
+    assert mid["hpf_enabled"] and mid["lpf_enabled"]
+    assert sub["hpf_frequency_hz"] == 20 and sub["lpf_frequency_hz"] == 70
+    assert sub["hpf_enabled"] and sub["lpf_enabled"]
+
+
+def test_rear_fill_crossover_is_explicitly_a_provisional_starting_point():
+    rear = default_crossover_settings("rear_l")
+    assert rear["hpf_frequency_hz"] == 300
+    assert rear["lpf_frequency_hz"] == 5000
