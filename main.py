@@ -575,6 +575,7 @@ class Window(QMainWindow):
             self.eq_measurement = (frequencies, response, Path(path).name)
             self.eq_source_status.setText(f"Источник АЧХ: {Path(path).name}")
             self.crossover_source_status.setText(f"Источник АЧХ: {Path(path).name}")
+            self._preview_eq_plot()
             self.statusBar().showMessage("Измеренная АЧХ загружена.")
         except Exception as exc:
             QMessageBox.critical(self, "Ошибка загрузки АЧХ", str(exc))
@@ -589,13 +590,15 @@ class Window(QMainWindow):
         try:
             frequencies, response = load_frequency_response(path)
             self.eq_target = (frequencies, normalize_response(frequencies, response), Path(path).name)
-            self.eq_target_status.setText(f"Цель: {Path(path).name} (нормирована по 500–1000 Hz).")
+            self.eq_target_status.setText(f"Цель: {Path(path).name} (форма нормирована по 500–1000 Hz).")
+            self._preview_eq_plot()
         except Exception as exc:
             QMessageBox.critical(self, "Ошибка загрузки целевой кривой", str(exc))
 
     def clear_eq_target(self):
         self.eq_target = None
-        self.eq_target_status.setText("Цель: ровная характеристика 0 дБ.")
+        self.eq_target_status.setText("Цель: ровная характеристика.")
+        self._preview_eq_plot()
 
     def _eq_data(self):
         if self.eq_measurement is None:
@@ -617,6 +620,46 @@ class Window(QMainWindow):
                 self.eq_target[0], self.eq_target[1], frequencies
             )
         return frequencies, measured, target, sample_rate, source_name
+
+    def _preview_eq_plot(self):
+        """Show the selected target before optimization, after crossover fitting."""
+        if self.eq_measurement is None or not hasattr(self, "cross_frequency"):
+            return
+        try:
+            frequencies, measured, target_shape, sample_rate, _source_name = self._eq_data()
+            crossover = synthesize_acoustic_crossover(
+                frequencies, measured, sample_rate,
+                float(self.cross_frequency.value()),
+                int(self.cross_order.currentData()),
+                str(self.cross_alignment.currentData()),
+                str(self.cross_family.currentData()),
+            )
+            post_crossover = crossover.predicted_db
+            if self.target_level_mode.currentData() == "manual":
+                level = float(self.target_level_db.value())
+            else:
+                band = ((frequencies >= float(self.low.value()))
+                        & (frequencies <= float(min(self.high.value(), sample_rate / 2 - 1))))
+                if np.count_nonzero(band) < 8:
+                    band = frequencies >= self.cross_frequency.value() * 2
+                level = float(np.median(post_crossover[band] - target_shape[band]))
+            target = target_shape + level
+            mask = (frequencies >= 20) & (frequencies <= min(20000, sample_rate / 2))
+            self.eq_axes.clear()
+            self.eq_axes.semilogx(frequencies[mask], measured[mask], label="Исходная АЧХ")
+            self.eq_axes.semilogx(frequencies[mask], post_crossover[mask], label="После кроссовера")
+            self.eq_axes.semilogx(frequencies[mask], target[mask], label="Целевая кривая")
+            self.eq_axes.set_xlim(20, min(20000, sample_rate / 2))
+            self.eq_axes.set_xlabel("Частота, Hz")
+            self.eq_axes.set_ylabel("Уровень, dB")
+            self.eq_axes.grid(True, which="major", alpha=0.35)
+            self.eq_axes.grid(True, which="minor", alpha=0.12)
+            self.eq_axes.legend(loc="best")
+            self.eq_canvas.draw()
+        except Exception:
+            # Preview must not block measurement import; full diagnostics appear
+            # when the user explicitly starts the calculation.
+            return
 
     def run_autoeq(self):
         try:
