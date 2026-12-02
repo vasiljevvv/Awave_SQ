@@ -1487,6 +1487,24 @@ class Window(QMainWindow):
             )
         return 20.0 * np.log10(np.maximum(amplitude, 1e-9))
 
+    def _crossover_passband_mask(self, frequencies_hz):
+        """Core passband used to define 0 dB reference for crossover shape."""
+        frequencies = np.asarray(frequencies_hz, dtype=float)
+        if self.cross_hpf_enabled.isChecked() and self.cross_lpf_enabled.isChecked():
+            low = float(self.cross_hpf_frequency.value()) * 1.5
+            high = float(self.cross_lpf_frequency.value()) * 0.70
+        elif self.cross_hpf_enabled.isChecked():
+            cutoff = float(self.cross_hpf_frequency.value())
+            low = cutoff * 2.0
+            high = min(cutoff * 5.0, float(self.rate.currentText()) * 0.45)
+        elif self.cross_lpf_enabled.isChecked():
+            cutoff = float(self.cross_lpf_frequency.value())
+            low = max(float(frequencies[0]), cutoff * 0.15)
+            high = cutoff * 0.45
+        else:
+            low, high = self._effective_eq_band(int(self.rate.currentText()))
+        return (frequencies >= low) & (frequencies <= high)
+
     def _target_level_mode_changed(self, _index):
         self.target_level_db.setEnabled(self.target_level_mode.currentData() == "manual")
         self._invalidate_eq_stages("Режим или уровень целевой кривой изменён")
@@ -1514,12 +1532,22 @@ class Window(QMainWindow):
             self.cross_run_button.setText("Рассчитать акустический кроссовер")
             self.autoeq_run_button.setText("3. Выполнить AutoEQ")
             self.recommend_level_button.setEnabled(self.eq_measurement is not None)
-            self.confirm_level_button.setEnabled(self.eq_measurement is not None)
-            self.confirm_level_button.setText("Подтвердить уровень цели")
-            self.target_level_status.setText(
-                "Параметры кроссовера изменены. Повторно рассчитайте и подтвердите уровень цели."
+            self.confirm_level_button.setEnabled(
+                self.eq_measurement is not None and not self.target_level_confirmed
             )
-            self.cross_status.setText("Параметры кроссовера изменены. Пересчитайте уровень цели и кроссовер.")
+            self.confirm_level_button.setText(
+                "✓ Уровень подтверждён" if self.target_level_confirmed
+                else "Подтвердить уровень цели"
+            )
+            self.target_level_status.setText(
+                "Параметры кроссовера изменены. Подтверждённый уровень цели сохранён."
+                if self.target_level_confirmed else
+                "Параметры кроссовера изменены. Уровень цели ещё не подтверждён."
+            )
+            self.cross_status.setText(
+                "Настройки кроссовера изменены. Пересчитайте цифровые фильтры; "
+                "уровень цели не изменяется."
+            )
         self._refresh_navigation()
 
     def _invalidate_eq_stages(self, reason):
@@ -1670,7 +1698,7 @@ class Window(QMainWindow):
             if crossover_shape.shape != target_shape.shape:
                 raise ValueError("Размер целевой характеристики кроссовера не совпадает с измерением.")
             target = target_shape + target_level + crossover_shape
-            passband_mask = fit_band & np.isfinite(crossover_shape)
+            passband_mask = self._crossover_passband_mask(frequencies) & np.isfinite(crossover_shape)
             if np.count_nonzero(passband_mask) < 8:
                 raise ValueError("Недостаточно точек в рабочей полосе для проверки уровня цели.")
             passband_shift = float(np.median(crossover_shape[passband_mask]))
