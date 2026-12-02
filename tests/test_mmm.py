@@ -49,3 +49,16 @@ def test_mmm_uses_exact_1_48_octave_band_spacing():
     )
     ratios = frequencies[1:] / frequencies[:-1]
     np.testing.assert_allclose(ratios, 2 ** (1 / 48), rtol=1e-10, atol=1e-10)
+
+
+def test_mmm_64k_frame_count_matches_stop_at_averages():
+    averages = 100
+    required = 65536 + (averages - 1) * 4096
+    rng = np.random.default_rng(2026)
+    output = rng.normal(0, 0.1, required)
+    input_signal = output * 0.5
+    _, raw, _, segments = analyze_mmm_recording(
+        input_signal, output, 48000, segment_length=65536, hop_length=4096
+    )
+    assert segments == averages
+    assert np.isfinite(raw).all()
