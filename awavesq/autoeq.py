@@ -189,7 +189,18 @@ def optimize_peq(
     predicted = measured + correction_db
     final_error = predicted[fit_mask] - target[fit_mask]
     rms = float(np.sqrt(np.mean(final_error ** 2)))
-    peak_correction = float(np.max(correction_db[(frequencies >= min_frequency_hz) & (frequencies <= max_frequency_hz)]))
+
+    # Estimate cascade peak on a dense logarithmic grid across the complete
+    # digital band, not on the comparatively sparse measurement bins. A narrow
+    # PEQ resonance can otherwise sit between MMM/REW points and be missed,
+    # causing an unsafe preamp recommendation.
+    headroom_grid = np.unique(np.concatenate((
+        np.array([0.0]),
+        np.geomspace(max(1.0, min_frequency_hz / 4.0), sample_rate / 2.0, 32768),
+    )))
+    headroom_response = cascade_response(sections, headroom_grid, sample_rate)
+    headroom_db = 20.0 * np.log10(np.maximum(np.abs(headroom_response), 1e-12))
+    peak_correction = float(np.max(headroom_db))
     # Conservative peak bound: input peak + maximum cascade gain + preamp
     # must remain below -clip_margin_db. Programme crest factor is not
     # inferable from a magnitude-response measurement, so 0 dBFS is default.
