@@ -57,3 +57,8 @@ def test_load_and_append_measurement(tmp_path, monkeypatch):
     data = json.loads((project_dir / "awavesq-project.json").read_text(encoding="utf-8"))
     assert len(data["measurements"]) == 1
     assert data["measurements"][0]["driver"] == "Wideband R"
+
+
+def test_reserved_windows_device_names_are_prefixed():
+    assert safe_folder_name("CON") == "_CON"
+    assert safe_folder_name("LPT1.txt") == "_LPT1.txt"
