@@ -290,6 +290,9 @@ class Window(QMainWindow):
             "microphone_calibration_orientation": self.orientation.currentText(),
             "microphone_calibration_source": calibration.source if calibration else None,
             "digital_stimulus_level_dbfs_rms": float(self.mmm_level.value()),
+            "record_samples": int(self.mmm_record_samples.value()),
+            "averaging_window_samples": int(self.mmm_average_samples.currentText()),
+            "record_duration_seconds": self.mmm_record_samples.value() / int(self.rate.currentText()),
         }
         if self.mmm_record_samples.value() < 2 * int(self.mmm_average_samples.currentText()):
             QMessageBox.warning(self, "Недостаточная длина", "Запись должна содержать минимум два окна спектрального усреднения.")
