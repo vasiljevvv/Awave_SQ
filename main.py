@@ -405,6 +405,15 @@ class Window(QMainWindow):
         changed = bool(self.selected_speaker_name and self.selected_speaker_name != clean)
         if changed and not preserve_measurement:
             self.eq_measurement = None
+            self.last_mmm_payload = None
+            self.last_mmm_context = None
+            if hasattr(self, "mmm_export"):
+                self.mmm_export.setEnabled(False)
+            if hasattr(self, "mmm_axes"):
+                self.mmm_axes.clear()
+                self.mmm_canvas.draw_idle()
+            if hasattr(self, "mmm_status"):
+                self.mmm_status.setText("Выбран другой динамик. Выполните новое MMM или импортируйте REW-файл.")
             if hasattr(self, "eq_source_status"):
                 self.eq_source_status.setText("Источник АЧХ: требуется новое измерение для выбранного динамика.")
             if hasattr(self, "crossover_source_status"):
@@ -1111,6 +1120,9 @@ class Window(QMainWindow):
             })
             self.refresh_project_display()
             self.eq_measurement = (frequencies, response, f"{driver} — {source_path.name}")
+            self.last_mmm_payload = None
+            self.last_mmm_context = None
+            self.mmm_export.setEnabled(False)
             self._select_speaker_by_name(driver, navigate=False, preserve_measurement=True)
             self._invalidate_eq_stages("Измерение изменено")
             self.eq_source_status.setText(f"Источник АЧХ: {driver} — {source_path.name}")
