@@ -405,7 +405,7 @@ class Window(QMainWindow):
         heading.setStyleSheet("font-size:16pt;font-weight:650")
         layout.addWidget(heading)
         intro = QLabel(
-            "Схематический вид салона Changan UNI-S. Нажмите на маркер динамика. AwaveSQ выберет соответствующую полосу "
+            "Интерактивная модель Changan UNI-S / CS55 Plus в виде сверху. Нажмите на маркер динамика. AwaveSQ выберет соответствующую полосу "
             "и откроет её рабочий этап. Перед MMM необходимо отключить остальные полосы в DSP вручную."
         )
         intro.setWordWrap(True)
@@ -431,7 +431,7 @@ class Window(QMainWindow):
             "Сабвуфер: багажное отделение"
         ))
         details.addWidget(QLabel(
-            "Схема показывает расположение элементов системы, а не физическую "
+            "Модель показывает расположение элементов системы, а не физическую "
             "маршрутизацию DSP. Выбор маркера не выполняет Mute других динамиков."
         ))
         details.addStretch(1)
