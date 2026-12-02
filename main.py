@@ -250,6 +250,7 @@ class Window(QMainWindow):
         self.mic_tab()
         self.mmm_tab()
         self.eq_tab()
+        self.level_alignment_tab()
         self.phase_tab()
         self._build_navigation()
         self.refresh_devices()
@@ -272,7 +273,8 @@ class Window(QMainWindow):
             ("04", "Измерение (MMM / REW)", 3),
             ("05", "Цель и кроссовер", 4),
             ("06", "AutoEQ / PEQ", 5),
-            ("07", "Sweep / временная опора", 6),
+            ("07", "Выравнивание уровня", 6),
+            ("08", "Sweep / временная опора", 7),
         ]
         for number, label, page_index in items:
             button = QPushButton(f"{number}   {label}")
@@ -311,6 +313,10 @@ class Window(QMainWindow):
             return True, ""
         if index == 6:
             if self.eq_solution is None:
+                return False, "Сначала завершите AutoEQ для выбранного динамика."
+            return True, ""
+        if index == 7:
+            if self.eq_solution is None:
                 return False, "Сначала завершите AutoEQ."
             return True, ""
         return False, "Этот этап пока недоступен."
@@ -325,7 +331,8 @@ class Window(QMainWindow):
             3: bool(self.eq_measurement),
             4: bool(self.target_level_confirmed and self.crossover_solution is not None),
             5: bool(self.eq_solution),
-            6: False,
+            6: bool(self.eq_solution is not None and getattr(self, 'level_alignment_applied', False)),
+            7: False,
         }
         for index, button, number, label in self.nav_buttons:
             allowed, reason = self._can_enter_stage(index)
@@ -1563,6 +1570,81 @@ class Window(QMainWindow):
             self.cross_run_button.setEnabled(True)
             self._refresh_navigation()
             QMessageBox.critical(self, "Ошибка синтеза кроссовера", str(exc))
+
+    def level_alignment_tab(self):
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        title = QLabel("4. Выравнивание уровня динамика")
+        title.setStyleSheet("font-size:16pt;font-weight:650")
+        layout.addWidget(title)
+        intro = QLabel("После AutoEQ сравнивается расчётная АЧХ с целевой кривой в рабочей полосе динамика. Программа рассчитывает общую поправку Gain; PEQ-фильтры не меняются. Измерения разных динамиков должны быть выполнены при одинаковой калибровке микрофона, положении и опорном уровне.")
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        form = QFormLayout()
+        self.level_alignment_band_low = QSpinBox()
+        self.level_alignment_band_low.setRange(20, 20000)
+        self.level_alignment_band_low.setValue(400)
+        self.level_alignment_band_high = QSpinBox()
+        self.level_alignment_band_high.setRange(20, 20000)
+        self.level_alignment_band_high.setValue(20000)
+        self.level_alignment_gain = QDoubleSpinBox()
+        self.level_alignment_gain.setRange(-24.0, 12.0)
+        self.level_alignment_gain.setDecimals(1)
+        self.level_alignment_gain.setSingleStep(0.1)
+        self.level_alignment_gain.setSuffix(" dB")
+        self.level_alignment_status = QLabel("Сначала выполните AutoEQ выбранного динамика.")
+        self.level_alignment_status.setWordWrap(True)
+        self.level_alignment_calculate_button = QPushButton("Рассчитать поправку уровня")
+        self.level_alignment_calculate_button.clicked.connect(self.calculate_level_alignment)
+        self.level_alignment_apply_button = QPushButton("Применить и сохранить для динамика")
+        self.level_alignment_apply_button.setProperty("role", "primary")
+        self.level_alignment_apply_button.setEnabled(False)
+        self.level_alignment_apply_button.clicked.connect(self.apply_level_alignment)
+        form.addRow("Нижняя граница полосы", self.level_alignment_band_low)
+        form.addRow("Верхняя граница полосы", self.level_alignment_band_high)
+        form.addRow("Поправка общего Gain", self.level_alignment_gain)
+        form.addRow(self.level_alignment_calculate_button)
+        form.addRow(self.level_alignment_apply_button)
+        layout.addLayout(form)
+        layout.addWidget(self.level_alignment_status)
+        note = QLabel("Расчёт использует медианное отклонение после AutoEQ в выбранной полосе. Это устойчивее к отдельным пикам, но не заменяет акустическую проверку SPL. Не применяйте одновременно поправку в DSP и дополнительный цифровой Gain в другом звене без повторной проверки клиппинга.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        layout.addStretch(1)
+        self.addtab("07 Выравнивание уровня", w)
+
+    def calculate_level_alignment(self):
+        if self.eq_solution is None:
+            QMessageBox.information(self, "Нет AutoEQ", "Сначала выполните AutoEQ.")
+            return
+        low = float(self.level_alignment_band_low.value())
+        high = float(self.level_alignment_band_high.value())
+        if high <= low:
+            QMessageBox.warning(self, "Диапазон", "Верхняя частота должна быть выше нижней.")
+            return
+        frequencies = np.asarray(self.eq_solution.frequencies_hz, dtype=float)
+        residual = np.asarray(self.eq_solution.target_db, dtype=float) - np.asarray(self.eq_solution.predicted_db, dtype=float)
+        mask = (frequencies >= low) & (frequencies <= high) & np.isfinite(residual)
+        if np.count_nonzero(mask) < 8:
+            QMessageBox.warning(self, "Недостаточно данных", "В выбранной полосе недостаточно точек.")
+            return
+        correction = float(np.median(residual[mask]))
+        self.level_alignment_gain.setValue(correction)
+        spread = float(np.percentile(residual[mask], 75) - np.percentile(residual[mask], 25))
+        self.level_alignment_status.setText(f"Расчётная поправка: {correction:+.1f} dB. Межквартильный разброс остатка: {spread:.1f} dB. Поправка сдвигает весь уровень, но не исправляет форму АЧХ.")
+        self.level_alignment_apply_button.setEnabled(True)
+
+    def apply_level_alignment(self):
+        if self.eq_solution is None or not self.selected_speaker_id:
+            return
+        state = self.speaker_workflows.get(self.selected_speaker_id)
+        if state is None:
+            QMessageBox.warning(self, "Нет состояния динамика", "Повторно выберите динамик на схеме.")
+            return
+        state.level_trim_db = float(self.level_alignment_gain.value())
+        self.level_alignment_applied = True
+        self.level_alignment_status.setText(f"Поправка {state.level_trim_db:+.1f} dB сохранена для «{self.selected_speaker_name}». Перенесите её в Gain соответствующего канала DSP и проверьте фактический SPL измерением.")
+        self._refresh_navigation()
 
     def phase_tab(self):
         w = QWidget()
