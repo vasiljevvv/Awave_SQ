@@ -111,7 +111,7 @@ def design_biquad(
 
 def quantize_a10d_biquad(section: Biquad, sample_rate: int) -> Biquad:
     """Round a biquad to Awave A10D PEQ entry precision and limits."""
-    frequency = int(np.clip(np.rint(section.frequency_hz), 1, 96000))
+    frequency = int(np.clip(np.rint(section.frequency_hz), 1, sample_rate // 2 - 1))
     gain = float(np.clip(np.rint(section.gain_db * 10.0) / 10.0, -15.0, 15.0))
     q = float(np.clip(np.rint(section.q * 100.0) / 100.0, 0.30, 15.0))
     return design_biquad(
