@@ -1,0 +1,32 @@
+#define MyAppName "AwaveSQ"
+#define MyAppVersion "0.5.1-beta"
+#define MyAppPublisher "AwaveSQ Project"
+#define MyAppExeName "AwaveSQ.exe"
+
+[Setup]
+AppId={{A7A9B2E8-1A51-4A3E-8A51-0D5F1C0B0505}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+DefaultDirName={autopf}\AwaveSQ
+DefaultGroupName=AwaveSQ
+OutputDir=Output
+OutputBaseFilename=AwaveSQ-Setup-0.5.1-beta
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+ArchitecturesInstallIn64BitMode=x64
+UninstallDisplayIcon={app}\{#MyAppExeName}
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
+
+[Files]
+Source: "..\dist\AwaveSQ\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{group}\AwaveSQ"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\AwaveSQ"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch AwaveSQ"; Flags: postinstall nowait skipifsilent
