@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import least_squares
 
-from .filters import Biquad, cascade_response, design_biquad
+from .filters import Biquad, cascade_response, design_biquad, quantize_a10d_biquad
 
 
 @dataclass(frozen=True)
@@ -59,10 +59,16 @@ def optimize_peq(
         raise ValueError("Количество PEQ должно быть от 1 до 31.")
     if not 0 < min_frequency_hz < max_frequency_hz < sample_rate / 2:
         raise ValueError("Некорректные границы частот оптимизации.")
-    if not 0 < min_q < max_q <= 20:
-        raise ValueError("Некорректный диапазон Q.")
-    if not 0 < max_boost_db <= 18 or not 0 < max_cut_db <= 24:
-        raise ValueError("Ограничения Gain должны быть положительными и разумными.")
+    # A10D hardware limits: integer Hz, Gain -15…+15 dB in 0.1 dB,
+    # Q 0.30…15.00 in 0.01. Clamp user settings to the device limits.
+    min_q = max(0.30, float(min_q))
+    max_q = min(15.0, float(max_q))
+    max_boost_db = min(15.0, float(max_boost_db))
+    max_cut_db = min(15.0, float(max_cut_db))
+    if not 0 < min_q < max_q <= 15:
+        raise ValueError("Диапазон Q должен находиться в пределах 0,30…15,00.")
+    if not 0 < max_boost_db <= 15 or not 0 < max_cut_db <= 15:
+        raise ValueError("Gain A10D ограничен диапазоном ±15 дБ.")
 
     fit_mask = (frequencies >= min_frequency_hz) & (frequencies <= max_frequency_hz)
     fit_f = frequencies[fit_mask]
@@ -160,7 +166,12 @@ def optimize_peq(
         success = True
         message = "Greedy PEQ fit completed; joint refinement was not requested or no filters were needed."
 
-    sections = [section for section in sections if abs(section.gain_db) >= 0.03]
+    # Quantize to values accepted by A10D, then calculate the prediction from
+    # those exact realizable filters (not from the continuous optimizer values).
+    sections = [
+        quantize_a10d_biquad(section, sample_rate)
+        for section in sections if abs(section.gain_db) >= 0.03
+    ]
     full_response = cascade_response(sections, frequencies, sample_rate)
     correction_db = 20.0 * np.log10(np.maximum(np.abs(full_response), 1e-12))
     predicted = measured + correction_db
