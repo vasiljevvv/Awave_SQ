@@ -432,7 +432,7 @@ class Window(QMainWindow):
             self.mmm_worker = None
         self.mmm_start.setEnabled(True)
         self.mmm_stop.setEnabled(False)
-        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_average_samples):
+        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_averages, self.mmm_driver_type):
             control.setEnabled(True)
         if worker is not None:
             worker.deleteLater()
