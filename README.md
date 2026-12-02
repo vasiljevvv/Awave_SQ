@@ -74,5 +74,5 @@ In REW, import a response text file as a frequency response for magnitude compar
 ### MMM sample-count controls
 
 - Recording length is specified as an exact sample count (default 1,440,000 samples; 30 s at 48 kHz). The UI shows the equivalent duration for the selected sample rate.
-- Spectral averaging window is specified in samples (default 8192). The window must be a power of two; 50% overlap is used. It controls FFT resolution and the number of averaged spectral frames, not a phase/impulse-response window.
+- RTA-style time averaging is specified independently in samples (default 480,000 = 10 s at 48 kHz). The displayed/exported response is power-averaged over the most recent averaging interval; the complete recording remains preserved. The analysis uses a fixed 8192-sample FFT with 50% overlap, so the averaging-time control does not alter frequency resolution.
 - The MMM WAV is synchronized stereo IEEE-float32: channel 1 is the digital output reference and channel 2 is the raw microphone input. The recording length is exact in samples.
