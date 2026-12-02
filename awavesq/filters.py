@@ -11,6 +11,7 @@ from typing import Literal, Sequence
 
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.signal import besselap
 
 FilterKind = Literal["peaking", "lowpass", "highpass"]
 Alignment = Literal["lowpass", "highpass"]
@@ -180,11 +181,18 @@ def acoustic_crossover_target(
             magnitude = 1.0 / denominator
         else:
             magnitude = ratio ** order / denominator
+    elif family_key == "bessel":
+        # SciPy's magnitude-normalized Bessel prototype is -3 dB at ratio=1.
+        _zeros, poles, gain = besselap(order, norm="mag")
+        evaluation_ratio = ratio if alignment == "lowpass" else 1.0 / ratio
+        polynomial = np.poly(poles)
+        response = gain / np.polyval(polynomial, 1j * evaluation_ratio)
+        magnitude = np.abs(response)
     elif family_key == "butterworth":
         denominator = np.sqrt(1.0 + ratio ** (2 * order))
         magnitude = 1.0 / denominator if alignment == "lowpass" else ratio ** order / denominator
     else:
-        raise ValueError("Пока поддерживаются акустические цели Linkwitz-Riley и Butterworth.")
+        raise ValueError("Поддерживаются акустические цели Linkwitz-Riley, Butterworth и Bessel.")
     if alignment == "lowpass":
         magnitude[frequencies == 0] = 1.0
     else:
@@ -202,6 +210,20 @@ def _linkwitz_riley_section_qs(order: int) -> tuple[float, ...]:
         8: (0.541196100146197, 1.306562964876377, 0.541196100146197, 1.306562964876377),
     }
     return values[order]
+
+
+
+
+
+def _bessel_section_qs(order: int) -> tuple[float, ...]:
+    """Second-order-section Q values of the magnitude-normalized Bessel prototype."""
+    _zeros, poles, _gain = besselap(order, norm="mag")
+    values = [
+        float(abs(pole) / (-2.0 * pole.real))
+        for pole in poles
+        if pole.imag > 1e-9
+    ]
+    return tuple(sorted(values, reverse=True))
 
 
 def _target_section_count(order: int) -> int:
@@ -297,14 +319,16 @@ def synthesize_acoustic_crossover(
         return tuple(result)
 
     family_key = family.strip().lower().replace("-", "").replace(" ", "")
-    if family_key in ("linkwitzriley", "lr"):
-        # The acoustic target has a canonical LR topology. The digital
-        # correction is allowed to use only the subset of canonical sections
-        # needed after the driver's natural acoustic roll-off is accounted for.
-        # All selected sections share one Fc; their Q values are never freely
-        # invented by the optimizer.
+    if family_key in ("linkwitzriley", "lr", "bessel"):
+        # The acoustic target has a canonical prototype topology. The digital
+        # correction may use only the subset of canonical sections needed after
+        # accounting for the driver's natural acoustic roll-off.
         from itertools import combinations
-        q_values = _linkwitz_riley_section_qs(acoustic_order)
+        q_values = (
+            _bessel_section_qs(acoustic_order)
+            if family_key == "bessel"
+            else _linkwitz_riley_section_qs(acoustic_order)
+        )
         candidates = []
         fc_lower = np.log(max(10.0, acoustic_frequency_hz / 4.0))
         fc_upper = np.log(min(sample_rate * 0.45, acoustic_frequency_hz * 4.0))
@@ -504,11 +528,12 @@ def synthesize_acoustic_bandpass(
         return tuple(result)
 
     family_key = family.strip().lower().replace("-", "").replace(" ", "")
-    if family_key in ("linkwitzriley", "lr"):
-        # Keep each requested edge as one logical LR filter. Internally it is
-        # implemented by the exact number of fixed-Q Butterworth biquads.
-        hp_q_values = _linkwitz_riley_section_qs(highpass_order)
-        lp_q_values = _linkwitz_riley_section_qs(lowpass_order)
+    if family_key in ("linkwitzriley", "lr", "bessel"):
+        # Keep each requested edge as one logical filter with canonical
+        # prototype section Q values and a shared cutoff per edge.
+        q_builder = _bessel_section_qs if family_key == "bessel" else _linkwitz_riley_section_qs
+        hp_q_values = q_builder(highpass_order)
+        lp_q_values = q_builder(lowpass_order)
         hp_count = len(hp_q_values)
         lp_count = len(lp_q_values)
 
@@ -631,7 +656,7 @@ def auto_select_acoustic_crossover(
     """
     if not hpf_enabled and not lpf_enabled:
         raise ValueError("Автоматический подбор невозможен: HPF и LPF выключены.")
-    families = ("Linkwitz-Riley", "Butterworth")
+    families = ("Linkwitz-Riley", "Butterworth", "Bessel")
     orders = (2, 4, 6, 8)
     candidates: list[tuple[float, CrossoverSolution, int, int, float, float]] = []
     failures: list[str] = []
