@@ -168,11 +168,14 @@ def acoustic_crossover_target(
     ratio = np.maximum(frequencies / frequency_hz, 1e-30)
     family_key = family.strip().lower().replace("-", "").replace(" ", "")
     if family_key in ("linkwitzriley", "lr"):
-        # Cascaded Butterworth sections of order N/2.
+        # Linkwitz-Riley Nth order is N/2 cascaded second-order
+        # Butterworth sections. Each section has |H|=1/sqrt(1+r^4).
+        # Therefore the cascade magnitude is (1+r^4)^(-N/4).
+        denominator = (1.0 + ratio ** 4) ** (order / 4.0)
         if alignment == "lowpass":
-            magnitude = 1.0 / (1.0 + ratio ** order)
+            magnitude = 1.0 / denominator
         else:
-            magnitude = ratio ** order / (1.0 + ratio ** order)
+            magnitude = ratio ** order / denominator
     elif family_key == "butterworth":
         denominator = np.sqrt(1.0 + ratio ** (2 * order))
         magnitude = 1.0 / denominator if alignment == "lowpass" else ratio ** order / denominator
