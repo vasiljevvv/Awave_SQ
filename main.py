@@ -1,4 +1,5 @@
 import sys
+import numpy as np
 from datetime import datetime
 from pathlib import Path
 
@@ -13,6 +14,9 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 
 from awavesq.audio import capture_input_test, list_input_devices
+from awavesq.autoeq import optimize_peq
+from awavesq.curves import interpolate_response, load_frequency_response, normalize_response
+from awavesq.filters import synthesize_acoustic_crossover
 from awavesq.calibration import load_calibration
 from awavesq.mmm import capture_mmm, list_output_devices
 from awavesq.rew_export import export_mmm_rew
@@ -67,6 +71,10 @@ class Window(QMainWindow):
         self.last_mmm_payload = None
         self.last_mmm_context = None
         self.pending_mmm_context = None
+        self.eq_measurement = None
+        self.eq_target = None
+        self.eq_solution = None
+        self.crossover_solution = None
 
         root = QWidget()
         outer = QHBoxLayout(root)
@@ -329,6 +337,13 @@ class Window(QMainWindow):
     def on_mmm_result(self, payload):
         result, wav_path, csv_path = payload
         self.last_mmm_payload = payload
+        self.eq_measurement = (
+            result.frequencies_hz.copy(), result.normalized_response_db.copy(), "Последнее измерение MMM"
+        )
+        if hasattr(self, "eq_source_status"):
+            self.eq_source_status.setText("Источник АЧХ: последнее измерение MMM")
+        if hasattr(self, "crossover_source_status"):
+            self.crossover_source_status.setText("Источник АЧХ: последнее измерение MMM")
         self.last_mmm_context = dict(self.pending_mmm_context or {})
         self.mmm_export.setEnabled(True)
         mask = (result.frequencies_hz >= 20) & (result.frequencies_hz <= 20000)
@@ -404,36 +419,289 @@ class Window(QMainWindow):
     def eq_tab(self):
         w = QWidget()
         layout = QVBoxLayout(w)
+        title = QLabel("AutoEQ — оптимизация по целевой АЧХ")
+        title.setStyleSheet("font-size:18pt;font-weight:600")
+        layout.addWidget(title)
+        layout.addWidget(QLabel(
+            "Используйте последнее MMM-измерение или загрузите REW FRD/TXT/CSV. "
+            "Целевая кривая по умолчанию ровная; можно загрузить собственную. "
+            "Положительные и отрицательные Gain оптимизируются совместно."
+        ))
+        source_row = QHBoxLayout()
+        load_measurement = QPushButton("Загрузить измеренную АЧХ")
+        load_measurement.clicked.connect(self.load_eq_measurement)
+        load_target = QPushButton("Загрузить целевую кривую")
+        load_target.clicked.connect(self.load_eq_target)
+        flat_target = QPushButton("Цель: 0 дБ")
+        flat_target.clicked.connect(self.clear_eq_target)
+        source_row.addWidget(load_measurement)
+        source_row.addWidget(load_target)
+        source_row.addWidget(flat_target)
+        layout.addLayout(source_row)
+        self.eq_source_status = QLabel("Источник АЧХ: ещё не выбран. Можно использовать результат MMM.")
+        self.eq_source_status.setWordWrap(True)
+        layout.addWidget(self.eq_source_status)
+        self.eq_target_status = QLabel("Цель: ровная характеристика 0 дБ.")
+        layout.addWidget(self.eq_target_status)
+
         form = QFormLayout()
         self.count = QSpinBox()
         self.count.setRange(1, 31)
         self.count.setValue(31)
         self.low = QSpinBox()
         self.low.setRange(10, 20000)
-        self.low.setValue(400)
+        self.low.setValue(20)
         self.high = QSpinBox()
         self.high.setRange(100, 30000)
         self.high.setValue(20000)
-        form.addRow("Количество PEQ", self.count)
+        self.eq_boost = QDoubleSpinBox()
+        self.eq_boost.setRange(0.5, 18.0)
+        self.eq_boost.setValue(6.0)
+        self.eq_boost.setSuffix(" dB")
+        self.eq_cut = QDoubleSpinBox()
+        self.eq_cut.setRange(0.5, 24.0)
+        self.eq_cut.setValue(12.0)
+        self.eq_cut.setSuffix(" dB")
+        form.addRow("Максимум PEQ", self.count)
         form.addRow("Нижняя частота, Hz", self.low)
         form.addRow("Верхняя частота, Hz", self.high)
+        form.addRow("Максимальный буст", self.eq_boost)
+        form.addRow("Максимальный срез", self.eq_cut)
         layout.addLayout(form)
-        layout.addWidget(QLabel(
-            "Интерфейс 31 PEQ сохранён. Расчёт AutoEQ ещё не подключён; "
-            "параметры на этой вкладке не являются рассчитанными фильтрами."
-        ))
+        run = QPushButton("Рассчитать AutoEQ")
+        run.clicked.connect(self.run_autoeq)
+        layout.addWidget(run)
+        self.eq_status = QLabel("Расчёт ещё не выполнялся.")
+        self.eq_status.setWordWrap(True)
+        layout.addWidget(self.eq_status)
+        self.eq_figure = Figure(figsize=(8, 3.5), tight_layout=True)
+        self.eq_canvas = FigureCanvasQTAgg(self.eq_figure)
+        self.eq_axes = self.eq_figure.add_subplot(111)
+        self.eq_axes.set_xscale("log")
+        self.eq_axes.set_xlim(20, 20000)
+        self.eq_axes.set_xlabel("Частота, Hz")
+        self.eq_axes.set_ylabel("Уровень, dB")
+        self.eq_axes.grid(True, which="both", alpha=0.25)
+        layout.addWidget(self.eq_canvas, 1)
         self.addtab("AutoEQ", w)
+
+        cross = QWidget()
+        cl = QVBoxLayout(cross)
+        cross_title = QLabel("Синтез акустического кроссовера")
+        cross_title.setStyleSheet("font-size:18pt;font-weight:600")
+        cl.addWidget(cross_title)
+        cl.addWidget(QLabel(
+            "Пользователь задаёт акустическую цель. AwaveSQ подбирает цифровые "
+            "секции по измеренной АЧХ динамика; цифровая частота и тип могут отличаться."
+        ))
+        self.crossover_source_status = QLabel("Источник АЧХ: ещё не выбран.")
+        self.crossover_source_status.setWordWrap(True)
+        cl.addWidget(self.crossover_source_status)
+        cf = QFormLayout()
+        self.cross_alignment = QComboBox()
+        self.cross_alignment.addItem("ФВЧ (HPF)", "highpass")
+        self.cross_alignment.addItem("ФНЧ (LPF)", "lowpass")
+        self.cross_family = QComboBox()
+        self.cross_family.addItem("Linkwitz–Riley", "Linkwitz-Riley")
+        self.cross_family.addItem("Butterworth", "Butterworth")
+        self.cross_order = QComboBox()
+        for label, order in (("12 дБ/окт", 2), ("24 дБ/окт", 4), ("36 дБ/окт", 6), ("48 дБ/окт", 8)):
+            self.cross_order.addItem(label, order)
+        self.cross_order.setCurrentIndex(1)
+        self.cross_frequency = QSpinBox()
+        self.cross_frequency.setRange(20, 20000)
+        self.cross_frequency.setValue(400)
+        cf.addRow("Направление", self.cross_alignment)
+        cf.addRow("Акустический тип", self.cross_family)
+        cf.addRow("Акустический порядок", self.cross_order)
+        cf.addRow("Акустическая частота, Hz", self.cross_frequency)
+        cl.addLayout(cf)
+        cross_run = QPushButton("Подобрать цифровой фильтр")
+        cross_run.clicked.connect(self.run_acoustic_crossover)
+        cl.addWidget(cross_run)
+        self.cross_status = QLabel("Расчёт кроссовера ещё не выполнялся.")
+        self.cross_status.setWordWrap(True)
+        cl.addWidget(self.cross_status)
+        self.cross_figure = Figure(figsize=(8, 3.5), tight_layout=True)
+        self.cross_canvas = FigureCanvasQTAgg(self.cross_figure)
+        self.cross_axes = self.cross_figure.add_subplot(111)
+        self.cross_axes.set_xscale("log")
+        self.cross_axes.set_xlim(20, 20000)
+        self.cross_axes.set_xlabel("Частота, Hz")
+        self.cross_axes.set_ylabel("Уровень, dB")
+        self.cross_axes.grid(True, which="both", alpha=0.25)
+        cl.addWidget(self.cross_canvas, 1)
+        self.cross_table = QTableWidget(8, 4)
+        self.cross_table.setHorizontalHeaderLabels(["№", "Цифровой фильтр", "Частота, Hz", "Q"])
+        cl.addWidget(self.cross_table)
+        self.addtab("Кроссовер", cross)
 
         p = QWidget()
         pl = QVBoxLayout(p)
         self.peq = QTableWidget(31, 4)
         self.peq.setHorizontalHeaderLabels(["№", "Frequency (Hz)", "Gain (dB)", "Q"])
-        for r in range(31):
-            self.peq.setItem(r, 0, QTableWidgetItem(str(r + 1)))
-            for c in range(1, 4):
-                self.peq.setItem(r, c, QTableWidgetItem("0"))
+        for row in range(31):
+            self.peq.setItem(row, 0, QTableWidgetItem(str(row + 1)))
+            for col in range(1, 4):
+                self.peq.setItem(row, col, QTableWidgetItem("0"))
         pl.addWidget(self.peq)
         self.addtab("PEQ", p)
+
+    def load_eq_measurement(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Загрузить измеренную АЧХ", "",
+            "Частотные характеристики (*.frd *.txt *.csv);;Все файлы (*.*)"
+        )
+        if not path:
+            return
+        try:
+            frequencies, response = load_frequency_response(path)
+            response = normalize_response(frequencies, response)
+            self.eq_measurement = (frequencies, response, Path(path).name)
+            self.eq_source_status.setText(f"Источник АЧХ: {Path(path).name}")
+            self.crossover_source_status.setText(f"Источник АЧХ: {Path(path).name}")
+            self.statusBar().showMessage("Измеренная АЧХ загружена.")
+        except Exception as exc:
+            QMessageBox.critical(self, "Ошибка загрузки АЧХ", str(exc))
+
+    def load_eq_target(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Загрузить целевую кривую", "",
+            "Целевые характеристики (*.frd *.txt *.csv);;Все файлы (*.*)"
+        )
+        if not path:
+            return
+        try:
+            frequencies, response = load_frequency_response(path)
+            self.eq_target = (frequencies, normalize_response(frequencies, response), Path(path).name)
+            self.eq_target_status.setText(f"Цель: {Path(path).name} (нормирована по 500–1000 Hz).")
+        except Exception as exc:
+            QMessageBox.critical(self, "Ошибка загрузки целевой кривой", str(exc))
+
+    def clear_eq_target(self):
+        self.eq_target = None
+        self.eq_target_status.setText("Цель: ровная характеристика 0 дБ.")
+
+    def _eq_data(self):
+        if self.eq_measurement is None:
+            raise ValueError("Сначала выполните MMM или загрузите измеренную АЧХ.")
+        frequencies, measured, source_name = self.eq_measurement
+        sample_rate = int(self.rate.currentText())
+        valid = (
+            (frequencies > 0) & (frequencies < sample_rate / 2)
+            & np.isfinite(measured)
+        )
+        frequencies = np.asarray(frequencies[valid], dtype=float)
+        measured = np.asarray(measured[valid], dtype=float)
+        if frequencies.size < 64:
+            raise ValueError("В измерении недостаточно пригодных частотных точек.")
+        if self.eq_target is None:
+            target = np.zeros_like(frequencies)
+        else:
+            target = interpolate_response(
+                self.eq_target[0], self.eq_target[1], frequencies
+            )
+        return frequencies, measured, target, sample_rate, source_name
+
+    def run_autoeq(self):
+        try:
+            frequencies, measured, target, sample_rate, source_name = self._eq_data()
+            solution = optimize_peq(
+                frequencies, measured, target, sample_rate,
+                max_filters=int(self.count.value()),
+                min_frequency_hz=float(self.low.value()),
+                max_frequency_hz=float(min(self.high.value(), sample_rate / 2 - 1)),
+                max_boost_db=float(self.eq_boost.value()),
+                max_cut_db=float(self.eq_cut.value()),
+            )
+            self.eq_solution = solution
+            self.peq.setRowCount(31)
+            for row in range(31):
+                values = ("", "0.0", "0.0", "0.0")
+                if row < len(solution.filters):
+                    section = solution.filters[row]
+                    values = (
+                        str(row + 1), f"{section.frequency_hz:.2f}",
+                        f"{section.gain_db:.2f}", f"{section.q:.3f}",
+                    )
+                else:
+                    values = (str(row + 1), "0.0", "0.0", "0.0")
+                for col, value in enumerate(values):
+                    self.peq.setItem(row, col, QTableWidgetItem(value))
+            self.eq_axes.clear()
+            mask = (frequencies >= 20) & (frequencies <= 20000)
+            self.eq_axes.semilogx(frequencies[mask], measured[mask], label="Измерение")
+            self.eq_axes.semilogx(frequencies[mask], target[mask], label="Цель")
+            self.eq_axes.semilogx(
+                solution.frequencies_hz[mask], solution.predicted_db[mask],
+                label="После AutoEQ",
+            )
+            self.eq_axes.set_xlim(20, 20000)
+            self.eq_axes.set_xlabel("Частота, Hz")
+            self.eq_axes.set_ylabel("Уровень, dB")
+            self.eq_axes.grid(True, which="both", alpha=0.25)
+            self.eq_axes.legend()
+            self.eq_canvas.draw()
+            self.eq_status.setText(
+                f"Источник: {source_name}. Фильтров: {len(solution.filters)} из {self.count.value()}. "
+                f"Ошибка RMS: {solution.error_rms_db:.2f} dB. "
+                f"Максимальный подъём каскада: {solution.peak_correction_db:.2f} dB. "
+                f"Рекомендуемое ослабление preamp: {solution.recommended_preamp_db:.2f} dB. "
+                f"Статус оптимизатора: {solution.message}"
+            )
+        except Exception as exc:
+            QMessageBox.critical(self, "Ошибка AutoEQ", str(exc))
+
+    def run_acoustic_crossover(self):
+        try:
+            frequencies, measured, _target, sample_rate, source_name = self._eq_data()
+            solution = synthesize_acoustic_crossover(
+                frequencies, measured, sample_rate,
+                float(self.cross_frequency.value()),
+                int(self.cross_order.currentData()),
+                str(self.cross_alignment.currentData()),
+                str(self.cross_family.currentData()),
+            )
+            self.crossover_solution = solution
+            self.cross_table.setRowCount(max(8, len(solution.filters)))
+            for row in range(self.cross_table.rowCount()):
+                if row < len(solution.filters):
+                    section = solution.filters[row]
+                    values = (
+                        str(row + 1), section.kind.upper(),
+                        f"{section.frequency_hz:.2f}", f"{section.q:.3f}",
+                    )
+                else:
+                    values = ("", "", "", "")
+                for col, value in enumerate(values):
+                    self.cross_table.setItem(row, col, QTableWidgetItem(value))
+            self.cross_axes.clear()
+            mask = (frequencies >= 20) & (frequencies <= 20000)
+            self.cross_axes.semilogx(frequencies[mask], measured[mask], label="Измерение")
+            self.cross_axes.semilogx(
+                solution.frequencies_hz[mask], solution.target_db[mask], label="Акустическая цель"
+            )
+            self.cross_axes.semilogx(
+                solution.frequencies_hz[mask], solution.predicted_db[mask], label="После цифрового фильтра"
+            )
+            self.cross_axes.set_xlim(20, 20000)
+            self.cross_axes.set_xlabel("Частота, Hz")
+            self.cross_axes.set_ylabel("Уровень, dB")
+            self.cross_axes.grid(True, which="both", alpha=0.25)
+            self.cross_axes.legend()
+            self.cross_canvas.draw()
+            filter_text = "; ".join(
+                f"{item.kind.upper()} {item.frequency_hz:.1f} Hz Q={item.q:.3f}"
+                for item in solution.filters
+            ) or "Дополнительный цифровой фильтр не требуется."
+            self.cross_status.setText(
+                f"Источник: {source_name}. Цель: {solution.acoustic_frequency_hz:.0f} Hz "
+                f"{solution.acoustic_family} {solution.acoustic_order * 6} dB/oct. "
+                f"Цифровые секции: {filter_text}. Ошибка RMS: {solution.error_rms_db:.2f} dB. "
+                "Это оптимизация только по амплитуде; фаза и суммирование полос требуют sweep."
+            )
+        except Exception as exc:
+            QMessageBox.critical(self, "Ошибка синтеза кроссовера", str(exc))
 
     def phase_tab(self):
         w = QWidget()
