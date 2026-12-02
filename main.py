@@ -1056,88 +1056,156 @@ class Window(QMainWindow):
     def phase_tab(self):
         w = QWidget()
         layout = QVBoxLayout(w)
-        title = QLabel("Sweep — импульсная характеристика, фаза и задержки")
+        title = QLabel("Сведение — последовательные измерения Sweep")
         title.setStyleSheet("font-size:18pt;font-weight:650")
         layout.addWidget(title)
         intro = QLabel(
-            "Измерения выполняются по одному динамику. Правый CDT ES-02A служит "
-            "постоянной акустической временной опорой; для остальных динамиков "
-            "свиптон идёт по L, а маркеры синхронизации — по R."
+            "Измерение выполняется строго по одному динамику за этап. Правый CDT ES-02A "
+            "остаётся постоянной акустической временной опорой на канале R. "
+            "Для каждого следующего динамика свиптон подаётся только на канал L."
         )
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
+        self.sweep_steps = [
+            {"name": "Правый CDT ES-02A", "channel": "R", "reference_only": False},
+            {"name": "Левый CDT ES-02A", "channel": "L", "reference_only": True},
+            {"name": "Левый фронтальный мидбас", "channel": "L", "reference_only": True},
+            {"name": "Правый фронтальный мидбас", "channel": "L", "reference_only": True},
+            {"name": "Левый тыловой динамик", "channel": "L", "reference_only": True},
+            {"name": "Правый тыловой динамик", "channel": "L", "reference_only": True},
+            {"name": "Сабвуфер", "channel": "L", "reference_only": True},
+        ]
+        self.sweep_step_index = 0
+        self.sweep_completed_steps = set()
+
+        progress = QGroupBox("Порядок измерений")
+        progress_layout = QVBoxLayout(progress)
+        self.sweep_progress = QLabel()
+        self.sweep_progress.setWordWrap(True)
+        progress_layout.addWidget(self.sweep_progress)
+        self.sweep_stage = QLabel()
+        self.sweep_stage.setWordWrap(True)
+        self.sweep_stage.setStyleSheet(
+            "padding:12px;border:1px solid #9aabba;border-radius:7px;"
+            "background:rgba(90,130,170,0.10);font-size:11pt;font-weight:600"
+        )
+        progress_layout.addWidget(self.sweep_stage)
+        self.sweep_upcoming = QLabel()
+        self.sweep_upcoming.setWordWrap(True)
+        progress_layout.addWidget(self.sweep_upcoming)
+        layout.addWidget(progress)
+
         route = QGroupBox("Маршрутизация аудиоканалов")
         route_layout = QFormLayout(route)
         self.sweep_output = QComboBox()
-        self.sweep_reference = QLabel("R — правый CDT ES-02A (всегда активен)")
-        self.sweep_measurement = QLabel("L — только выбранный измеряемый динамик")
-        self.sweep_driver = QComboBox()
-        self.sweep_driver.addItems([
-            "Правый CDT ES-02A (референсный динамик)",
-            "Левый CDT ES-02A",
-            "Левый мидбас",
-            "Правый мидбас",
-            "Сабвуфер",
-            "Другой динамик…",
-        ])
-        self.sweep_driver.currentIndexChanged.connect(self.update_sweep_route_preview)
-        self.update_sweep_route_preview()
+        self.sweep_reference = QLabel()
+        self.sweep_measurement = QLabel()
         route_layout.addRow("Выходное устройство", self.sweep_output)
         route_layout.addRow("Канал временной опоры", self.sweep_reference)
         route_layout.addRow("Канал свиптона", self.sweep_measurement)
-        route_layout.addRow("Измеряемый динамик", self.sweep_driver)
         layout.addWidget(route)
 
-        rules = QGroupBox("Обязательные условия в DSP перед замером")
+        rules = QGroupBox("Проверка DSP перед каждым этапом")
         rules_layout = QVBoxLayout(rules)
         self.sweep_route_confirm = QCheckBox(
-            "Матрица DSP настроена: вход R → только правый CDT ES-02A; вход L → все остальные выходы, кроме референсного"
+            "Матрица DSP настроена по схеме, указанной для текущего этапа"
         )
         self.sweep_mute_confirm = QCheckBox(
-            "В DSP включён только правый референсный CDT и один выбранный измеряемый динамик"
+            "Включён только выбранный измеряемый динамик и правый CDT на канале R; остальные выходы в Mute"
         )
+        self.sweep_previous_mute_confirm = QCheckBox()
         self.sweep_gate_confirm = QCheckBox(
-            "Noise Gate и прочие алгоритмы шумоподавления / автоотключения сигнала выключены"
+            "Noise Gate, автоотключение и другие алгоритмы, способные прерывать сигнал, выключены"
         )
-        for control in (self.sweep_route_confirm, self.sweep_mute_confirm, self.sweep_gate_confirm):
+        for control in (
+            self.sweep_route_confirm, self.sweep_mute_confirm,
+            self.sweep_previous_mute_confirm, self.sweep_gate_confirm
+        ):
             rules_layout.addWidget(control)
         layout.addWidget(rules)
 
         note = QLabel(
-            "Если измеряется сам правый CDT, свиптон и временные маркеры должны "
-            "воспроизводиться через R; все остальные выходы DSP остаются в Mute. "
-            "При измерении любого другого динамика R остаётся референсом, а свиптон "
-            "подаётся только на L. Программа пока не управляет матрицей DSP напрямую: "
-            "маршрутизацию необходимо подтвердить вручную в ПО процессора."
+            "Важно: правый CDT ES-02A на R не отключается после первого измерения. "
+            "На всех последующих этапах он продолжает воспроизводить временные маркеры. "
+            "Ранее измеренные динамики, подключённые к L, необходимо отключать в DSP "
+            "перед переходом к следующему измерению."
         )
         note.setWordWrap(True)
         note.setStyleSheet("padding:10px;border-radius:7px;background:rgba(90,130,170,0.13)")
         layout.addWidget(note)
 
-        self.sweep_ready_button = QPushButton("Проверить готовность измерительной схемы")
-        self.sweep_ready_button.setProperty("role", "primary")
-        self.sweep_ready_button.clicked.connect(self.check_sweep_readiness)
-        layout.addWidget(self.sweep_ready_button)
+        buttons = QHBoxLayout()
+        self.sweep_confirm_button = QPushButton("Подтвердить подготовку текущего этапа")
+        self.sweep_confirm_button.setProperty("role", "primary")
+        self.sweep_confirm_button.clicked.connect(self.check_sweep_readiness)
+        buttons.addWidget(self.sweep_confirm_button)
+        self.sweep_start_button = QPushButton("Начать измерение")
+        self.sweep_start_button.setEnabled(False)
+        self.sweep_start_button.setToolTip(
+            "Запуск станет доступен после реализации Sweep-движка и коррекции clock drift."
+        )
+        buttons.addWidget(self.sweep_start_button)
+        layout.addLayout(buttons)
+
         self.sweep_status = QLabel(
-            "Ожидает проверки. Запуск Sweep станет доступен после реализации "
-            "двухмаркерного измерительного движка и коррекции clock drift."
+            "Этап 1 из 7. Проверьте маршрутизацию и состояние Mute в DSP. "
+            "Измерительный движок пока не подключён."
         )
         self.sweep_status.setWordWrap(True)
         self.sweep_status.setStyleSheet("padding:10px;border:1px solid #8a713d;border-radius:7px")
         layout.addWidget(self.sweep_status)
         layout.addStretch()
-        self.addtab("Sweep / Фаза", w)
+        self.update_sweep_route_preview()
+        self.addtab("Сведение", w)
 
     def update_sweep_route_preview(self, index=None):
-        if not hasattr(self, "sweep_measurement"):
+        if not hasattr(self, "sweep_steps"):
             return
-        if self.sweep_driver.currentIndex() == 0:
-            self.sweep_measurement.setText("R — свиптон + оба timing marker; остальные выходы DSP в Mute")
-            self.sweep_reference.setText("R — правый CDT ES-02A (измеряемый и опорный)")
+        step = self.sweep_steps[self.sweep_step_index]
+        total = len(self.sweep_steps)
+        done = len(self.sweep_completed_steps)
+        progress_lines = []
+        for i, item in enumerate(self.sweep_steps):
+            marker = "✓" if i in self.sweep_completed_steps else ("▶" if i == self.sweep_step_index else "○")
+            progress_lines.append(f"{marker} {i + 1}. {item['name']}")
+        self.sweep_progress.setText("\n".join(progress_lines))
+        self.sweep_stage.setText(
+            f"Текущий этап: {self.sweep_step_index + 1} из {total} — {step['name']}"
+        )
+        upcoming = self.sweep_steps[self.sweep_step_index + 1]["name"] if self.sweep_step_index + 1 < total else "Последний этап"
+        self.sweep_upcoming.setText(f"Следующий этап: {upcoming}. Завершено: {done} из {total}.")
+        if step["channel"] == "R":
+            self.sweep_reference.setText("R — правый CDT ES-02A: свиптон + временные маркеры")
+            self.sweep_measurement.setText("R — правый CDT ES-02A; все остальные выходы DSP в Mute")
         else:
-            self.sweep_measurement.setText("L — свиптон только на выбранный динамик")
-            self.sweep_reference.setText("R — правый CDT ES-02A (постоянная временная опора)")
+            self.sweep_reference.setText("R — правый CDT ES-02A: постоянная временная опора / маркеры")
+            self.sweep_measurement.setText(f"L — свиптон только на: {step['name']}")
+        previous_left = [
+            item["name"] for i, item in enumerate(self.sweep_steps[:self.sweep_step_index])
+            if item["channel"] == "L"
+        ]
+        if previous_left:
+            names = ", ".join(previous_left)
+            self.sweep_previous_mute_confirm.setText(
+                f"Подтверждаю: ранее измеренные динамики на L отключены (Mute): {names}"
+            )
+            self.sweep_previous_mute_confirm.setVisible(True)
+            self.sweep_previous_mute_confirm.setChecked(False)
+        else:
+            self.sweep_previous_mute_confirm.setText(
+                "Ранее измеренных динамиков на L ещё нет; все невыбранные выходы DSP должны быть в Mute"
+            )
+            self.sweep_previous_mute_confirm.setVisible(True)
+            self.sweep_previous_mute_confirm.setChecked(False)
+        for control in (self.sweep_route_confirm, self.sweep_mute_confirm, self.sweep_gate_confirm):
+            control.setChecked(False)
+        self.sweep_start_button.setEnabled(False)
+        self.sweep_status.setText(
+            f"Подготовка этапа {self.sweep_step_index + 1}/{total}. "
+            "После проверки схема будет отмечена как подготовленная; этап не будет считаться "
+            "измеренным без фактической записи Sweep."
+        )
 
     def check_sweep_readiness(self):
         output_index = self.sweep_output.currentData()
@@ -1153,28 +1221,32 @@ class Window(QMainWindow):
         if not self.sweep_route_confirm.isChecked():
             problems.append("не подтверждена маршрутизация L/R в DSP")
         if not self.sweep_mute_confirm.isChecked():
-            problems.append("не подтверждено отключение всех лишних динамиков")
+            problems.append("не подтверждено, что активны только нужные динамики")
+        if not self.sweep_previous_mute_confirm.isChecked():
+            problems.append("не подтверждено отключение ранее измеренных динамиков на L")
         if not self.sweep_gate_confirm.isChecked():
-            problems.append("не подтверждено отключение Noise Gate")
+            problems.append("не подтверждено отключение Noise Gate и автоотключения сигнала")
         if problems:
-            self.sweep_status.setText("Схема не готова:\n• " + "\n• ".join(problems))
+            self.sweep_status.setText("Подготовка не подтверждена:\n• " + "\n• ".join(problems))
             self.sweep_status.setStyleSheet("padding:10px;border:1px solid #bd5b5b;border-radius:7px")
-            self.statusBar().showMessage("Проверка Sweep: обнаружены незаполненные условия.")
+            self.statusBar().showMessage("Сведение: проверьте все условия текущего этапа.")
             return
-        driver = self.sweep_driver.currentText()
-        if self.sweep_driver.currentIndex() == 0:
-            route_text = "Свиптон + маркеры: R; активен только правый CDT ES-02A."
+        step = self.sweep_steps[self.sweep_step_index]
+        if step["channel"] == "R":
+            route_text = "Свиптон и маркеры: R; активен только правый CDT ES-02A."
         else:
-            route_text = "Свиптон: L; временные маркеры: R; активны правый CDT и выбранный динамик."
+            route_text = (
+                f"Свиптон: L → {step['name']}; временные маркеры: R → правый CDT ES-02A. "
+                "Ранее измеренные динамики на L подтверждены в Mute."
+            )
         self.sweep_status.setText(
-            "Маршрутизация подтверждена пользователем.\n"
-            f"Динамик: {driver}. {route_text}\n"
-            "Аппаратная схема подготовлена, но сам запуск Sweep пока недоступен: "
-            "измерительный движок и проверка clock drift ещё разрабатываются."
+            f"Подготовка этапа {self.sweep_step_index + 1}/{len(self.sweep_steps)} подтверждена.\n"
+            f"{route_text}\n"
+            "Запуск измерения пока заблокирован: Sweep-движок, обработка двух временных маркеров "
+            "и коррекция clock drift ещё не реализованы. Этап не отмечен как выполненный."
         )
         self.sweep_status.setStyleSheet("padding:10px;border:1px solid #4b9b70;border-radius:7px")
-        self.statusBar().showMessage("Схема Sweep проверена; запуск измерения пока не реализован.")
-
+        self.statusBar().showMessage("Схема текущего этапа сведения проверена.")
     def project_tab(self):
         w = QWidget()
         layout = QVBoxLayout(w)
