@@ -36,6 +36,12 @@ jobs:
       - name: Run automated tests
         run: python -m pytest -q
 
+      - name: Decode application icon
+        shell: pwsh
+        run: |
+          $encoded = (Get-Content assets/AwaveSQ.ico.base64 -Raw).Trim()
+          [System.IO.File]::WriteAllBytes("assets/AwaveSQ.ico", [Convert]::FromBase64String($encoded))
+
       - name: Build application
         run: pyinstaller --noconfirm --clean AwaveSQ.spec
 
