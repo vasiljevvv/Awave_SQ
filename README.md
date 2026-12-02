@@ -2,42 +2,58 @@
 
 Windows desktop application for automotive audio measurement and tuning.
 
-## Current test build: 0.6.0-alpha
+## Current development build: 0.7.0-alpha
 
-This is an early measurement-foundation build. It is not yet a complete acoustic measurement or AutoEQ application.
+This is an early measurement build. MMM capture is implemented as an experimental first end-to-end measurement mode; it is not yet a complete calibrated acoustic measurement or AutoEQ application.
 
-### Implemented in this build
+### Implemented
 
-- Enumerate audio input devices and display host API, input-channel count, and default sample rate.
-- Select an input device, sample rate, and one or two input channels.
-- Record a three-second raw WAV diagnostic capture.
-- Report peak and RMS input levels in dBFS and flag near-full-scale clipping.
-- Load and validate two-column microphone calibration files (frequency in Hz, correction in dB), separately for 0° and 90° orientation.
-- Interpolate microphone correction data for later spectrum processing; calibration is not applied to the diagnostic WAV capture.
-- Unit tests for calibration parsing and correction interpolation.
+- Enumerate audio input and output devices with host API and device information.
+- Select a USB microphone input and an audio output device independently.
+- Record a three-second raw WAV diagnostic capture and report peak/RMS levels and clipping.
+- Load and validate two-column microphone calibration files for 0° and 90° orientation.
+- Interpolate calibration corrections on a logarithmic frequency axis.
+- Generate periodic pink noise and perform simultaneous mono duplex playback/capture.
+- Calculate a power-spectrum transfer estimate from paired input/output data and average multiple spectral segments.
+- Apply the selected microphone calibration to the MMM response.
+- Display the normalized response and save the raw microphone recording as WAV plus frequency-response data as CSV.
+- Store new diagnostic and measurement files under the stable per-user AwaveSQ data directory.
+- Unit tests for calibration parsing/interpolation, pink-noise generation and synthetic MMM spectrum analysis.
+
+### MMM limitations in this alpha
+
+- The curve is normalized to the median 500–1000 Hz level. It is a relative response, not an absolute SPL measurement.
+- MMM is magnitude-only. It does not produce impulse response, phase, group delay or acoustic delay.
+- The first implementation uses one microphone input channel and one output channel.
+- For duplex capture, input and output devices must use the same PortAudio Host API (for example, both WASAPI).
+- It requires the user to keep the playback level fixed and move the microphone slowly through the listening-area region.
+- The application does not yet calculate a trustworthy SNR or automatic repeatability score. A successful capture alone does not certify measurement quality.
+- The acoustic transfer includes the playback chain, loudspeaker, cabin and microphone. Use the same playback route and system settings when comparing measurements.
+- Physical validation against REW and repeated in-car measurements is still required before treating the MMM result as a reference-grade measurement.
 
 ### Not implemented yet
 
-- MMM capture and spatial averaging.
-- Logarithmic sweep capture and acoustic timing-reference detection.
-- Impulse response, phase, group delay, and delay alignment.
-- AutoEQ optimization and calculated 31-band PEQ.
-- Persistent project/session storage and Awave A10D transfer.
+- Logarithmic sweep and acoustic timing-reference detection.
+- Impulse response, phase, group delay and delay alignment.
+- Target-curve editor and AutoEQ optimization with 31 PEQ filters.
+- Persistent measurement projects/session management.
+- Awave A10D export and AEC diagnostics UI.
 
 The planned sweep timing reference is the right CDT ES-02A, using an REW-style acoustic reference signal before each measurement sweep.
 
-### Test procedure
+### First MMM test
 
-1. Install and launch the application.
+1. Install and launch AwaveSQ.
 2. Connect the Eversolo EM-01 (or another supported USB measurement microphone).
-3. Open **Микрофон**, refresh the device list, and select the microphone input.
-4. Select 48 kHz and one input channel initially.
-5. Load the matching 0° or 90° calibration file. The file is validated and its frequency coverage is shown.
-6. Run the three-second input test. The app saves a raw WAV file and displays peak/RMS levels and clipping status.
-7. Repeat at another supported sample rate only if the device supports it.
+3. Open **Микрофон**, refresh devices and select the microphone input. Choose 48 kHz and one input channel.
+4. Load the correct 0° or 90° calibration file.
+5. Open **MMM** and select an output device using the same Host API as the microphone input (preferably WASAPI for both).
+6. Set a conservative amplifier/system volume first. Start with the default digital noise level of -20 dBFS RMS.
+7. Set 20–30 seconds, start MMM and slowly move the microphone through the listening-area region. Do not change volume or routing during the measurement.
+8. Inspect the response graph. The curve is normalized to 500–1000 Hz. WAV and CSV files are saved under %LOCALAPPDATA%\AwaveSQ\Measurements\MMM.
 
-The input test does not estimate SNR: no known acoustic test signal is generated in this build. A WAV recording and level report do not constitute a calibrated acoustic measurement.
+If the input and output devices cannot be opened as a duplex pair, choose matching Host API entries for both devices. Do not increase the playback level to compensate for a weak input until the amplifier and speaker safety have been checked.
 
 ### Build
 
-Windows x64 installer is produced by GitHub Actions. Unit tests run before packaging.
+The Windows x64 installer is produced by GitHub Actions. Unit tests run before packaging.
