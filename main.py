@@ -183,7 +183,9 @@ class Window(QMainWindow):
         super().__init__()
         self.setWindowTitle("AwaveSQ — настройка автомобильной аудиосистемы")
         self.resize(1180, 760)
-        self.setMinimumSize(900, 620)
+        # ThinkPad T14 and high-DPI Windows layouts: permit a smaller logical
+        # work area; each workflow page already scrolls vertically.
+        self.setMinimumSize(760, 520)
         self.dark = True
         self.devices = []
         self.output_devices = []
@@ -212,7 +214,8 @@ class Window(QMainWindow):
         outer.setSpacing(8)
         side = QFrame()
         side.setObjectName("side")
-        side.setFixedWidth(205)
+        side.setMinimumWidth(175)
+        side.setMaximumWidth(205)
         sl = QVBoxLayout(side)
         sl.setContentsMargins(12, 14, 12, 12)
         sl.setSpacing(6)
@@ -235,7 +238,14 @@ class Window(QMainWindow):
         self.project_brief.setStyleSheet("color:#9eafc0;padding:6px;border-top:1px solid #354354")
         sl.addWidget(self.project_brief)
         sl.addWidget(QLabel("AwaveSQ 0.9.1-alpha"))
-        outer.addWidget(side)
+        side_scroll = QScrollArea()
+        side_scroll.setWidgetResizable(True)
+        side_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        side_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        side_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        side_scroll.setFixedWidth(205)
+        side_scroll.setWidget(side)
+        outer.addWidget(side_scroll)
 
         self.tabs = QTabWidget()
         self.tabs.tabBar().hide()
@@ -256,6 +266,22 @@ class Window(QMainWindow):
         self._build_navigation()
         self.refresh_devices()
         self._refresh_navigation()
+
+        # Fit the initial window to the usable desktop area after Qt has
+        # applied Windows display scaling (100/125/150/175%).
+        screen = self.screen() or QApplication.primaryScreen()
+        if screen is not None:
+            available = screen.availableGeometry()
+            width = min(1180, max(760, int(available.width() * 0.92)))
+            height = min(760, max(520, int(available.height() * 0.90)))
+            width = min(width, available.width())
+            height = min(height, available.height())
+            self.setMinimumSize(min(760, available.width()), min(520, available.height()))
+            self.resize(width, height)
+            self.move(
+                available.x() + max(0, (available.width() - width) // 2),
+                available.y() + max(0, (available.height() - height) // 2),
+            )
 
     def addtab(self, title, widget):
         scroll = QScrollArea()
@@ -1398,6 +1424,11 @@ class Window(QMainWindow):
                 max_boost_db=float(self.eq_boost.value()),
                 max_cut_db=float(self.eq_cut.value()),
             )
+            if not solution.success:
+                raise RuntimeError(
+                    "Оптимизатор PEQ не подтвердил сходимость. Результат не принят "
+                    "и не будет отмечен как завершённый. Подробности: " + solution.message
+                )
             self.eq_solution = solution
             self.peq.setRowCount(31)
             for row in range(31):
@@ -1514,7 +1545,29 @@ class Window(QMainWindow):
                     raise RuntimeError(
                         "Не удалось рассчитать кроссовер: " + solution.message
                     )
-                rows = [];
+
+                # Enforce the user's explicit filter switches. With LPF off,
+                # a low-pass section must never be silently introduced by the
+                # optimizer or by a combined-crossover path.
+                expected_kinds = set()
+                if self.cross_hpf_enabled.isChecked():
+                    expected_kinds.add("highpass")
+                if self.cross_lpf_enabled.isChecked():
+                    expected_kinds.add("lowpass")
+                unexpected = [section.kind for section in solution.filters
+                              if section.kind not in expected_kinds]
+                if unexpected:
+                    raise RuntimeError(
+                        "В расчёте появились фильтры, отключённые пользователем: "
+                        + ", ".join(unexpected)
+                    )
+                if not self.cross_lpf_enabled.isChecked():
+                    self.cross_status.setText(
+                        "LPF выключен: ФНЧ отсутствует в цифровом каскаде. "
+                        "ВЧ после HPF не должны спадать из-за кроссовера; "
+                        "изменения после AutoEQ зависят от PEQ и целевой кривой."
+                    )
+                rows = []
                 for alignment, order, cutoff in enabled:
                     rows.append((
                         "HPF (ФВЧ)" if alignment == "highpass" else "LPF (ФНЧ)",
