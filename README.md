@@ -27,6 +27,8 @@ This is an early measurement build. MMM capture is implemented as an experimenta
 - Experimental magnitude-only acoustic crossover synthesis for Linkwitz–Riley and Butterworth targets (12–48 dB/oct), with automatic digital-section count/frequency/Q selection.
 - Unit tests for calibration parsing/interpolation, pink-noise generation, synthetic MMM spectrum analysis, project management and vehicle speaker mapping.
 
+MMM measures the complete active signal path. If the goal is to calculate replacement HPF/LPF/PEQ settings from the driver's acoustic response, bypass the existing DSP filters on that channel while measuring, retaining only necessary protection. If existing filters remain active, the calculated sections are incremental to that measured chain and must not be treated as replacements.
+
 ### Per-speaker tuning state and level matching
 
 - Measurement traces, target curves and crossover settings are stored separately for each selected speaker in the project manifest. Switching speakers restores that speaker's own measurement and target; derived crossover and PEQ results must be recalculated after switching.
