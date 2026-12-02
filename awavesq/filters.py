@@ -199,8 +199,10 @@ def synthesize_acoustic_crossover(
     alignment: Alignment = "highpass",
     family: str = "Linkwitz-Riley",
     max_q: float = 15.0,
+    fit_band_hz: tuple[float, float] | None = None,
+    reference_band_hz: tuple[float, float] | None = None,
 ) -> CrossoverSolution:
-    """Fit a cascade of digital RBJ sections to an acoustic magnitude target.
+    """Fit digital RBJ sections locally around the acoustic transition band.
 
     The measured response is normalized to its passband median before fitting.
     The objective is weighted least-squares in dB around the transition band.
@@ -232,18 +234,23 @@ def synthesize_acoustic_crossover(
         passband = (frequencies >= acoustic_frequency_hz * 2.0) & (frequencies <= min(acoustic_frequency_hz * 5.0, sample_rate * 0.45))
     else:
         passband = (frequencies >= max(frequencies[0], acoustic_frequency_hz * 0.15)) & (frequencies <= acoustic_frequency_hz * 0.45)
-    if np.count_nonzero(passband) < 5:
-        raise ValueError("В измерении недостаточно точек в полосе пропускания для нормировки.")
-    # The ideal crossover target must have 0 dB median in its own passband.
-    # Otherwise its small residual attenuation is mistaken for a global gain
-    # change and contaminates the user's fixed target level downstream.
-    target_db = target_db - float(np.median(target_db[passband]))
-    normalized_measured = measured - float(np.median(measured[passband]))
+    reference = passband.copy()
+    if reference_band_hz is not None:
+        ref_low, ref_high = map(float, reference_band_hz)
+        reference = (frequencies >= ref_low) & (frequencies <= ref_high)
+    if np.count_nonzero(reference) < 5:
+        raise ValueError("В измерении недостаточно точек в фиксированной опорной полосе для нормировки.")
+    # Normalize the crossover shape against the SAME speaker reference band
+    # used by _eq_data(). A different anchor shifts the combined target even
+    # when the confirmed target level itself has not changed.
+    target_db = target_db - float(np.median(target_db[reference]))
+    normalized_measured = measured - float(np.median(measured[reference]))
 
-    fit_mask = (
-        (frequencies >= max(10.0, acoustic_frequency_hz / 8.0))
-        & (frequencies <= min(sample_rate * 0.45, acoustic_frequency_hz * 8.0))
-    )
+    fit_low, fit_high = fit_band_hz or (float(frequencies[0]), float(frequencies[-1]))
+    # Match the transition locally: one octave below to one octave above Fc.
+    local_low = max(10.0, acoustic_frequency_hz / 2.0, float(fit_low))
+    local_high = min(sample_rate * 0.45, acoustic_frequency_hz * 2.0, float(fit_high))
+    fit_mask = (frequencies >= local_low) & (frequencies <= local_high)
     fit_f = frequencies[fit_mask]
     fit_measured = normalized_measured[fit_mask]
     fit_target = target_db[fit_mask]
@@ -332,8 +339,10 @@ def synthesize_acoustic_bandpass(
     lowpass_order: int,
     family: str = "Linkwitz-Riley",
     max_q: float = 15.0,
+    fit_band_hz: tuple[float, float] | None = None,
+    reference_band_hz: tuple[float, float] | None = None,
 ) -> CrossoverSolution:
-    """Jointly fit HPF and LPF sections to the combined acoustic band-pass target.
+    """Jointly fit HPF and LPF sections locally around both transition bands.
 
     Both sides are optimized in one objective. Sequentially fitting the LPF to
     an already high-passed response can make the LPF compensate for the HPF's
@@ -371,15 +380,24 @@ def synthesize_acoustic_bandpass(
             "Недостаточно общей полосы пропускания между HPF и LPF для надёжной нормировки. "
             "Увеличьте расстояние между частотами раздела."
         )
-    # Normalize only the crossover shape to 0 dB in the combined passband.
-    # This preserves the user's independently confirmed target level.
-    target_db = target_db - float(np.median(target_db[passband]))
-    normalized_measured = measured - float(np.median(measured[passband]))
+    reference = passband.copy()
+    if reference_band_hz is not None:
+        ref_low, ref_high = map(float, reference_band_hz)
+        reference = (frequencies >= ref_low) & (frequencies <= ref_high)
+    if np.count_nonzero(reference) < 5:
+        raise ValueError("В измерении недостаточно точек в фиксированной опорной полосе для нормировки.")
+    # Use exactly the same reference anchor as the measured/target curves.
+    target_db = target_db - float(np.median(target_db[reference]))
+    normalized_measured = measured - float(np.median(measured[reference]))
 
-    fit_mask = (
-        (frequencies >= max(10.0, highpass_frequency_hz / 8.0))
-        & (frequencies <= min(sample_rate * 0.45, lowpass_frequency_hz * 8.0))
-    )
+    fit_low, fit_high = fit_band_hz or (float(frequencies[0]), float(frequencies[-1]))
+    # Fit only the local transition windows around HPF and LPF, not the whole
+    # loudspeaker response. Keep the two edge regions independent.
+    hp_low = max(10.0, highpass_frequency_hz / 2.0, float(fit_low))
+    hp_high = min(sample_rate * 0.45, highpass_frequency_hz * 2.0, float(fit_high))
+    lp_low = max(10.0, lowpass_frequency_hz / 2.0, float(fit_low))
+    lp_high = min(sample_rate * 0.45, lowpass_frequency_hz * 2.0, float(fit_high))
+    fit_mask = ((frequencies >= hp_low) & (frequencies <= hp_high)) | ((frequencies >= lp_low) & (frequencies <= lp_high))
     fit_f = frequencies[fit_mask]
     fit_measured = normalized_measured[fit_mask]
     fit_target = target_db[fit_mask]
