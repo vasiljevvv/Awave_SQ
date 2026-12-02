@@ -64,7 +64,7 @@ def generate_periodic_pink_noise(
     level_dbfs: float = -3.0,
     seed: int = 20261202,
 ) -> np.ndarray:
-    """Create a periodic pink-noise loop with controlled RMS level."""
+    """Create a 64k periodic pink-noise loop with a controlled peak dBFS level."""
     if sample_rate < 8000:
         raise ValueError("Частота дискретизации должна быть не ниже 8 кГц.")
     if not -30.0 <= level_dbfs <= -0.1:
@@ -176,7 +176,7 @@ def capture_mmm(
     sample_rate: int,
     record_samples: int,
     averages_count: int = 100,
-    level_dbfs: float = -20.0,
+    level_dbfs: float = -3.0,
     calibration: CalibrationCurve | None = None,
     output_directory: str | Path | None = None,
     cancel_event: threading.Event | None = None,
