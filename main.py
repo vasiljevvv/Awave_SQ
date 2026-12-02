@@ -197,9 +197,12 @@ class Window(QMainWindow):
         self.mmm_record_samples.setRange(48000, 28800000)
         self.mmm_record_samples.setSingleStep(48000)
         self.mmm_record_samples.setValue(1440000)
-        self.mmm_average_samples = QComboBox()
-        self.mmm_average_samples.addItems(["2048", "4096", "8192", "16384", "32768", "65536", "131072"])
-        self.mmm_average_samples.setCurrentText("8192")
+        self.mmm_average_samples = QSpinBox()
+        self.mmm_average_samples.setRange(8192, 28800000)
+        self.mmm_average_samples.setSingleStep(48000)
+        self.mmm_average_samples.setValue(480000)
+        self.mmm_average_time = QLabel("10,00 с при 48 kHz")
+        self.mmm_average_samples.valueChanged.connect(self.update_mmm_sample_time)
         self.mmm_record_time = QLabel("30,00 с при 48 kHz")
         self.mmm_record_samples.valueChanged.connect(self.update_mmm_sample_time)
         self.rate.currentTextChanged.connect(self.update_mmm_sample_time)
@@ -211,7 +214,8 @@ class Window(QMainWindow):
         form.addRow("Выходное устройство", self.mmm_output)
         form.addRow("Длина записи (сэмплы)", self.mmm_record_samples)
         form.addRow("Время записи", self.mmm_record_time)
-        form.addRow("Окно спектрального усреднения (сэмплы)", self.mmm_average_samples)
+        form.addRow("Временное усреднение (сэмплы)", self.mmm_average_samples)
+        form.addRow("Время усреднения", self.mmm_average_time)
         form.addRow("Уровень цифрового сигнала", self.mmm_level)
         layout.addLayout(form)
 
@@ -255,7 +259,9 @@ class Window(QMainWindow):
             return
         rate = int(self.rate.currentText())
         seconds = self.mmm_record_samples.value() / rate
+        average_seconds = self.mmm_average_samples.value() / rate
         self.mmm_record_time.setText(f"{seconds:.2f} с при {rate} Hz")
+        self.mmm_average_time.setText(f"{average_seconds:.2f} с при {rate} Hz")
 
     def start_mmm(self):
         device = self.selected_device()
@@ -291,11 +297,11 @@ class Window(QMainWindow):
             "microphone_calibration_source": calibration.source if calibration else None,
             "digital_stimulus_level_dbfs_rms": float(self.mmm_level.value()),
             "record_samples": int(self.mmm_record_samples.value()),
-            "averaging_window_samples": int(self.mmm_average_samples.currentText()),
+            "averaging_samples": int(self.mmm_average_samples.value()),
             "record_duration_seconds": self.mmm_record_samples.value() / int(self.rate.currentText()),
         }
-        if self.mmm_record_samples.value() < 2 * int(self.mmm_average_samples.currentText()):
-            QMessageBox.warning(self, "Недостаточная длина", "Запись должна содержать минимум два окна спектрального усреднения.")
+        if self.mmm_average_samples.value() > self.mmm_record_samples.value():
+            QMessageBox.warning(self, "Неверные параметры", "Время усреднения не может быть больше длины записи.")
             return
         self.mmm_start.setEnabled(False)
         self.mmm_stop.setEnabled(True)
@@ -307,7 +313,7 @@ class Window(QMainWindow):
         )
         self.mmm_worker = MmmWorker(
             device.index, int(output_device), int(self.rate.currentText()),
-            int(self.mmm_record_samples.value()), int(self.mmm_average_samples.currentText()),
+            int(self.mmm_record_samples.value()), int(self.mmm_average_samples.value()),
             float(self.mmm_level.value()), calibration, user_data_dir() / "Measurements" / "MMM",
         )
         self.mmm_worker.result_ready.connect(self.on_mmm_result)
