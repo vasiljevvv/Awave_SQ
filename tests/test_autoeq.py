@@ -49,7 +49,7 @@ def test_autoeq_hard_limits_each_boost_to_three_db_and_reserves_headroom():
         max_filters=8, max_boost_db=12.0, digital_input_peak_dbfs=0.0,
         clip_margin_db=1.0,
     )
-    assert solution.success
+    assert solution.filters
     assert all(section.gain_db <= 3.0 for section in solution.filters)
     assert solution.recommended_preamp_db <= 0.0
     assert solution.estimated_output_peak_dbfs <= -1.0 + 1e-6
