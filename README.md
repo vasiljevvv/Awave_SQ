@@ -104,9 +104,10 @@ The first calculation engine is now present and connected to the interface:
 
 - Load an in-car response from MMM or import a REW-style FRD/TXT/CSV magnitude trace.
 - Load a custom target response or use a flat 0 dB target. Measured and target shapes are re-normalized inside the active speaker passband before target-level selection and AutoEQ.
-- Optimize up to 31 RBJ peaking sections. Positive and negative gains are both allowed and fitted as one cascade; each positive PEQ gain is capped at +6 dB. The response is calculated from the complex product of the biquad transfer functions. Preamp attenuation is sized against the maximum magnitude gain of the complete cascade.
+- Optimize up to 31 RBJ peaking sections. Positive and negative gains are both allowed and fitted as one cascade; each positive PEQ gain is capped at +6 dB. The response is calculated from the complex product of the biquad transfer functions. Preamp attenuation is sized against the maximum magnitude gain of the complete cascade on a dense logarithmic frequency grid.
 - Display the measured, target and predicted responses, the selected PEQ values, the residual RMS error, maximum EQ lift and a recommended preamp attenuation.
-- For an acoustic crossover, select HPF/LPF, Linkwitz–Riley or Butterworth, acoustic frequency and 12/24/36/48 dB/oct. The solver selects the number of digital biquad sections and optimizes their digital frequency and Q against the measured driver response.
+- For an acoustic crossover, select HPF/LPF, Linkwitz–Riley or Butterworth, acoustic frequency and 12/24/36/48 dB/oct. When both HPF and LPF are enabled, their digital sections are jointly optimized against the combined acoustic target rather than sequentially fitted.
+- AutoEQ operates only between the enabled crossover boundaries. Its target includes the intended acoustic crossover magnitude, so PEQ does not try to flatten or undo the designed transition. An unchecked LPF does not limit the high-frequency edge.
 
 Important limits of this first iteration:
 
