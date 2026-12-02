@@ -751,8 +751,12 @@ class Window(QMainWindow):
         configure_frequency_plot(self.cross_canvas, self.cross_axes, self.cross_readout)
         self.cross_canvas.setMinimumHeight(300)
         cl.addWidget(self.cross_canvas, 1)
-        self.cross_table = QTableWidget(8, 4)
-        self.cross_table.setHorizontalHeaderLabels(["№", "Цифровой фильтр", "Частота, Hz", "Q"])
+        self.cross_table = QTableWidget(1, 4)
+        self.cross_table.setHorizontalHeaderLabels([
+            "Фильтр", "Тип характеристики", "Порядок", "Частота среза, Hz"
+        ])
+        self.cross_table.verticalHeader().setVisible(False)
+        self.cross_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         cl.addWidget(self.cross_table)
         layout.insertWidget(layout.indexOf(run), cross)
         self.addtab("1. Цель + кроссовер", w)
@@ -1040,20 +1044,26 @@ class Window(QMainWindow):
                 str(self.cross_alignment.currentData()),
                 str(self.cross_family.currentData()),
             )
+            if not solution.success:
+                raise RuntimeError(
+                    "Оптимизатор не подтвердил успешный расчёт: " + solution.message
+                )
             self.crossover_solution = solution
             self.autoeq_run_button.setEnabled(True)
-            self.cross_table.setRowCount(max(8, len(solution.filters)))
-            for row in range(self.cross_table.rowCount()):
-                if row < len(solution.filters):
-                    section = solution.filters[row]
-                    values = (
-                        str(row + 1), section.kind.upper(),
-                        f"{section.frequency_hz:.0f}", f"{section.q:.2f}",
-                    )
-                else:
-                    values = ("", "", "", "")
-                for col, value in enumerate(values):
-                    self.cross_table.setItem(row, col, QTableWidgetItem(value))
+
+            # Present the requested acoustic crossover as one logical filter.
+            # Internal RBJ sections are an implementation detail, not separate
+            # acoustic crossover specifications for the user.
+            direction = "HPF (ФВЧ)" if solution.alignment == "highpass" else "LPF (ФНЧ)"
+            order_text = f"{solution.acoustic_order}-й порядок ({solution.acoustic_order * 6} дБ/окт)"
+            values = (
+                direction,
+                solution.acoustic_family,
+                order_text,
+                f"{solution.acoustic_frequency_hz:.0f}",
+            )
+            for col, value in enumerate(values):
+                self.cross_table.setItem(0, col, QTableWidgetItem(value))
             self.cross_axes.clear()
             configure_frequency_plot(self.cross_canvas, self.cross_axes, self.cross_readout)
             mask = (frequencies >= 20) & (frequencies <= 20000)
@@ -1070,17 +1080,16 @@ class Window(QMainWindow):
             self.cross_axes.grid(True, which="both", alpha=0.25)
             self.cross_axes.legend()
             self.cross_canvas.draw()
-            filter_text = "; ".join(
-                f"{item.kind.upper()} {item.frequency_hz:.0f} Hz Q={item.q:.2f}"
-                for item in solution.filters
-            ) or "Дополнительный цифровой фильтр не требуется."
             self.cross_run_button.setText("✓ Кроссовер рассчитан")
             self.cross_run_button.setEnabled(True)
             self.cross_status.setText(
-                f"Источник: {source_name}. Цель: {solution.acoustic_frequency_hz:.0f} Hz "
-                f"{solution.acoustic_family} {solution.acoustic_order * 6} dB/oct. "
-                f"Цифровые секции: {filter_text}. Ошибка RMS: {solution.error_rms_db:.2f} dB. "
-                "Это оптимизация только по амплитуде; фаза и суммирование полос требуют sweep."
+                f"Источник: {source_name}. Рассчитан один акустический фильтр: "
+                f"{direction}, {solution.acoustic_family}, {order_text}, "
+                f"{solution.acoustic_frequency_hz:.0f} Hz. "
+                f"Ошибка аппроксимации АЧХ: {solution.error_rms_db:.2f} dB. "
+                "Внутренние цифровые секции не являются отдельными акустическими фильтрами. "
+                "Расчёт пока учитывает только амплитуду; фаза и суммирование полос требуют "
+                "комплексных sweep-измерений."
             )
         except Exception as exc:
             self.cross_run_button.setText("Рассчитать акустический кроссовер")
