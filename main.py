@@ -312,8 +312,19 @@ class Window(QMainWindow):
             root = QStandardPaths.writableLocation(
                 QStandardPaths.StandardLocation.AppLocalDataLocation
             )
+            # QStandardPaths can return an empty string when application metadata
+            # is unavailable in a frozen Windows build. Always use a real,
+            # writable per-user directory and create it before recording.
+            if not root:
+                import os
+                local_app_data = os.environ.get("LOCALAPPDATA")
+                root = str(Path(local_app_data) / "AwaveSQ") if local_app_data else str(
+                    Path.home() / "AppData" / "Local" / "AwaveSQ"
+                )
+            output_dir = Path(root) / "Diagnostics"
+            output_dir.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output = Path(root) / "diagnostics" / f"input_test_{stamp}.wav"
+            output = output_dir / f"input_test_{stamp}.wav"
             report = capture_input_test(
                 device.index, sample_rate, channels, 3.0, output
             )
@@ -346,6 +357,8 @@ class Window(QMainWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    app.setOrganizationName("AwaveSQ")
+    app.setApplicationName("AwaveSQ")
     win = Window()
     win.show()
     sys.exit(app.exec())
