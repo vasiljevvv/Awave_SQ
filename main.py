@@ -1718,6 +1718,7 @@ class Window(QMainWindow):
         except Exception as exc:
             self.autoeq_run_button.setText("3. Выполнить AutoEQ")
             self.autoeq_run_button.setEnabled(True)
+            self.eq_status.setText(f"AutoEQ не выполнен. Результат не принят: {exc}")
             QMessageBox.critical(self, "Ошибка последовательного расчёта", str(exc))
 
     def run_acoustic_crossover(self):
@@ -1863,6 +1864,7 @@ class Window(QMainWindow):
         except Exception as exc:
             self.cross_run_button.setText("Рассчитать акустический кроссовер")
             self.cross_run_button.setEnabled(True)
+            self.cross_status.setText(f"Кроссовер не рассчитан. Результат не принят: {exc}")
             self._refresh_navigation()
             QMessageBox.critical(self, "Ошибка синтеза кроссовера", str(exc))
 
