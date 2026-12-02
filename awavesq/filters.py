@@ -316,3 +316,145 @@ def synthesize_acoustic_crossover(
         success=fit_success,
         message=fit_message,
     )
+
+
+def synthesize_acoustic_bandpass(
+    frequencies_hz: np.ndarray,
+    measured_response_db: np.ndarray,
+    sample_rate: int,
+    highpass_frequency_hz: float,
+    highpass_order: int,
+    lowpass_frequency_hz: float,
+    lowpass_order: int,
+    family: str = "Linkwitz-Riley",
+    max_q: float = 15.0,
+) -> CrossoverSolution:
+    """Jointly fit HPF and LPF sections to the combined acoustic band-pass target.
+
+    Both sides are optimized in one objective. Sequentially fitting the LPF to
+    an already high-passed response can make the LPF compensate for the HPF's
+    slope, producing an incorrect combined transfer function.
+    """
+    frequencies = np.asarray(frequencies_hz, dtype=float).reshape(-1)
+    measured = np.asarray(measured_response_db, dtype=float).reshape(-1)
+    if frequencies.shape != measured.shape or frequencies.size < 48:
+        raise ValueError("Нужно не менее 48 согласованных точек измеренной АЧХ.")
+    if np.any(~np.isfinite(frequencies)) or np.any(np.diff(frequencies) <= 0) or frequencies[0] <= 0:
+        raise ValueError("Частоты должны быть конечными, положительными и строго возрастающими.")
+    if np.any(~np.isfinite(measured)):
+        raise ValueError("Измеренная АЧХ содержит NaN или бесконечные значения.")
+    if not 0 < highpass_frequency_hz < lowpass_frequency_hz < sample_rate / 2:
+        raise ValueError("Для полосового раздела частота HPF должна быть ниже LPF и обе — ниже Nyquist.")
+    if highpass_order not in (2, 4, 6, 8) or lowpass_order not in (2, 4, 6, 8):
+        raise ValueError("Поддерживаются порядки 12, 24, 36 и 48 дБ/окт.")
+    if not 0.30 < max_q <= 15:
+        raise ValueError("max_q должен быть больше 0.30 и не выше 15.")
+
+    high_target = acoustic_crossover_target(
+        frequencies, highpass_frequency_hz, highpass_order, "highpass", family
+    )
+    low_target = acoustic_crossover_target(
+        frequencies, lowpass_frequency_hz, lowpass_order, "lowpass", family
+    )
+    target_db = 20.0 * np.log10(np.maximum(high_target * low_target, 1e-9))
+
+    passband = (
+        (frequencies >= highpass_frequency_hz * 1.5)
+        & (frequencies <= lowpass_frequency_hz * 0.70)
+    )
+    if np.count_nonzero(passband) < 5:
+        raise ValueError(
+            "Недостаточно общей полосы пропускания между HPF и LPF для надёжной нормировки. "
+            "Увеличьте расстояние между частотами раздела."
+        )
+    normalized_measured = measured - float(np.median(measured[passband]))
+
+    fit_mask = (
+        (frequencies >= max(10.0, highpass_frequency_hz / 8.0))
+        & (frequencies <= min(sample_rate * 0.45, lowpass_frequency_hz * 8.0))
+    )
+    fit_f = frequencies[fit_mask]
+    fit_measured = normalized_measured[fit_mask]
+    fit_target = target_db[fit_mask]
+    if fit_f.size < 32:
+        raise ValueError("Недостаточно точек вокруг полосы раздела.")
+
+    log_f = np.log(fit_f)
+    spacing = np.gradient(log_f)
+    weights = np.sqrt(spacing / np.mean(spacing))
+    max_hp_sections = _target_section_count(highpass_order)
+    max_lp_sections = _target_section_count(lowpass_order)
+
+    def build(parameters: np.ndarray, hp_count: int, lp_count: int) -> tuple[Biquad, ...]:
+        result = []
+        for index in range(hp_count):
+            fc = float(np.exp(parameters[index * 2]))
+            q = float(np.exp(parameters[index * 2 + 1]))
+            result.append(design_biquad("highpass", sample_rate, fc, q))
+        offset = hp_count * 2
+        for index in range(lp_count):
+            fc = float(np.exp(parameters[offset + index * 2]))
+            q = float(np.exp(parameters[offset + index * 2 + 1]))
+            result.append(design_biquad("lowpass", sample_rate, fc, q))
+        return tuple(result)
+
+    candidates = []
+    for hp_count in range(max_hp_sections + 1):
+        for lp_count in range(max_lp_sections + 1):
+            total = hp_count + lp_count
+            if total == 0:
+                filters = tuple()
+                response_db = np.zeros_like(fit_f)
+                residual_values = (fit_measured + response_db - fit_target) * weights
+                score = float(np.sqrt(np.mean(residual_values ** 2)))
+                candidates.append((score, filters, True, "No digital filters required."))
+                continue
+
+            initial = []
+            lower = []
+            upper = []
+            for _ in range(hp_count):
+                initial.extend([np.log(highpass_frequency_hz), np.log(1 / np.sqrt(2))])
+                lower.extend([np.log(max(10.0, highpass_frequency_hz / 4.0)), np.log(0.30)])
+                upper.extend([np.log(min(sample_rate * 0.45, highpass_frequency_hz * 4.0)), np.log(max_q)])
+            for _ in range(lp_count):
+                initial.extend([np.log(lowpass_frequency_hz), np.log(1 / np.sqrt(2))])
+                lower.extend([np.log(max(10.0, lowpass_frequency_hz / 4.0)), np.log(0.30)])
+                upper.extend([np.log(min(sample_rate * 0.45, lowpass_frequency_hz * 4.0)), np.log(max_q)])
+
+            def residual(parameters: np.ndarray) -> np.ndarray:
+                response = cascade_response(build(parameters, hp_count, lp_count), fit_f, sample_rate)
+                response_db = 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
+                return (fit_measured + response_db - fit_target) * weights
+
+            result = least_squares(
+                residual, np.asarray(initial), bounds=(np.asarray(lower), np.asarray(upper)),
+                method="trf", max_nfev=2400, ftol=1e-10, xtol=1e-10, gtol=1e-10,
+            )
+            filters = build(result.x, hp_count, lp_count)
+            rms = float(np.sqrt(np.mean(residual(result.x) ** 2)))
+            candidates.append((
+                rms + 0.03 * total, filters, bool(result.success), str(result.message)
+            ))
+
+    _, filters, fit_success, fit_message = min(candidates, key=lambda item: item[0])
+    filters = tuple(quantize_a10d_biquad(section, sample_rate) for section in filters)
+    full_response = cascade_response(filters, frequencies, sample_rate)
+    filter_response_db = 20.0 * np.log10(np.maximum(np.abs(full_response), 1e-12))
+    predicted_db = measured + filter_response_db
+    normalized_predicted_db = normalized_measured + filter_response_db
+    error = normalized_predicted_db[fit_mask] - target_db[fit_mask]
+    rms = float(np.sqrt(np.mean(error ** 2)))
+    return CrossoverSolution(
+        alignment="bandpass",
+        acoustic_family=family,
+        acoustic_order=max(highpass_order, lowpass_order),
+        acoustic_frequency_hz=float(np.sqrt(highpass_frequency_hz * lowpass_frequency_hz)),
+        filters=filters,
+        frequencies_hz=frequencies.copy(),
+        target_db=target_db,
+        predicted_db=predicted_db,
+        error_rms_db=rms,
+        success=fit_success,
+        message=fit_message,
+    )
