@@ -17,33 +17,77 @@ Minimize manual operations while keeping measurement validity, acoustic correctn
 - Provide a guided input-level test, clipping/SNR check, channel check, and short recording test before measurement.
 - Detect sample-rate or device changes that could invalidate timing; warn and re-run the relevant checks.
 
-## 2. Guided measurement workflow
+## 2. Measurement methods and guided workflow
 
-Provide a single prominent **Start measurement session** action with an expert mode for manual control.
+Provide a single prominent **Start measurement session** action with an expert mode for manual control. The application must treat MMM and logarithmic sweep as distinct methods with different purposes, data models, and validity rules.
+
+### 2.1 MMM — primary method for frequency-response work
+
+MMM (Moving Microphone Measurement) is the default and primary method for measuring in-car frequency response and performing tonal-balance correction.
+
+- Play a suitable continuous test signal, normally periodic pink noise, while the microphone is moved through the defined listening-area measurement region.
+- Capture and accumulate multiple spectral observations over the measurement interval; calculate the averaged response using a documented, repeatable averaging method.
+- Provide configurable measurement duration, averaging/settling behavior, spectrum resolution, and display/analysis smoothing.
+- Preserve the raw or minimally processed spectral observations and each individual pass; never retain only the final smoothed curve.
+- Support repeated MMM passes, comparison of pass-to-pass repeatability, and averaging of compatible passes.
+- Provide separate measurements for left, right, individual drivers, and combined system, with explicit routing and channel labels.
+- Include microphone-position guidance and a visual description of the recommended movement region. Where supported, monitor input level and movement consistency; do not claim precise position tracking unless suitable sensors or validated tracking are available.
+- Use MMM as the primary input for target-curve comparison and AutoEQ. It may also verify tonal balance after crossover and delay changes.
+- Do not derive impulse response, absolute arrival time, acoustic phase, or inter-driver timing from moving-microphone averaged data.
+
+### 2.2 Logarithmic sweep — timing, phase, and integration
+
+A stationary-microphone logarithmic sweep is the primary method for impulse-response, phase, delay, crossover, and multi-way integration work.
+
+- Capture each driver or DSP output separately with a fixed microphone position.
+- Preserve the complete synchronized recording and metadata required to calculate impulse response, frequency response, phase, and group delay.
+- Support sweep length, level, frequency range, repetitions, timing-reference mode, and appropriate impulse-response windowing.
+- Use identical microphone position, sample rate, routing, and timing-reference configuration for measurements intended for direct phase/time comparison.
+- A sweep measurement may provide a frequency response, but MMM remains the default reference for spatially averaged in-car tonal-balance AutoEQ.
+- Require a new sweep verification after changing delay, polarity, crossover, or all-pass filters.
+
+### 2.3 Acoustic timing reference — default right CDT ES-02A
+
+Use an REW-style acoustic timing reference as the default timing-reference method. The factory default reference speaker is the **right CDT ES-02A**.
+
+- Provide a dedicated setting showing the selected reference output and speaker name; default it to the right CDT ES-02A.
+- For each sweep capture, play a recognizable short acoustic timing-reference signal through the reference speaker before the measurement sweep, then capture the measurement sweep through the selected test driver. Do not assume the reference speaker must emit a continuous simultaneous reference signal during the test sweep.
+- Detect the reference event in the microphone recording and use it to establish a common acoustic time origin for the measurement.
+- Keep the reference speaker, its DSP output routing, delay, polarity, crossover/EQ state, and physical position unchanged throughout a phase-comparison measurement series.
+- Record reference identity and configuration in every sweep measurement's metadata.
+- Validate reference detection quality, signal-to-noise ratio, timing consistency, and ambiguity from reflections/noise. Reject or flag captures with unreliable reference detection; offer a controlled retry.
+- Warn if the reference speaker is muted, disconnected, clipped, rerouted, or its DSP settings have changed.
+- Allow an expert to select another reference speaker when necessary, but never silently change the reference in an existing measurement series.
+- If the reference is changed, clearly mark measurements made with different references as not directly comparable until a valid time-origin conversion or new measurement series is performed.
+- Do not require an electrical loopback input for the acoustic-reference workflow. An optional electrical loopback mode may be supported separately when hardware provides it.
+
+### 2.4 Session workflow
 
 The guided flow should:
 1. Check microphone, calibration, output routing, sample rate, channel assignment, and available headroom.
 2. Run a short test signal and verify input level, clipping, noise floor, and usable SNR.
-3. Explain microphone position/orientation and display a simple placement guide.
-4. Capture the required sweeps and/or MMM sequence for the selected measurement task.
-5. Repeat measurements automatically when quality checks fail, with a clear reason and a configurable retry limit.
-6. Average only compatible measurements; preserve each raw capture separately.
-7. Save the session and measurement metadata automatically.
+3. Explain microphone position/orientation and display a simple placement guide appropriate to MMM or stationary sweep.
+4. Select the correct measurement method automatically from the task: MMM for response/AutoEQ; sweep for phase, impulse, timing, and crossover integration.
+5. For sweep tasks, verify the right CDT ES-02A acoustic timing reference before capturing the test driver.
+6. Repeat measurements automatically when quality checks fail, with a clear reason and a configurable retry limit.
+7. Average only compatible measurements; preserve each raw capture separately.
+8. Save the session and measurement metadata automatically.
 
-Measurement types should include single-position sweep, multi-position spatial averaging, MMM, left/right channel measurements, individual driver measurements, and combined-system verification. The UI must clearly distinguish these methods; MMM data must not be presented as an impulse response or phase measurement unless a valid synchronized method produced that data.
+Measurement types should include MMM, single-position sweep, left/right channel measurements, individual driver measurements, and combined-system verification. The UI must clearly distinguish these methods; MMM data must not be presented as an impulse response or phase measurement.
 
 ## 3. Measurement quality gate
 
-Before a measurement can be used for AutoEQ, calculate and display:
+Before a measurement can be used for AutoEQ or phase/time analysis, calculate and display:
 - clipping and input headroom;
 - signal-to-noise ratio and noise-floor contamination;
 - repeatability between repeated captures;
 - timing-reference validity and clock-drift indicators where supported;
 - calibration-file status and frequency coverage;
 - channel/routing correctness;
-- measurement range and confidence/quality flags.
+- measurement range and confidence/quality flags;
+- for acoustic-reference sweeps: reference-event detection confidence and consistency.
 
-Reject or flag unreliable captures instead of silently generating filters from them. Allow expert override, but record it in the project.
+Reject or flag unreliable captures instead of silently generating filters or timing recommendations from them. Allow expert override, but record it in the project.
 
 ## 4. Target-curve automation
 
@@ -52,6 +96,7 @@ Reject or flag unreliable captures instead of silently generating filters from t
 - Preserve explicit anchors, slopes, and crossover constraints; interpolate smoothly in log-frequency.
 - Show the target and measured response together, including the correction demand.
 - Let users select a target profile and a tuning strength (conservative / balanced / advanced) without requiring manual filter entry.
+- Use MMM as the default measurement source for in-car target-curve matching and AutoEQ. Permit sweep-derived response for diagnostic/verification use, clearly labeling its measurement conditions.
 
 ## 5. AutoEQ engine
 
@@ -71,40 +116,55 @@ AutoEQ must optimize the complete filter set jointly rather than greedily fittin
 ## 6. Automatic L/R matching and multi-way integration
 
 - Measure left and right independently with consistent routing and timing references.
+- Use MMM for left/right tonal-response matching and sweep measurements with the same acoustic timing reference for relative arrival-time and phase comparisons.
 - Separate common tonal correction from channel-specific correction.
 - Match channel level and broad response while avoiding aggressive correction of seat-specific interference.
-- For subwoofer/midbass integration, use synchronized impulse/phase data where available; estimate relative delay and polarity and show predicted summation.
+- For subwoofer/midbass integration, use synchronized impulse/phase data from stationary sweeps referenced to the same right CDT ES-02A acoustic timing signal; estimate relative delay and polarity and show predicted summation.
 - Treat phase alignment as a constrained optimization problem over the actual crossover band, not as a single-frequency phase match.
 - Recommend delay, polarity, crossover, and (where justified) all-pass changes with predicted effects.
-- Require a new verification measurement after applying changes.
+- Recommend delay and polarity first; treat all-pass filters as an advanced option only when measurements justify them.
+- Require a new sweep verification after applying changes, followed by MMM to verify the resulting in-car tonal balance.
 
-## 7. One-click session and project management
+## 7. Loudness / equal-loudness compensation
+
+- Provide a separate loudness-compensation module based on ISO 226:2023 equal-loudness contours, not a replacement for the acoustic target curve.
+- Apply compensation as an optional layer over the selected target profile; preserve the original target unchanged.
+- Support fixed listening-level profiles first and leave the architecture ready for dynamic compensation when a trustworthy SPL estimate is available.
+- Provide configurable compensation strength, frequency range, maximum boost/cut, and headroom protection.
+- Do not infer actual SPL from the volume-control position alone.
+- Re-run AutoEQ calculation with the compensated target when the user explicitly requests a filter set for that profile.
+
+## 8. One-click session and project management
 
 - Autosave every raw measurement, calibration reference, target curve, device configuration, filter set, and processing decision.
+- Store measurement method (MMM or sweep), microphone position/movement mode, acoustic timing-reference identity/configuration, sample rate, routing, and quality metrics with every capture.
 - Create named measurement sessions and restore the last session after restart.
 - Provide one-click export of a complete report: before/after response, target, filters, phase/impulse plots where valid, quality warnings, and settings.
 - Keep a complete undo/history log for automated and manual edits.
 - Support repeatable presets and comparisons between measurement sessions.
+- Mark measurements stale when relevant DSP routing, filters, delay, polarity, crossover, microphone, sample rate, or reference configuration changes; request only the measurements needed to revalidate the affected result.
 
-## 8. DSP export and safe application
+## 9. DSP export and safe application
 
 - Generate an Awave A10D export only after validating channel mapping, filter count, coefficient format, gain/headroom, delays, and device limits.
 - Show a human-readable change summary and require explicit user confirmation before writing/applying settings to hardware.
 - Preserve a backup of the previous DSP configuration where the interface permits it.
 - Read-back and compare settings after transfer where technically supported; never claim successful application without confirmation.
 
-## 9. Automation levels
+## 10. Automation levels
 
-- **Guided (default):** automatic checks, capture sequence, quality control, averaging, AutoEQ, preview, and export, with clear prompts only when user action is required.
-- **Expert:** exposes routing, sweep parameters, windows, averaging, smoothing, optimization constraints, and manual overrides.
+- **Guided (default):** automatic checks, method selection, capture sequence, quality control, averaging, AutoEQ, preview, and export, with clear prompts only when user action is required.
+- **Expert:** exposes routing, sweep parameters, windows, averaging, smoothing, optimization constraints, timing-reference selection, and manual overrides.
 - **Batch/repeat:** re-run a saved measurement recipe and compare results across sessions, while still stopping on device or quality failures.
 
-## 10. Acceptance criteria
+## 11. Acceptance criteria
 
 Automation is accepted only when tests demonstrate:
 - reliable USB device discovery and reconnection on supported Windows versions;
 - correct calibration application for 0° and 90° files;
-- repeatable capture and timing behavior on supported hardware;
+- repeatable MMM capture and averaging behavior;
+- repeatable sweep capture and acoustic timing-reference detection using the right CDT ES-02A default;
+- stable relative timing across supported hardware and explicit detection of invalid timing;
 - automatic detection of clipping, poor SNR, routing mistakes, and invalid timing;
 - deterministic AutoEQ output for the same input and settings;
 - predicted filter response matching independently calculated biquad response within defined numerical tolerance;
@@ -115,10 +175,11 @@ Automation is accepted only when tests demonstrate:
 ## Implementation priority
 
 1. USB microphone discovery, calibration, level/SNR checks, stable recording, and guided capture.
-2. Measurement validity and repeatability gates.
-3. Target-curve and 31-band AutoEQ engine with numerical tests.
-4. Guided multi-driver and L/R workflow.
-5. Phase/time alignment and verification.
-6. DSP export, read-back, and one-click reporting.
+2. Distinct, validated MMM and sweep capture pipelines; acoustic timing reference with right CDT ES-02A as the default.
+3. Measurement validity and repeatability gates.
+4. Target-curve and 31-band AutoEQ engine with numerical tests, plus optional ISO 226:2023 loudness compensation.
+5. Guided multi-driver and L/R workflow.
+6. Phase/time alignment and verification.
+7. DSP export, read-back, and one-click reporting.
 
 Do not sacrifice measurement validity for a superficially one-click workflow. Automation must stop and explain when the input data are not trustworthy.
