@@ -1751,6 +1751,9 @@ class Window(QMainWindow):
         # Invalidate both previous crossover and PEQ results before recalculation.
         self.crossover_solution = None
         self.eq_solution = None
+        if hasattr(self, "cross_table"):
+            self.cross_table.setRowCount(0)
+            self.digital_cross_table.setRowCount(0)
         self.autoeq_run_button.setEnabled(False)
         self._refresh_navigation()
         self.cross_status.setText("Предыдущий результат сброшен. Выполняется новый расчёт…")
