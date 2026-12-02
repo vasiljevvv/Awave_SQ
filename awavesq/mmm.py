@@ -60,17 +60,16 @@ def list_output_devices() -> list[OutputDevice]:
 
 def generate_periodic_pink_noise(
     sample_rate: int,
-    duration_seconds: float = 2.0,
-    level_dbfs: float = -20.0,
+    duration_seconds: float = 65536 / 48000,
+    level_dbfs: float = -3.0,
     seed: int = 20261202,
 ) -> np.ndarray:
     """Create a periodic pink-noise loop with controlled RMS level."""
     if sample_rate < 8000:
         raise ValueError("Частота дискретизации должна быть не ниже 8 кГц.")
-    if not -50.0 <= level_dbfs <= -6.0:
-        raise ValueError("Уровень розового шума должен быть от -50 до -6 dBFS RMS.")
-    count = max(16384, int(round(sample_rate * duration_seconds)))
-    count = 1 << int(np.ceil(np.log2(count)))
+    if not -30.0 <= level_dbfs <= -0.1:
+        raise ValueError("Пиковый уровень шума должен быть от -30 до -0,1 dBFS.")
+    count = 65536
     rng = np.random.default_rng(seed)
     spectrum = np.fft.rfft(rng.standard_normal(count))
     frequencies = np.fft.rfftfreq(count, 1.0 / sample_rate)
@@ -79,13 +78,10 @@ def generate_periodic_pink_noise(
     spectrum *= weights
     noise = np.fft.irfft(spectrum, n=count)
     noise -= np.mean(noise)
-    rms = float(np.sqrt(np.mean(noise * noise)))
-    if rms <= 0 or not np.isfinite(rms):
-        raise RuntimeError("Не удалось сформировать тестовый сигнал.")
-    noise *= (10.0 ** (level_dbfs / 20.0)) / rms
     peak = float(np.max(np.abs(noise)))
-    if peak >= 0.95:
-        noise *= 0.95 / peak
+    if peak <= 0 or not np.isfinite(peak):
+        raise RuntimeError("Не удалось сформировать тестовый сигнал.")
+    noise *= (10.0 ** (level_dbfs / 20.0)) / peak
     return np.asarray(noise, dtype=np.float32)
 
 
@@ -94,7 +90,7 @@ def analyze_mmm_recording(
     output_reference: np.ndarray,
     sample_rate: int,
     calibration: CalibrationCurve | None = None,
-    segment_length: int = 8192,
+    segment_length: int = 65536,
     hop_length: int = 4096,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
     """Estimate spatially averaged magnitude response from paired input/output blocks.
@@ -111,8 +107,8 @@ def analyze_mmm_recording(
     if segment_length < 1024 or hop_length < 1 or hop_length > segment_length:
         raise ValueError("Некорректные параметры спектрального усреднения.")
 
-    window = np.hanning(segment_length)
-    scale = float(np.sum(window) ** 2)
+    window = np.ones(segment_length, dtype=np.float64)
+    scale = float(segment_length ** 2)
     input_power = None
     output_power = None
     segments = 0
@@ -159,7 +155,7 @@ def capture_mmm(
     output_device: int,
     sample_rate: int,
     record_samples: int,
-    averaging_samples: int = 8192,
+    averages_count: int = 100,
     level_dbfs: float = -20.0,
     calibration: CalibrationCurve | None = None,
     output_directory: str | Path | None = None,
@@ -168,8 +164,15 @@ def capture_mmm(
     """Play periodic pink noise and capture mono microphone input simultaneously."""
     if record_samples < sample_rate or record_samples > sample_rate * 600:
         raise ValueError("Длина записи должна составлять от 1 до 600 секунд в сэмплах.")
-    if averaging_samples < 8192 or averaging_samples > record_samples:
-        raise ValueError("Длина временного усреднения должна быть не меньше 8192 сэмплов и не больше длины записи.")
+    if not 2 <= averages_count <= 500:
+        raise ValueError("Число усреднений должно быть от 2 до 500.")
+    segment_length, hop_length = 65536, 4096
+    required_samples = segment_length + (averages_count - 1) * hop_length
+    if record_samples < required_samples:
+        raise ValueError(
+            f"Для {averages_count} усреднений требуется не менее {required_samples} сэмплов "
+            f"({required_samples / sample_rate:.1f} с при {sample_rate} Hz)."
+        )
     input_info = sd.query_devices(input_device)
     output_info = sd.query_devices(output_device)
     if int(input_info.get("hostapi", -1)) != int(output_info.get("hostapi", -2)):
@@ -181,9 +184,7 @@ def capture_mmm(
     sd.check_output_settings(device=output_device, samplerate=sample_rate, channels=1, dtype="float32")
 
     stimulus = generate_periodic_pink_noise(sample_rate, level_dbfs=level_dbfs)
-    total_frames = int(record_samples)
-    if total_frames < 8192:
-        raise ValueError('Длина записи должна содержать не менее 8192 сэмплов.')
+    total_frames = int(required_samples)
     captured_in: list[np.ndarray] = []
     captured_out: list[np.ndarray] = []
     warnings: list[str] = []
@@ -230,13 +231,14 @@ def capture_mmm(
 
     incoming = np.concatenate(captured_in).astype(np.float32, copy=False)[:total_frames]
     outgoing = np.concatenate(captured_out).astype(np.float32, copy=False)[:total_frames]
-    # RTA-style time averaging: retain the complete recording, but calculate
-    # the displayed/exported trace from the most recent averaging interval.
-    average_start = max(0, len(incoming) - averaging_samples)
     frequencies, raw, normalized, segments = analyze_mmm_recording(
-        incoming[average_start:], outgoing[average_start:], sample_rate, calibration,
-        segment_length=8192, hop_length=4096
+        incoming, outgoing, sample_rate, calibration,
+        segment_length=segment_length, hop_length=hop_length
     )
+    if segments != averages_count:
+        raise RuntimeError(
+            f"Ожидалось {averages_count} усреднений, фактически получено {segments}."
+        )
     calibrated = raw.copy()
     if calibration is not None:
         calibrated += calibration.correction_at(frequencies)
