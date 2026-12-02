@@ -168,8 +168,8 @@ def capture_mmm(
     """Play periodic pink noise and capture mono microphone input simultaneously."""
     if record_samples < sample_rate or record_samples > sample_rate * 600:
         raise ValueError("Длина записи должна составлять от 1 до 600 секунд в сэмплах.")
-    if averaging_samples < 1024 or averaging_samples > 262144 or averaging_samples & (averaging_samples - 1):
-        raise ValueError("Размер усреднения должен быть степенью двойки от 1024 до 262144 сэмплов.")
+    if averaging_samples < 8192 or averaging_samples > record_samples:
+        raise ValueError("Длина временного усреднения должна быть не меньше 8192 сэмплов и не больше длины записи.")
     input_info = sd.query_devices(input_device)
     output_info = sd.query_devices(output_device)
     if int(input_info.get("hostapi", -1)) != int(output_info.get("hostapi", -2)):
@@ -182,8 +182,8 @@ def capture_mmm(
 
     stimulus = generate_periodic_pink_noise(sample_rate, level_dbfs=level_dbfs)
     total_frames = int(record_samples)
-    if total_frames < averaging_samples * 2:
-        raise ValueError('Длина записи должна содержать минимум два окна усреднения.')
+    if total_frames < 8192:
+        raise ValueError('Длина записи должна содержать не менее 8192 сэмплов.')
     captured_in: list[np.ndarray] = []
     captured_out: list[np.ndarray] = []
     warnings: list[str] = []
@@ -230,9 +230,12 @@ def capture_mmm(
 
     incoming = np.concatenate(captured_in).astype(np.float32, copy=False)[:total_frames]
     outgoing = np.concatenate(captured_out).astype(np.float32, copy=False)[:total_frames]
+    # RTA-style time averaging: retain the complete recording, but calculate
+    # the displayed/exported trace from the most recent averaging interval.
+    average_start = max(0, len(incoming) - averaging_samples)
     frequencies, raw, normalized, segments = analyze_mmm_recording(
-        incoming, outgoing, sample_rate, calibration,
-        segment_length=averaging_samples, hop_length=max(1, averaging_samples // 2)
+        incoming[average_start:], outgoing[average_start:], sample_rate, calibration,
+        segment_length=8192, hop_length=4096
     )
     calibrated = raw.copy()
     if calibration is not None:
