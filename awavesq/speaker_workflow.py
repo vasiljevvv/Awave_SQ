@@ -52,8 +52,8 @@ class SpeakerWorkflowState:
     def set_equalization(self, filters: list[dict[str, Any]], preamp_db: float) -> None:
         if self.digital_crossover is None:
             raise ValueError("Сначала необходимо рассчитать цифровой кроссовер.")
-        if any(float(item.get("gain_db", 0.0)) > 3.000001 for item in filters):
-            raise ValueError("Усиление отдельного PEQ-фильтра не может превышать +3 дБ.")
+        if any(float(item.get("gain_db", 0.0)) > 6.000001 for item in filters):
+            raise ValueError("Усиление отдельного PEQ-фильтра не может превышать +6 дБ.")
         self.peq = [dict(item) for item in filters]
         self.preamp_db = min(0.0, float(preamp_db))
 
