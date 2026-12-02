@@ -44,11 +44,11 @@ class MmmWorker(QThread):
     result_ready = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, input_device, output_device, sample_rate, record_samples, averaging_samples, level_dbfs, calibration, output_dir):
+    def __init__(self, input_device, output_device, sample_rate, record_samples, averages_count, level_dbfs, calibration, output_dir):
         super().__init__()
         import threading
         self.cancel_event = threading.Event()
-        self.args = (input_device, output_device, sample_rate, record_samples, averaging_samples, level_dbfs,
+        self.args = (input_device, output_device, sample_rate, record_samples, averages_count, level_dbfs,
                      calibration, output_dir, self.cancel_event)
 
     def run(self):
@@ -207,26 +207,29 @@ class Window(QMainWindow):
         self.mmm_record_samples.setRange(48000, 28800000)
         self.mmm_record_samples.setSingleStep(48000)
         self.mmm_record_samples.setValue(1440000)
-        self.mmm_average_samples = QSpinBox()
-        self.mmm_average_samples.setRange(8192, 28800000)
-        self.mmm_average_samples.setSingleStep(48000)
-        self.mmm_average_samples.setValue(480000)
-        self.mmm_average_time = QLabel("10,00 с при 48 kHz")
-        self.mmm_average_samples.valueChanged.connect(self.update_mmm_sample_time)
+        self.mmm_driver_type = QComboBox()
+        self.mmm_driver_type.addItems(["Твитер / широкополосник", "Мидбас / СЧ", "Сабвуфер", "Пользовательский"])
+        self.mmm_averages = QSpinBox()
+        self.mmm_averages.setRange(2, 500)
+        self.mmm_averages.setValue(100)
+        self.mmm_driver_type.currentIndexChanged.connect(self.set_mmm_preset)
+        self.mmm_average_time = QLabel("Ожидаемая длительность: 9,8 с при 48 kHz")
+        self.mmm_averages.valueChanged.connect(self.update_mmm_sample_time)
         self.mmm_record_time = QLabel("30,00 с при 48 kHz")
         self.mmm_record_samples.valueChanged.connect(self.update_mmm_sample_time)
         self.rate.currentTextChanged.connect(self.update_mmm_sample_time)
         self.mmm_level = QDoubleSpinBox()
-        self.mmm_level.setRange(-40.0, -6.0)
-        self.mmm_level.setSingleStep(1.0)
-        self.mmm_level.setValue(-20.0)
-        self.mmm_level.setSuffix(" dBFS RMS")
+        self.mmm_level.setRange(-30.0, -0.1)
+        self.mmm_level.setSingleStep(0.5)
+        self.mmm_level.setValue(-3.0)
+        self.mmm_level.setSuffix(" dBFS peak")
+        form.addRow("Измеряемый динамик", self.mmm_driver_type)
+        form.addRow("Число усреднений (Stop at)", self.mmm_averages)
+        form.addRow("Ожидаемая длительность", self.mmm_average_time)
         form.addRow("Выходное устройство", self.mmm_output)
-        form.addRow("Длина записи (сэмплы)", self.mmm_record_samples)
-        form.addRow("Время записи", self.mmm_record_time)
-        form.addRow("Временное усреднение (сэмплы)", self.mmm_average_samples)
-        form.addRow("Время усреднения", self.mmm_average_time)
-        form.addRow("Уровень цифрового сигнала", self.mmm_level)
+        form.addRow("Лимит записи (сэмплы)", self.mmm_record_samples)
+        form.addRow("Максимальная длительность", self.mmm_record_time)
+        form.addRow("Пиковый уровень тестового сигнала", self.mmm_level)
         layout.addLayout(form)
 
         buttons = QHBoxLayout()
