@@ -206,7 +206,7 @@ class Window(QMainWindow):
         theme.currentIndexChanged.connect(self.set_theme)
         sl.addWidget(theme)
         sl.addStretch()
-        sl.addWidget(QLabel("Alpha 0.7.0-alpha"))
+        sl.addWidget(QLabel("Alpha 0.8.0-alpha"))
         outer.addWidget(side)
 
         self.tabs = QTabWidget()
