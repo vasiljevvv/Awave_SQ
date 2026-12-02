@@ -15,8 +15,8 @@ CURRENT_PROJECT_FILE = "current_project.json"
 
 
 def safe_folder_name(name: str) -> str:
-    """Convert a user-visible project name into a Windows-safe folder name."""
-    cleaned = re.sub(r'[<>:"/\\\\|?*\\x00-\\x1f]', "_", str(name)).strip(" .")
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(name)).strip(" .")
+    cleaned = re.sub(r"\s+", " ", cleaned)
     cleaned = re.sub(r"\\s+", " ", cleaned)
     if not cleaned or cleaned in {".", ".."}:
         raise ValueError("Укажите корректное название проекта.")
