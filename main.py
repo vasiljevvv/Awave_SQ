@@ -2,15 +2,20 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QStandardPaths
+from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
+    QApplication, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
     QLabel, QMainWindow, QMessageBox, QPushButton, QSpinBox, QStatusBar,
     QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from matplotlib.figure import Figure
+
 from awavesq.audio import capture_input_test, list_input_devices
 from awavesq.calibration import load_calibration
+from awavesq.mmm import capture_mmm, list_output_devices
+from awavesq.paths import user_data_dir
 
 DARK = """
 QMainWindow,QWidget{background:#151a21;color:#e7edf5;font-family:'Segoe UI'}
@@ -30,6 +35,24 @@ QHeaderView::section{background:#e7edf4;padding:7px}
 """
 
 
+class MmmWorker(QThread):
+    result_ready = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, input_device, output_device, sample_rate, duration, level_dbfs, calibration, output_dir):
+        super().__init__()
+        import threading
+        self.cancel_event = threading.Event()
+        self.args = (input_device, output_device, sample_rate, duration, level_dbfs,
+                     calibration, output_dir, self.cancel_event)
+
+    def run(self):
+        try:
+            self.result_ready.emit(capture_mmm(*self.args))
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -37,7 +60,9 @@ class Window(QMainWindow):
         self.resize(1120, 740)
         self.dark = True
         self.devices = []
+        self.output_devices = []
         self.calibrations = {}
+        self.mmm_worker = None
 
         root = QWidget()
         outer = QHBoxLayout(root)
@@ -65,6 +90,7 @@ class Window(QMainWindow):
 
         self.measure_tab()
         self.mic_tab()
+        self.mmm_tab()
         self.eq_tab()
         self.phase_tab()
         self.project_tab()
@@ -150,6 +176,135 @@ class Window(QMainWindow):
         layout.addStretch()
         self.addtab("Микрофон", w)
 
+    def mmm_tab(self):
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        title = QLabel("MMM — пространственно усреднённая АЧХ")
+        title.setStyleSheet("font-size:18pt;font-weight:600")
+        layout.addWidget(title)
+        layout.addWidget(QLabel(
+            "Воспроизводится периодический розовый шум и одновременно записывается "
+            "сигнал USB-микрофона. Во время измерения медленно перемещайте микрофон "
+            "в зоне головы. Измерение показывает только АЧХ, не фазу и не задержку."
+        ))
+        form = QFormLayout()
+        self.mmm_output = QComboBox()
+        self.mmm_duration = QSpinBox()
+        self.mmm_duration.setRange(5, 180)
+        self.mmm_duration.setValue(30)
+        self.mmm_level = QDoubleSpinBox()
+        self.mmm_level.setRange(-40.0, -6.0)
+        self.mmm_level.setSingleStep(1.0)
+        self.mmm_level.setValue(-20.0)
+        self.mmm_level.setSuffix(" dBFS RMS")
+        form.addRow("Выходное устройство", self.mmm_output)
+        form.addRow("Длительность", self.mmm_duration)
+        form.addRow("Уровень цифрового сигнала", self.mmm_level)
+        layout.addLayout(form)
+
+        buttons = QHBoxLayout()
+        self.mmm_start = QPushButton("Начать MMM")
+        self.mmm_start.clicked.connect(self.start_mmm)
+        self.mmm_stop = QPushButton("Остановить")
+        self.mmm_stop.setEnabled(False)
+        self.mmm_stop.clicked.connect(self.stop_mmm)
+        refresh = QPushButton("Обновить устройства")
+        refresh.clicked.connect(self.refresh_devices)
+        buttons.addWidget(self.mmm_start)
+        buttons.addWidget(self.mmm_stop)
+        buttons.addWidget(refresh)
+        layout.addLayout(buttons)
+
+        self.mmm_status = QLabel(
+            "Перед запуском выберите выходное устройство и проверьте, что "
+            "громкость системы/усилителя установлена на безопасный уровень."
+        )
+        self.mmm_status.setWordWrap(True)
+        layout.addWidget(self.mmm_status)
+
+        self.mmm_figure = Figure(figsize=(8, 4), tight_layout=True)
+        self.mmm_canvas = FigureCanvasQTAgg(self.mmm_figure)
+        self.mmm_axes = self.mmm_figure.add_subplot(111)
+        self.mmm_axes.set_xscale("log")
+        self.mmm_axes.set_xlim(20, 20000)
+        self.mmm_axes.set_xlabel("Частота, Hz")
+        self.mmm_axes.set_ylabel("Относительный уровень, dB")
+        self.mmm_axes.grid(True, which="both", alpha=0.25)
+        layout.addWidget(self.mmm_canvas, 1)
+        self.addtab("MMM", w)
+
+    def start_mmm(self):
+        device = self.selected_device()
+        output_device = self.mmm_output.currentData()
+        if device is None or output_device is None:
+            QMessageBox.warning(self, "Нет устройства", "Выберите микрофон и выходное аудиоустройство.")
+            return
+        calibration = self.calibrations.get(self.orientation.currentText())
+        if calibration is None:
+            answer = QMessageBox.question(
+                self, "Нет калибровки",
+                "Для выбранной ориентации микрофона калибровочный файл не загружен. "
+                "Продолжить измерение без калибровочной поправки?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.mmm_start.setEnabled(False)
+        self.mmm_stop.setEnabled(True)
+        self.mmm_status.setText(
+            "Измерение выполняется. Медленно перемещайте микрофон в зоне головы; "
+            "не меняйте громкость и не переключайте устройства."
+        )
+        self.mmm_worker = MmmWorker(
+            device.index, int(output_device), int(self.rate.currentText()),
+            float(self.mmm_duration.value()), float(self.mmm_level.value()),
+            calibration, user_data_dir() / "Measurements" / "MMM",
+        )
+        self.mmm_worker.result_ready.connect(self.on_mmm_result)
+        self.mmm_worker.failed.connect(self.on_mmm_failed)
+        self.mmm_worker.start()
+
+    def stop_mmm(self):
+        if self.mmm_worker is not None:
+            self.mmm_worker.cancel_event.set()
+            self.mmm_status.setText("Останавливаю измерение…")
+
+    def on_mmm_result(self, payload):
+        result, wav_path, csv_path = payload
+        mask = (result.frequencies_hz >= 20) & (result.frequencies_hz <= 20000)
+        self.mmm_axes.clear()
+        self.mmm_axes.semilogx(
+            result.frequencies_hz[mask], result.normalized_response_db[mask],
+            linewidth=1.0,
+        )
+        self.mmm_axes.set_xlim(20, 20000)
+        self.mmm_axes.set_xlabel("Частота, Hz")
+        self.mmm_axes.set_ylabel("Относительный уровень, dB")
+        self.mmm_axes.set_title("MMM — нормировка по полосе 500–1000 Hz")
+        self.mmm_axes.grid(True, which="both", alpha=0.25)
+        self.mmm_canvas.draw()
+        warnings = "; ".join(result.callback_warnings) if result.callback_warnings else "нет"
+        calibration_used = self.calibrations.get(self.orientation.currentText()) is not None
+        self.mmm_status.setText(
+            f"Измерение завершено. Спектральных сегментов усреднено: {result.segments_averaged}. "
+            f"Вход Peak: {20*np.log10(max(result.input_peak, 1e-12)):.1f} dBFS; "
+            f"RMS: {20*np.log10(max(result.input_rms, 1e-12)):.1f} dBFS. "
+            f"Состояния аудиопотока: {warnings}.\n"
+            f"Калибровка: {'применена' if calibration_used else 'не применялась'}. "
+            "Кривая относительная, нормирована по 500–1000 Hz; абсолютный SPL не измеряется.\n"
+            f"WAV: {wav_path}\nCSV: {csv_path}"
+        )
+        self.mmm_start.setEnabled(True)
+        self.mmm_stop.setEnabled(False)
+        self.mmm_worker = None
+
+    def on_mmm_failed(self, message):
+        self.mmm_status.setText(f"MMM не завершено: {message}")
+        self.mmm_start.setEnabled(True)
+        self.mmm_stop.setEnabled(False)
+        self.mmm_worker = None
+
     def eq_tab(self):
         w = QWidget()
         layout = QVBoxLayout(w)
@@ -228,6 +383,22 @@ class Window(QMainWindow):
                     f"Найдено входных устройств: {len(self.devices)}. "
                     "Выберите измерительный микрофон на вкладке «Микрофон»."
                 )
+            self.output_devices = list_output_devices()
+            if hasattr(self, "mmm_output"):
+                previous_output = self.mmm_output.currentData()
+                self.mmm_output.blockSignals(True)
+                self.mmm_output.clear()
+                for output in self.output_devices:
+                    label = (
+                        f"{output.index}: {output.name} — {output.host_api} "
+                        f"({output.channels} ch, {output.default_samplerate:.0f} Hz)"
+                    )
+                    self.mmm_output.addItem(label, output.index)
+                if previous_output is not None:
+                    output_index = self.mmm_output.findData(previous_output)
+                    if output_index >= 0:
+                        self.mmm_output.setCurrentIndex(output_index)
+                self.mmm_output.blockSignals(False)
             self.statusBar().showMessage(
                 f"Обнаружено входных устройств: {len(self.devices)}"
             )
@@ -309,19 +480,7 @@ class Window(QMainWindow):
             self.test_button.setEnabled(False)
             self.statusBar().showMessage("Запись входного сигнала, 3 секунды…")
             QApplication.processEvents()
-            root = QStandardPaths.writableLocation(
-                QStandardPaths.StandardLocation.AppLocalDataLocation
-            )
-            # QStandardPaths can return an empty string when application metadata
-            # is unavailable in a frozen Windows build. Always use a real,
-            # writable per-user directory and create it before recording.
-            if not root:
-                import os
-                local_app_data = os.environ.get("LOCALAPPDATA")
-                root = str(Path(local_app_data) / "AwaveSQ") if local_app_data else str(
-                    Path.home() / "AppData" / "Local" / "AwaveSQ"
-                )
-            output_dir = Path(root) / "Diagnostics"
+            output_dir = user_data_dir() / "Diagnostics"
             output_dir.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             output = output_dir / f"input_test_{stamp}.wav"
