@@ -17,11 +17,19 @@ def load_frequency_response(path: str | Path) -> tuple[np.ndarray, np.ndarray]:
         stripped = line.strip()
         if not stripped or stripped.startswith(("#", "*", "//")):
             continue
-        parts = re.split(r"[;\t ,]+", stripped)
+        if ";" in stripped:
+            parts = stripped.split(";")
+        elif "\t" in stripped:
+            parts = stripped.split("\t")
+        else:
+            whitespace_parts = stripped.split()
+            parts = whitespace_parts if len(whitespace_parts) > 1 else (
+                stripped.split(",") if "," in stripped else whitespace_parts
+            )
         values: list[float] = []
         for part in parts:
             try:
-                values.append(float(part))
+                values.append(float(part.strip().replace(",", ".")))
             except ValueError:
                 continue
         if len(values) >= 2 and values[0] > 0 and np.isfinite(values[0]) and np.isfinite(values[1]):
