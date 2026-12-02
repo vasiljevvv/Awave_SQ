@@ -23,7 +23,7 @@ from awavesq.rew_export import export_mmm_rew
 from awavesq.paths import user_data_dir
 from awavesq.projects import add_measurement, create_project, get_current_project, load_project, safe_folder_name
 from awavesq.car_map import CarSpeakerMap
-from awavesq.speaker_workflow import SpeakerWorkflowState
+from awavesq.speaker_workflow import SpeakerWorkflowState, default_crossover_settings
 
 DARK = """
 QMainWindow,QWidget{background:#151a21;color:#e7edf5;font-family:'Segoe UI';font-size:9pt}
@@ -443,10 +443,53 @@ class Window(QMainWindow):
         layout.addLayout(row, 1)
         self.addtab("02 Автомобиль", page)
 
+    def _current_crossover_settings(self):
+        return {
+            "hpf_enabled": self.cross_hpf_enabled.isChecked(),
+            "hpf_order": int(self.cross_hpf_order.currentData()),
+            "hpf_frequency_hz": int(self.cross_hpf_frequency.value()),
+            "lpf_enabled": self.cross_lpf_enabled.isChecked(),
+            "lpf_order": int(self.cross_lpf_order.currentData()),
+            "lpf_frequency_hz": int(self.cross_lpf_frequency.value()),
+            "family": str(self.cross_family.currentData()),
+        }
+
+    def _save_current_crossover_settings(self):
+        speaker_id = getattr(self, "selected_speaker_id", None)
+        state = self.speaker_workflows.get(speaker_id) if speaker_id else None
+        if state is not None and hasattr(self, "cross_hpf_enabled"):
+            state.acoustic_crossover = self._current_crossover_settings()
+
+    def _apply_crossover_settings(self, settings):
+        controls = (
+            self.cross_hpf_enabled, self.cross_hpf_order, self.cross_hpf_frequency,
+            self.cross_lpf_enabled, self.cross_lpf_order, self.cross_lpf_frequency,
+            self.cross_family,
+        )
+        for control in controls:
+            control.blockSignals(True)
+        try:
+            self.cross_hpf_enabled.setChecked(bool(settings.get("hpf_enabled", False)))
+            self.cross_hpf_order.setCurrentIndex(
+                max(0, self.cross_hpf_order.findData(int(settings.get("hpf_order", 4))))
+            )
+            self.cross_hpf_frequency.setValue(int(settings.get("hpf_frequency_hz", 20)))
+            self.cross_lpf_enabled.setChecked(bool(settings.get("lpf_enabled", False)))
+            self.cross_lpf_order.setCurrentIndex(
+                max(0, self.cross_lpf_order.findData(int(settings.get("lpf_order", 4))))
+            )
+            self.cross_lpf_frequency.setValue(int(settings.get("lpf_frequency_hz", 20000)))
+            family_index = self.cross_family.findData(settings.get("family", "Linkwitz-Riley"))
+            self.cross_family.setCurrentIndex(max(0, family_index))
+        finally:
+            for control in controls:
+                control.blockSignals(False)
+
     def _select_speaker_by_name(self, name, navigate=False, preserve_measurement=False):
         clean = str(name or "").strip()
         if not clean:
             return
+        self._save_current_crossover_settings()
         changed = bool(self.selected_speaker_name and self.selected_speaker_name != clean)
         if changed and self.capture_lock_active:
             self.statusBar().showMessage("Смена динамика заблокирована до завершения MMM.")
@@ -500,6 +543,10 @@ class Window(QMainWindow):
                 speaker_id=speaker_id, display_name=clean,
                 driver_type=driver_type, model=known_models.get(speaker_id, ""),
             )
+        state_for_speaker = self.speaker_workflows[speaker_id]
+        if not state_for_speaker.acoustic_crossover:
+            state_for_speaker.acoustic_crossover = default_crossover_settings(speaker_id)
+        self._apply_crossover_settings(state_for_speaker.acoustic_crossover)
         if hasattr(self, "car_speaker_map"):
             self.car_speaker_map.set_selected(speaker_id)
         if hasattr(self, "mmm_driver_type") and self.mmm_driver_type.currentText() != clean:
@@ -2000,6 +2047,7 @@ class Window(QMainWindow):
             self.project_parent_edit.setText(folder)
 
     def _reset_project_workflow(self):
+        self.speaker_workflows = {}
         self.selected_speaker_id = None
         self.selected_speaker_name = ""
         self.eq_measurement = None
