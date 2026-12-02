@@ -1402,8 +1402,16 @@ class Window(QMainWindow):
             return
 
     def run_autoeq(self):
-        # A failed rerun must never leave a stale prior solution marked valid.
+        # A failed rerun must never leave a stale prior solution visible or valid.
         self.eq_solution = None
+        if hasattr(self, "level_alignment_apply_button"):
+            self.level_alignment_apply_button.setEnabled(False)
+        if hasattr(self, "peq"):
+            self.peq.setRowCount(31)
+            for row in range(31):
+                for col, value in enumerate((str(row + 1), "0", "0", "0")):
+                    self.peq.setItem(row, col, QTableWidgetItem(value))
+        self.eq_status.setText("Предыдущий результат сброшен. Выполняется новый расчёт…")
         self._refresh_navigation()
         self.autoeq_run_button.setText("Выполняется AutoEQ…")
         self.autoeq_run_button.setEnabled(False)
@@ -1508,8 +1516,12 @@ class Window(QMainWindow):
             QMessageBox.critical(self, "Ошибка последовательного расчёта", str(exc))
 
     def run_acoustic_crossover(self):
+        # Invalidate both previous crossover and PEQ results before recalculation.
+        self.crossover_solution = None
         self.eq_solution = None
+        self.autoeq_run_button.setEnabled(False)
         self._refresh_navigation()
+        self.cross_status.setText("Предыдущий результат сброшен. Выполняется новый расчёт…")
         self.cross_run_button.setText("Расчёт кроссовера…")
         self.cross_run_button.setEnabled(False)
         QApplication.processEvents()
