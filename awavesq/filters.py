@@ -168,10 +168,12 @@ def acoustic_crossover_target(
     ratio = np.maximum(frequencies / frequency_hz, 1e-30)
     family_key = family.strip().lower().replace("-", "").replace(" ", "")
     if family_key in ("linkwitzriley", "lr"):
-        # Linkwitz-Riley Nth order is N/2 cascaded second-order
-        # Butterworth sections. Each section has |H|=1/sqrt(1+r^4).
-        # Therefore the cascade magnitude is (1+r^4)^(-N/4).
-        denominator = (1.0 + ratio ** 4) ** (order / 4.0)
+        # Canonical LR magnitude targets: LR2 is a second-order Butterworth;
+        # LR4 is two second-order Butterworth sections; LR6 is two third-order
+        # Butterworth sections; LR8 is two fourth-order Butterworth sections.
+        exponent = {2: 4, 4: 4, 6: 6, 8: 8}[order]
+        power = {2: 0.5, 4: 1.0, 6: 1.0, 8: 1.0}[order]
+        denominator = (1.0 + ratio ** exponent) ** power
         if alignment == "lowpass":
             magnitude = 1.0 / denominator
         else:
@@ -192,7 +194,7 @@ def acoustic_crossover_target(
 def _linkwitz_riley_section_qs(order: int) -> tuple[float, ...]:
     """Canonical second-order-section Q values for realizable LR orders."""
     values = {
-        2: (0.5,),
+        2: (1.0 / np.sqrt(2.0),),
         4: (1.0 / np.sqrt(2.0), 1.0 / np.sqrt(2.0)),
         6: (0.5, 1.0, 1.0),
         8: (0.541196100146197, 1.306562964876377, 0.541196100146197, 1.306562964876377),
