@@ -29,7 +29,7 @@ def load_frequency_response(path: str | Path) -> tuple[np.ndarray, np.ndarray]:
         values: list[float] = []
         for part in parts:
             try:
-                values.append(float(part.strip().replace(",", ".")))
+                values.append(float(part.strip().strip(",").replace(",", ".")))
             except ValueError:
                 continue
         if len(values) >= 2 and values[0] > 0 and np.isfinite(values[0]) and np.isfinite(values[1]):
