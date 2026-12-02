@@ -21,7 +21,7 @@ from awavesq.calibration import load_calibration
 from awavesq.mmm import capture_mmm, list_output_devices, reference_band_for_speaker
 from awavesq.rew_export import export_mmm_rew
 from awavesq.paths import user_data_dir
-from awavesq.projects import add_measurement, create_project, get_current_project, load_project, safe_folder_name
+from awavesq.projects import add_measurement, create_project, get_current_project, load_project, safe_folder_name, write_project_manifest
 from awavesq.car_map import CarSpeakerMap
 from awavesq.speaker_workflow import SpeakerWorkflowState, default_crossover_settings
 
@@ -443,6 +443,90 @@ class Window(QMainWindow):
         layout.addLayout(row, 1)
         self.addtab("02 Автомобиль", page)
 
+    def _persist_speaker_workflows(self):
+        if not self.project_data:
+            return
+        project_dir = Path(self.project_data["project_dir"])
+        manifest_path = project_dir / "awavesq-project.json"
+        try:
+            import json
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["speaker_workflows"] = {
+                speaker_id: state.to_dict()
+                for speaker_id, state in self.speaker_workflows.items()
+            }
+            write_project_manifest(project_dir, manifest)
+            self.project_data.update(manifest)
+            self.project_data["project_dir"] = str(project_dir)
+        except Exception as exc:
+            self.statusBar().showMessage(
+                f"Не удалось сохранить состояние динамиков в проекте: {exc}"
+            )
+
+    def _save_current_speaker_state(self):
+        speaker_id = getattr(self, "selected_speaker_id", None)
+        state = self.speaker_workflows.get(speaker_id) if speaker_id else None
+        if state is None:
+            return
+        if self.eq_measurement is None:
+            state.measurement = None
+        else:
+            frequencies, response, source_name = self.eq_measurement
+            state.measurement = {
+                "frequencies_hz": np.asarray(frequencies, dtype=float).tolist(),
+                "response_db": np.asarray(response, dtype=float).tolist(),
+                "source_name": str(source_name),
+            }
+        if self.eq_target is None:
+            state.target = None
+        else:
+            frequencies, response, source_name = self.eq_target
+            state.target = {
+                "frequencies_hz": np.asarray(frequencies, dtype=float).tolist(),
+                "response_db": np.asarray(response, dtype=float).tolist(),
+                "source_name": str(source_name),
+            }
+        if hasattr(self, "cross_hpf_enabled"):
+            state.acoustic_crossover = self._current_crossover_settings()
+        self._persist_speaker_workflows()
+
+    def _restore_speaker_state(self, state):
+        if state.measurement:
+            self.eq_measurement = (
+                np.asarray(state.measurement["frequencies_hz"], dtype=float),
+                np.asarray(state.measurement["response_db"], dtype=float),
+                str(state.measurement.get("source_name", state.display_name)),
+            )
+        else:
+            self.eq_measurement = None
+        if state.target:
+            self.eq_target = (
+                np.asarray(state.target["frequencies_hz"], dtype=float),
+                np.asarray(state.target["response_db"], dtype=float),
+                str(state.target.get("source_name", "Сохранённая цель")),
+            )
+        else:
+            self.eq_target = None
+        # Derived filters are deliberately invalidated and must be recalculated
+        # from this speaker's own measurement and target.
+        self.crossover_solution = None
+        self.eq_solution = None
+        self.target_level_confirmed = False
+        self.recommended_target_level = None
+        self.level_alignment_applied = False
+        self.last_mmm_payload = None
+        self.last_mmm_context = None
+        if hasattr(self, "mmm_export"):
+            self.mmm_export.setEnabled(False)
+        if hasattr(self, "eq_source_status"):
+            source = self.eq_measurement[2] if self.eq_measurement else "ещё не выбран"
+            self.eq_source_status.setText(f"Источник АЧХ: {source}")
+            self.crossover_source_status.setText(f"Источник АЧХ: {source}")
+            target_name = self.eq_target[2] if self.eq_target else "ровная характеристика 0 дБ"
+            self.eq_target_status.setText(f"Цель: {target_name}.")
+            self._invalidate_eq_stages("Восстановлено состояние выбранного динамика")
+            self._preview_eq_plot()
+
     def _current_crossover_settings(self):
         return {
             "hpf_enabled": self.cross_hpf_enabled.isChecked(),
@@ -489,7 +573,7 @@ class Window(QMainWindow):
         clean = str(name or "").strip()
         if not clean:
             return
-        self._save_current_crossover_settings()
+        self._save_current_speaker_state()
         changed = bool(self.selected_speaker_name and self.selected_speaker_name != clean)
         if changed and self.capture_lock_active:
             self.statusBar().showMessage("Смена динамика заблокирована до завершения MMM.")
@@ -547,6 +631,7 @@ class Window(QMainWindow):
         if not state_for_speaker.acoustic_crossover:
             state_for_speaker.acoustic_crossover = default_crossover_settings(speaker_id)
         self._apply_crossover_settings(state_for_speaker.acoustic_crossover)
+        self._restore_speaker_state(state_for_speaker)
         if hasattr(self, "car_speaker_map"):
             self.car_speaker_map.set_selected(speaker_id)
         if hasattr(self, "mmm_driver_type") and self.mmm_driver_type.currentText() != clean:
@@ -916,6 +1001,7 @@ class Window(QMainWindow):
         self.eq_measurement = (
             result.frequencies_hz.copy(), result.calibrated_response_db.copy(), f"MMM — {driver_name}"
         )
+        self._save_current_speaker_state()
         self._invalidate_eq_stages("Получено новое измерение MMM")
         if hasattr(self, "eq_source_status"):
             self.eq_source_status.setText(f"Источник АЧХ: MMM — {driver_name}")
@@ -1291,6 +1377,7 @@ class Window(QMainWindow):
         try:
             frequencies, response = load_frequency_response(path)
             self.eq_target = (frequencies, response, Path(path).name)
+            self._save_current_speaker_state()
             self._invalidate_eq_stages("Целевая кривая изменена")
             self.eq_target_status.setText(f"Цель: {Path(path).name}. Нормировка формы будет выполнена в рабочей полосе динамика.")
             self._preview_eq_plot()
@@ -1299,6 +1386,7 @@ class Window(QMainWindow):
 
     def clear_eq_target(self):
         self.eq_target = None
+        self._save_current_speaker_state()
         self._invalidate_eq_stages("Выбрана ровная целевая кривая")
         self.eq_target_status.setText("Цель: ровная характеристика.")
         self._preview_eq_plot()
@@ -1802,6 +1890,7 @@ class Window(QMainWindow):
             QMessageBox.warning(self, "Нет состояния динамика", "Повторно выберите динамик на схеме.")
             return
         state.level_trim_db = float(self.level_alignment_gain.value())
+        self._save_current_speaker_state()
         self.level_alignment_applied = True
         self.level_alignment_status.setText(f"Поправка {state.level_trim_db:+.1f} dB сохранена для «{self.selected_speaker_name}». Перенесите её в Gain соответствующего канала DSP и проверьте фактический SPL измерением.")
         self._refresh_navigation()
@@ -2050,6 +2139,12 @@ class Window(QMainWindow):
 
     def _reset_project_workflow(self):
         self.speaker_workflows = {}
+        saved_states = (self.project_data or {}).get("speaker_workflows", {})
+        for speaker_id, payload in saved_states.items():
+            try:
+                self.speaker_workflows[speaker_id] = SpeakerWorkflowState.from_dict(payload)
+            except Exception:
+                continue
         self.selected_speaker_id = None
         self.selected_speaker_name = ""
         self.eq_measurement = None
