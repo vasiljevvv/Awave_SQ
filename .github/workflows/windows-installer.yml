@@ -1,0 +1,103 @@
+name: Windows installer
+
+on:
+  push:
+    branches:
+      - main
+      - "release/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest pyinstaller
+
+      - name: Run automated tests
+        run: python -m pytest -q
+
+      - name: Build application
+        run: pyinstaller --noconfirm --clean AwaveSQ.spec
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Create installer script
+        shell: pwsh
+        run: |
+          @'
+          #define MyAppName "AwaveSQ"
+          #define MyAppVersion "0.9.2-alpha"
+          #define MyAppPublisher "AwaveSQ"
+          #define MyAppExeName "AwaveSQ.exe"
+
+          [Setup]
+          AppId={{B1E4F84A-1C79-4E44-9C3B-2C9B44A8A902}
+          AppName={#MyAppName}
+          AppVersion={#MyAppVersion}
+          AppPublisher={#MyAppPublisher}
+          DefaultDirName={autopf}\AwaveSQ
+          DefaultGroupName=AwaveSQ
+          OutputDir=installer
+          OutputBaseFilename=AwaveSQ-Setup-0.9.2
+          SetupIconFile=assets\AwaveSQ.ico
+          UninstallDisplayIcon={app}\{#MyAppExeName}
+          Compression=lzma2
+          SolidCompression=yes
+          WizardStyle=modern
+          ArchitecturesInstallIn64BitMode=x64
+          PrivilegesRequired=lowest
+          DisableProgramGroupPage=yes
+
+          [Languages]
+          Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+
+          [Tasks]
+          Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительные значки:"; Flags: unchecked
+
+          [Files]
+          Source: "dist\AwaveSQ\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{group}\AwaveSQ"; Filename: "{app}\{#MyAppExeName}"
+          Name: "{autodesktop}\AwaveSQ"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+          [Run]
+          Filename: "{app}\{#MyAppExeName}"; Description: "Запустить AwaveSQ"; Flags: postinstall nowait skipifsilent
+          '@ | Set-Content -Path installer.iss -Encoding UTF8
+
+      - name: Compile Windows installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path installer | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: AwaveSQ-Setup-0.9.2-alpha
+          path: installer/AwaveSQ-Setup-0.9.2.exe
+          if-no-files-found: error
+          retention-days: 14
