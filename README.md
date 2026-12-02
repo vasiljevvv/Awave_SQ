@@ -35,7 +35,8 @@ This is an early measurement build. MMM capture is implemented as an experimenta
 
 - Logarithmic sweep and acoustic timing-reference detection.
 - Impulse response, phase, group delay and delay alignment.
-- Target-curve editor and AutoEQ optimization with 31 PEQ filters.
+- Experimental AutoEQ with up to 31 RBJ peaking filters, custom target-curve import, joint boost/cut fitting and a headroom estimate.
+- Experimental magnitude-only acoustic crossover synthesis for Linkwitz–Riley and Butterworth targets (12–48 dB/oct), with automatic digital-section count/frequency/Q selection.
 - Persistent measurement projects/session management.
 - Awave A10D export and AEC diagnostics UI.
 
@@ -76,3 +77,21 @@ In REW, import a response text file as a frequency response for magnitude compar
 - Recording length is specified as an exact sample count (default 1,440,000 samples; 30 s at 48 kHz). The UI shows the equivalent duration for the selected sample rate.
 - RTA-style time averaging is specified independently in samples (default 480,000 = 10 s at 48 kHz). The displayed/exported response is power-averaged over the most recent averaging interval; the complete recording remains preserved. The analysis uses a fixed 8192-sample FFT with 50% overlap, so the averaging-time control does not alter frequency resolution.
 - The MMM WAV is synchronized stereo IEEE-float32: channel 1 is the digital output reference and channel 2 is the raw microphone input. The recording length is exact in samples.
+
+
+### Experimental AutoEQ and acoustic crossover engine
+
+The first calculation engine is now present and connected to the interface:
+
+- Load an in-car response from MMM or import a REW-style FRD/TXT/CSV magnitude trace.
+- Load a custom target response or use a flat 0 dB target. Curves are normalized to the median 500–1000 Hz level.
+- Optimize up to 31 RBJ peaking sections. Positive and negative gains are both allowed and fitted as one cascade; the response is calculated from the complex product of the biquad transfer functions.
+- Display the measured, target and predicted responses, the selected PEQ values, the residual RMS error, maximum EQ lift and a recommended preamp attenuation.
+- For an acoustic crossover, select HPF/LPF, Linkwitz–Riley or Butterworth, acoustic frequency and 12/24/36/48 dB/oct. The solver selects the number of digital biquad sections and optimizes their digital frequency and Q against the measured driver response.
+
+Important limits of this first iteration:
+
+- Crossover synthesis currently optimizes magnitude only. It does not claim correct phase, group delay, acoustic polarity or multi-way summation. Those require the planned sweep/impulse-response engine and valid timing reference.
+- Supported acoustic target families in the UI are Linkwitz–Riley and Butterworth. Bessel and other alignments are not implemented yet.
+- Null rejection based on multi-position repeatability, advanced regularization, optimizer confidence scoring and direct DSP A10D export remain future work.
+- The optimizer is experimental and requires matched REW comparisons and physical validation in the vehicle before relying on its filters for final tuning.
