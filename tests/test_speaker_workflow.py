@@ -26,14 +26,17 @@ def test_upstream_change_invalidates_only_dependent_stages():
     assert state.preamp_db == 0.0
 
 
-def test_per_filter_boost_ceiling_is_enforced():
+def test_per_filter_boost_ceiling_matches_a10d_six_db_limit():
     state = SpeakerWorkflowState("wide_r", "Широкополосник R")
+    state.set_digital_crossover({"hpf": "LR24"})
+    state.set_equalization([{"frequency_hz": 1000, "gain_db": 6.0}], -4.0)
+    assert state.peq[0]["gain_db"] == 6.0
     try:
-        state.set_equalization([{"frequency_hz": 1000, "gain_db": 3.1}], -4.0)
+        state.set_equalization([{"frequency_hz": 1000, "gain_db": 6.1}], -4.0)
     except ValueError:
         pass
     else:
-        raise AssertionError("Boosts above +3 dB must be rejected")
+        raise AssertionError("Boosts above +6 dB must be rejected")
 
 
 def test_speaker_state_round_trips_as_json_compatible_dict():
