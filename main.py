@@ -14,7 +14,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 
 from awavesq.audio import capture_input_test, list_input_devices
-from awavesq.autoeq import optimize_peq
+from awavesq.autoeq import effective_eq_band, optimize_peq
 from awavesq.curves import interpolate_response, load_frequency_response, normalize_response
 from awavesq.filters import CrossoverSolution, synthesize_acoustic_crossover, synthesize_acoustic_bandpass
 from awavesq.calibration import load_calibration
@@ -1270,18 +1270,13 @@ class Window(QMainWindow):
 
     def _effective_eq_band(self, sample_rate: int) -> tuple[float, float]:
         """Return AutoEQ limits clipped to the selected driver's active crossover band."""
-        low_hz = float(self.low.value())
-        high_hz = float(min(self.high.value(), sample_rate / 2.0 - 1.0))
-        if self.cross_hpf_enabled.isChecked():
-            low_hz = max(low_hz, float(self.cross_hpf_frequency.value()))
-        if self.cross_lpf_enabled.isChecked():
-            high_hz = min(high_hz, float(self.cross_lpf_frequency.value()))
-        if not 0 < low_hz < high_hz < sample_rate / 2.0:
-            raise ValueError(
-                f"Рабочая полоса AutoEQ некорректна: {low_hz:.0f}–{high_hz:.0f} Hz. "
-                "Проверьте границы AutoEQ и частоты включённых HPF/LPF."
-            )
-        return low_hz, high_hz
+        return effective_eq_band(
+            self.low.value(), self.high.value(), sample_rate,
+            hpf_enabled=self.cross_hpf_enabled.isChecked(),
+            hpf_frequency_hz=self.cross_hpf_frequency.value(),
+            lpf_enabled=self.cross_lpf_enabled.isChecked(),
+            lpf_frequency_hz=self.cross_lpf_frequency.value(),
+        )
 
     def _target_level_mode_changed(self, _index):
         self.target_level_db.setEnabled(self.target_level_mode.currentData() == "manual")
