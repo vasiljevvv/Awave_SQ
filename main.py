@@ -1480,11 +1480,22 @@ class Window(QMainWindow):
     def _invalidate_crossover_stage(self):
         self.crossover_solution = None
         self.eq_solution = None
+        # The crossover shape and active passband affect the recommended
+        # target level. A previous confirmation is therefore no longer valid.
+        self.target_level_confirmed = False
+        self.recommended_target_level = None
         if hasattr(self, "autoeq_run_button"):
             self.autoeq_run_button.setEnabled(False)
+            self.cross_run_button.setEnabled(False)
             self.cross_run_button.setText("Рассчитать акустический кроссовер")
             self.autoeq_run_button.setText("3. Выполнить AutoEQ")
-            self.cross_status.setText("Параметры кроссовера изменены. Пересчитайте кроссовер.")
+            self.recommend_level_button.setEnabled(self.eq_measurement is not None)
+            self.confirm_level_button.setEnabled(self.eq_measurement is not None)
+            self.confirm_level_button.setText("Подтвердить уровень цели")
+            self.target_level_status.setText(
+                "Параметры кроссовера изменены. Повторно рассчитайте и подтвердите уровень цели."
+            )
+            self.cross_status.setText("Параметры кроссовера изменены. Пересчитайте уровень цели и кроссовер.")
         self._refresh_navigation()
 
     def _invalidate_eq_stages(self, reason):
