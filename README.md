@@ -99,3 +99,27 @@ Important limits of this first iteration:
 - Supported acoustic target families in the UI are Linkwitz–Riley and Butterworth. Bessel and other alignments are not implemented yet.
 - Null rejection based on multi-position repeatability, advanced regularization, optimizer confidence scoring and direct DSP A10D export remain future work.
 - The optimizer is experimental and requires matched REW comparisons and physical validation in the vehicle before relying on its filters for final tuning.
+
+
+### Acoustic timing reference and impulse-response measurements
+
+The sweep/impulse-response workflow must use a dedicated acoustic reference output, separate from the measurement output. The default reference is the **right channel (R)** routed only to the right reference wideband driver (the right CDT ES-02A in the default car-audio profile). The reference output remains active during every measurement and reproduces the acoustic timing marker. The **left channel (L)** carries the measurement sweep and is routed in the DSP input matrix to the ordinary speaker outputs.
+
+DSP routing for this measurement mode:
+
+- DSP input R → reference-driver output only.
+- DSP input L → all measurement-capable speaker outputs; never route L to the reference-driver output.
+- During an individual-driver measurement, unmute only the selected measurement driver plus the reference driver. Mute every other speaker output in the DSP.
+- To measure the reference driver itself, send its sweep on R (or the documented combined output mode) while all other speaker outputs remain muted.
+- For every other driver, send the sweep on L and the timing marker on R. Keep the reference driver active throughout.
+- Disable DSP noise gates or other signal-dependent muting that could alter the marker or impulse response.
+
+The application should expose the reference output and reference driver as explicit project settings, defaulting to R / right CDT ES-02A, and show the required routing/mute state before each sweep. It must not silently assume that the DSP matrix matches the requested routing: until a supported DSP control protocol exists, the user confirms the routing in the DSP software.
+
+For USB microphones, the sweep engine should support acoustic-reference clock-drift correction using markers before and after the sweep, when the selected measurement method and marker detector support it. The two markers allow estimation and correction of the playback/capture clock-rate mismatch; a single marker only establishes the time origin and does not by itself correct clock drift. The UI must report when drift correction was unavailable or unreliable rather than presenting the resulting timing as fully corrected.
+
+This timing-reference procedure applies to **sweep / impulse-response / phase / delay measurements**, not to MMM. MMM is a long-term magnitude measurement and must not be used to infer impulse timing, phase or group delay. MMM routing remains a separate workflow; its one-driver-at-a-time rule still applies, but it does not need the acoustic timing marker.
+
+The planned alignment analysis should retain each driver's impulse response and timing relative to the same reference. It should support comparing impulse start/peak, polarity and phase around crossover regions, and calculating relative delay suggestions. Delay recommendations must distinguish time alignment from phase alignment: for mid/high drivers evaluate arrival-time alignment and crossover phase; for subwoofer-to-midbass alignment prioritize phase agreement around the crossover rather than assuming physical distance or impulse-start alignment is sufficient.
+
+Reference methodology: [GD Projects — настройка задержек и согласование ФЧХ с USB-микрофоном](https://gdprojects.ru/caraudio-tuning-process-time-alignment-usb/).
