@@ -51,6 +51,26 @@ def test_synthesizer_recovers_lr24_from_flat_acoustic_response(alignment):
     assert all(f.kind == alignment for f in solution.filters)
 
 
+def test_hpf_only_crossover_does_not_create_lpf_or_attenuate_upper_octaves():
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 1800)
+    solution = synthesize_acoustic_crossover(
+        frequencies, np.zeros_like(frequencies), fs,
+        acoustic_frequency_hz=400, acoustic_order=4, alignment="highpass",
+    )
+    assert solution.success
+    assert solution.filters
+    assert all(section.kind == "highpass" for section in solution.filters)
+    response_db = 20 * np.log10(np.maximum(
+        np.abs(cascade_response(solution.filters, frequencies, fs)), 1e-12
+    ))
+    upper_band = (frequencies >= 5000) & (frequencies <= 20000)
+    # A high-pass-only cascade is asymptotically unity above its transition;
+    # it must not behave like a hidden low-pass.
+    assert np.min(response_db[upper_band]) > -0.15
+    assert abs(np.median(response_db[upper_band])) < 0.05
+
+
 def test_bandpass_synthesizer_jointly_fits_hpf_and_lpf():
     fs = 48000
     frequencies = np.geomspace(20, 20000, 1600)
