@@ -201,6 +201,7 @@ class Window(QMainWindow):
         self.selected_speaker_id = None
         self.selected_speaker_name = ""
         self.nav_buttons = []
+        self.capture_lock_active = False
 
         root = QWidget()
         outer = QHBoxLayout(root)
@@ -326,6 +327,8 @@ class Window(QMainWindow):
         }
         for index, button, number, label in self.nav_buttons:
             allowed, reason = self._can_enter_stage(index)
+            if self.capture_lock_active and index in (0, 1):
+                allowed, reason = False, "MMM выполняется: смена проекта и динамика временно заблокирована."
             button.setEnabled(allowed)
             button.setText(f"{number}   {label}" + ("   ✓" if completed.get(index) else ""))
             button.setToolTip("Этап выполнен." if completed.get(index) else (reason or "Открыть раздел"))
@@ -337,6 +340,12 @@ class Window(QMainWindow):
                 if self._can_enter_stage(index)[0]:
                     self.tabs.setCurrentIndex(index)
                     break
+
+    def _set_capture_lock(self, locked):
+        self.capture_lock_active = bool(locked)
+        if hasattr(self, "car_speaker_map"):
+            self.car_speaker_map.setEnabled(not locked)
+        self._refresh_navigation()
 
     def _sync_navigation_selection(self, index):
         for page_index, button, _number, _label in self.nav_buttons:
@@ -403,6 +412,9 @@ class Window(QMainWindow):
         if not clean:
             return
         changed = bool(self.selected_speaker_name and self.selected_speaker_name != clean)
+        if changed and self.capture_lock_active:
+            self.statusBar().showMessage("Смена динамика заблокирована до завершения MMM.")
+            return
         if changed and not preserve_measurement:
             self.eq_measurement = None
             self.last_mmm_payload = None
@@ -687,6 +699,8 @@ class Window(QMainWindow):
         )
 
     def start_mmm(self):
+        if self.capture_lock_active:
+            return
         if not self.project_data:
             QMessageBox.warning(self, "Нет активного проекта", "Сначала создайте или откройте проект на вкладке «Проект».")
             self.tabs.setCurrentIndex(0)
@@ -762,6 +776,7 @@ class Window(QMainWindow):
         self.mmm_worker.result_ready.connect(self.on_mmm_result)
         self.mmm_worker.failed.connect(self.on_mmm_failed)
         self.mmm_worker.finished.connect(self.on_mmm_worker_finished)
+        self._set_capture_lock(True)
         self.mmm_worker.start()
 
     def stop_mmm(self):
@@ -859,6 +874,7 @@ class Window(QMainWindow):
 
     def on_mmm_worker_finished(self):
         worker = self.sender()
+        self._set_capture_lock(False)
         if worker is self.mmm_worker:
             self.mmm_worker = None
         self.mmm_start.setEnabled(True)
@@ -1810,6 +1826,9 @@ class Window(QMainWindow):
         self._refresh_navigation()
 
     def create_new_project(self):
+        if self.capture_lock_active:
+            QMessageBox.information(self, "MMM выполняется", "Дождитесь завершения измерения перед сменой проекта.")
+            return
         name = self.project_name_edit.text().strip()
         if not name:
             QMessageBox.warning(self, "Название проекта не задано", "Введите название проекта.")
@@ -1841,6 +1860,9 @@ class Window(QMainWindow):
             QMessageBox.critical(self, "Не удалось создать проект", str(exc))
 
     def open_existing_project(self):
+        if self.capture_lock_active:
+            QMessageBox.information(self, "MMM выполняется", "Дождитесь завершения измерения перед сменой проекта.")
+            return
         folder = QFileDialog.getExistingDirectory(self, "Открыть проект AwaveSQ", str(Path.home()))
         if not folder:
             return
