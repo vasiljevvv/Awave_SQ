@@ -1307,7 +1307,7 @@ class Window(QMainWindow):
         cl.addWidget(QLabel("Фактически рассчитанные цифровые секции"))
         self.digital_cross_table = QTableWidget(0, 4)
         self.digital_cross_table.setHorizontalHeaderLabels([
-            "№", "Тип секции", "Частота, Hz", "Q"
+            "Цифровой фильтр", "Реализация", "Fc, Hz", "Секций"
         ])
         self.digital_cross_table.verticalHeader().setVisible(False)
         self.digital_cross_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -1897,19 +1897,32 @@ class Window(QMainWindow):
                     self.cross_table.setItem(row, col, QTableWidgetItem(value))
 
             digital_filters = tuple(solution.filters)
-            self.digital_cross_table.setRowCount(max(1, len(digital_filters)))
-            if digital_filters:
-                for row, section in enumerate(digital_filters):
-                    values = (
-                        str(row + 1),
-                        "HPF" if section.kind == "highpass" else "LPF",
-                        f"{section.frequency_hz:.0f}",
-                        f"{section.q:.2f}",
-                    )
+            logical_rows = []
+            family_key = str(self.cross_family.currentData()).strip().lower().replace("-", "").replace(" ", "")
+            for alignment, order, cutoff in enabled:
+                kind = alignment
+                sections = [section for section in digital_filters if section.kind == kind]
+                if not sections:
+                    continue
+                fc_values = [section.frequency_hz for section in sections]
+                fc_text = f"{float(np.mean(fc_values)):.0f}"
+                if family_key in ("linkwitzriley", "lr"):
+                    architecture = f"{len(sections)} biquad, Q=0.707 фикс."
+                else:
+                    architecture = f"{len(sections)} biquad"
+                logical_rows.append((
+                    f"{'HPF' if kind == 'highpass' else 'LPF'} LR{order * 6}"
+                    if family_key in ("linkwitzriley", "lr")
+                    else f"{'HPF' if kind == 'highpass' else 'LPF'} {self.cross_family.currentData()}",
+                    architecture, fc_text, str(len(sections))
+                ))
+            self.digital_cross_table.setRowCount(max(1, len(logical_rows)))
+            if logical_rows:
+                for row, values in enumerate(logical_rows):
                     for col, value in enumerate(values):
                         self.digital_cross_table.setItem(row, col, QTableWidgetItem(value))
             else:
-                values = ("—", "Цифровые секции не требуются", "—", "—")
+                values = ("—", "Фильтры не требуются", "—", "0")
                 for col, value in enumerate(values):
                     self.digital_cross_table.setItem(0, col, QTableWidgetItem(value))
             self.cross_axes.clear()
