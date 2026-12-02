@@ -81,8 +81,11 @@ def compare_post_eq_response(
     measured_relative = measured - float(np.median(measured[measured_ref]))
     target_relative = target - float(np.median(target[target_ref]))
     target_on_f = np.interp(np.log(f), np.log(tf), target_relative)
+    # Apply identical smoothing to the target and measurement so the filter
+    # does not create an artificial residual on an otherwise matching curve.
+    target_smooth = smooth_fractional_octave(f, target_on_f, 12)
     measured_smooth = smooth_fractional_octave(f, measured_relative, 12)
-    residual = target_on_f - measured_smooth
+    residual = target_smooth - measured_smooth
     ranges = ((20.0, 200.0, tolerances_db[0]), (200.0, 10000.0, tolerances_db[1]),
               (10000.0, 20000.0, tolerances_db[2]))
     bands = []
@@ -105,7 +108,7 @@ def compare_post_eq_response(
     return ValidationReport(
         frequencies_hz=f.copy(),
         measured_smoothed_db=measured_smooth,
-        target_db=target_on_f,
+        target_db=target_smooth,
         residual_db=residual,
         bands=tuple(bands),
         passed=all(item["passed"] for item in bands),
