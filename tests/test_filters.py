@@ -50,6 +50,27 @@ def test_synthesizer_recovers_lr24_from_flat_acoustic_response(alignment):
     assert all(f.kind == alignment for f in solution.filters)
 
 
+@pytest.mark.parametrize("alignment", ["lowpass", "highpass"])
+def test_crossover_prediction_preserves_absolute_input_passband_level(alignment):
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 1200)
+    input_level_db = -8.0
+    measured = np.full_like(frequencies, input_level_db)
+    solution = synthesize_acoustic_crossover(
+        frequencies, measured, fs, 400, 4, alignment
+    )
+    assert solution.success
+    if alignment == "highpass":
+        passband = (frequencies >= 800) & (frequencies <= 2000)
+    else:
+        passband = (frequencies >= 60) & (frequencies <= 180)
+    # A unity-passband digital crossover must not silently normalize away
+    # the measured speaker's absolute level.
+    assert np.median(solution.predicted_db[passband]) == pytest.approx(
+        input_level_db, abs=0.15
+    )
+
+
 def test_synthesizer_compensates_existing_natural_rolloff():
     fs = 48000
     frequencies = np.geomspace(20, 20000, 1200)
