@@ -230,7 +230,7 @@ class Window(QMainWindow):
         self.project_brief.setWordWrap(True)
         self.project_brief.setStyleSheet("color:#9eafc0;padding:6px;border-top:1px solid #354354")
         sl.addWidget(self.project_brief)
-        sl.addWidget(QLabel("AwaveSQ 0.8.0-alpha"))
+        sl.addWidget(QLabel("AwaveSQ 0.9.0-alpha"))
         outer.addWidget(side)
 
         self.tabs = QTabWidget()
