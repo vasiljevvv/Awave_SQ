@@ -62,6 +62,91 @@ QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px}
 """
 
 
+def configure_frequency_plot(canvas, axes, readout):
+    """Apply the Awave-style plot and an interactive frequency/level cursor."""
+    old_cid = getattr(canvas, "_frequency_cursor_cid", None)
+    if old_cid is not None:
+        canvas.mpl_disconnect(old_cid)
+
+    axes.set_facecolor("#ffffff")
+    axes.figure.set_facecolor("#f1f3f6")
+    axes.tick_params(axis="both", colors="#465363", labelsize=9)
+    for spine in axes.spines.values():
+        spine.set_color("#aeb9c5")
+        spine.set_linewidth(0.8)
+    axes.grid(True, which="major", color="#cbd3dc", linewidth=0.75, alpha=0.8)
+    axes.grid(True, which="minor", color="#e3e8ed", linewidth=0.45, alpha=0.9)
+    axes.set_axisbelow(True)
+    axes.xaxis.label.set_color("#344252")
+    axes.yaxis.label.set_color("#344252")
+    axes.title.set_color("#263545")
+
+    vertical = axes.axvline(20, color="#68798b", linewidth=0.8, linestyle="--", alpha=0.9, visible=False)
+    horizontal = axes.axhline(0, color="#68798b", linewidth=0.8, linestyle="--", alpha=0.9, visible=False)
+    marker, = axes.plot([], [], marker="o", markersize=5, markerfacecolor="#ffffff",
+                        markeredgecolor="#1769aa", markeredgewidth=1.5, linestyle="None",
+                        zorder=20, visible=False)
+
+    def on_move(event):
+        if event.inaxes is not axes or event.xdata is None or event.ydata is None:
+            vertical.set_visible(False)
+            horizontal.set_visible(False)
+            marker.set_visible(False)
+            readout.setText("Курсор: наведите на график")
+            canvas.draw_idle()
+            return
+        frequency = float(event.xdata)
+        level = float(event.ydata)
+        if frequency <= 0 or not np.isfinite(frequency) or not np.isfinite(level):
+            return
+        vertical.set_xdata([frequency, frequency])
+        horizontal.set_ydata([level, level])
+        vertical.set_visible(True)
+        horizontal.set_visible(True)
+
+        trace_values = []
+        nearest = None
+        nearest_distance = float("inf")
+        for line in axes.lines:
+            if line in (vertical, horizontal, marker) or not line.get_visible():
+                continue
+            label = line.get_label()
+            if not label or label.startswith("_"):
+                continue
+            x = np.asarray(line.get_xdata(), dtype=float)
+            y = np.asarray(line.get_ydata(), dtype=float)
+            valid = np.isfinite(x) & np.isfinite(y) & (x > 0)
+            x, y = x[valid], y[valid]
+            if x.size < 2 or frequency < np.min(x) or frequency > np.max(x):
+                continue
+            order = np.argsort(x)
+            x, y = x[order], y[order]
+            value = float(np.interp(np.log10(frequency), np.log10(x), y))
+            trace_values.append(f"{label}: {value:+.2f} dB")
+            idx = int(np.argmin(np.abs(np.log10(x) - np.log10(frequency))))
+            distance = abs(float(y[idx]) - level)
+            if distance < nearest_distance:
+                nearest_distance = distance
+                nearest = (frequency, value)
+
+        if nearest is not None:
+            marker.set_data([nearest[0]], [nearest[1]])
+            marker.set_visible(True)
+        else:
+            marker.set_visible(False)
+
+        freq_text = f"{frequency:.1f} Hz" if frequency < 1000 else f"{frequency / 1000:.3f} kHz"
+        details = " | ".join(trace_values[:4])
+        readout.setText(
+            f"Курсор: {freq_text}    Уровень: {level:+.2f} dB"
+            + (f"    │    {details}" if details else "")
+        )
+        canvas.draw_idle()
+
+    canvas._frequency_cursor_cid = canvas.mpl_connect("motion_notify_event", on_move)
+    readout.setText("Курсор: наведите на график")
+
+
 class MmmWorker(QThread):
     result_ready = Signal(object)
     failed = Signal(str)
@@ -112,6 +197,7 @@ class Window(QMainWindow):
         sl.addWidget(QLabel("Automotive audio tuning"))
         theme = QComboBox()
         theme.addItems(["Тёмная тема", "Светлая тема"])
+        theme.setCurrentIndex(1)
         theme.currentIndexChanged.connect(self.set_theme)
         sl.addWidget(theme)
         sl.addStretch()
@@ -122,7 +208,7 @@ class Window(QMainWindow):
         outer.addWidget(self.tabs, 1)
         self.setCentralWidget(root)
         self.setStatusBar(QStatusBar())
-        self.setStyleSheet(DARK)
+        self.setStyleSheet(LIGHT)
 
         self.measure_tab()
         self.mic_tab()
@@ -288,7 +374,11 @@ class Window(QMainWindow):
         self.mmm_axes.set_xlim(20, 20000)
         self.mmm_axes.set_xlabel("Частота, Hz")
         self.mmm_axes.set_ylabel("Относительный уровень, dB")
-        self.mmm_axes.grid(True, which="both", alpha=0.25)
+        self.mmm_readout = QLabel("Курсор: наведите на график")
+        self.mmm_readout.setStyleSheet("padding:6px 9px;background:#e8eef5;color:#263545;border:1px solid #c5d0dc;border-radius:4px;font-family:Consolas")
+        layout.addWidget(self.mmm_readout)
+        configure_frequency_plot(self.mmm_canvas, self.mmm_axes, self.mmm_readout)
+        self.mmm_canvas.setMinimumHeight(300)
         layout.addWidget(self.mmm_canvas, 1)
         self.addtab("MMM", w)
 
@@ -394,6 +484,7 @@ class Window(QMainWindow):
         self.mmm_export.setEnabled(True)
         mask = (result.frequencies_hz >= 20) & (result.frequencies_hz <= 20000)
         self.mmm_axes.clear()
+        configure_frequency_plot(self.mmm_canvas, self.mmm_axes, self.mmm_readout)
         self.mmm_axes.semilogx(
             result.frequencies_hz[mask], result.normalized_response_db[mask],
             linewidth=1.0,
@@ -560,7 +651,11 @@ class Window(QMainWindow):
         self.eq_axes.set_xlim(20, 20000)
         self.eq_axes.set_xlabel("Частота, Hz")
         self.eq_axes.set_ylabel("Уровень, dB")
-        self.eq_axes.grid(True, which="both", alpha=0.25)
+        self.eq_readout = QLabel("Курсор: наведите на график")
+        self.eq_readout.setStyleSheet("padding:6px 9px;background:#e8eef5;color:#263545;border:1px solid #c5d0dc;border-radius:4px;font-family:Consolas")
+        layout.addWidget(self.eq_readout)
+        configure_frequency_plot(self.eq_canvas, self.eq_axes, self.eq_readout)
+        self.eq_canvas.setMinimumHeight(300)
         layout.addWidget(self.eq_canvas, 1)
         self.addtab("1. Цель", w)
 
@@ -616,7 +711,11 @@ class Window(QMainWindow):
         self.cross_axes.set_xlim(20, 20000)
         self.cross_axes.set_xlabel("Частота, Hz")
         self.cross_axes.set_ylabel("Уровень, dB")
-        self.cross_axes.grid(True, which="both", alpha=0.25)
+        self.cross_readout = QLabel("Курсор: наведите на график")
+        self.cross_readout.setStyleSheet("padding:6px 9px;background:#e8eef5;color:#263545;border:1px solid #c5d0dc;border-radius:4px;font-family:Consolas")
+        cl.addWidget(self.cross_readout)
+        configure_frequency_plot(self.cross_canvas, self.cross_axes, self.cross_readout)
+        self.cross_canvas.setMinimumHeight(300)
         cl.addWidget(self.cross_canvas, 1)
         self.cross_table = QTableWidget(8, 4)
         self.cross_table.setHorizontalHeaderLabels(["№", "Цифровой фильтр", "Частота, Hz", "Q"])
@@ -799,6 +898,7 @@ class Window(QMainWindow):
             target = target_shape + level
             mask = (frequencies >= 20) & (frequencies <= min(20000, sample_rate / 2))
             self.eq_axes.clear()
+            configure_frequency_plot(self.eq_canvas, self.eq_axes, self.eq_readout)
             self.eq_axes.semilogx(frequencies[mask], measured[mask], label="Исходное измерение")
             self.eq_axes.semilogx(frequencies[mask], target[mask], label="Целевая кривая")
             self.eq_axes.set_xlim(20, min(20000, sample_rate / 2))
@@ -859,6 +959,7 @@ class Window(QMainWindow):
                     self.peq.setItem(row, col, QTableWidgetItem(value))
 
             self.eq_axes.clear()
+            configure_frequency_plot(self.eq_canvas, self.eq_axes, self.eq_readout)
             mask = (frequencies >= 20) & (frequencies <= min(20000, sample_rate / 2))
             self.eq_axes.semilogx(frequencies[mask], measured[mask], label="Исходная АЧХ")
             self.eq_axes.semilogx(frequencies[mask], post_crossover[mask], label="После кроссовера")
@@ -919,6 +1020,7 @@ class Window(QMainWindow):
                 for col, value in enumerate(values):
                     self.cross_table.setItem(row, col, QTableWidgetItem(value))
             self.cross_axes.clear()
+            configure_frequency_plot(self.cross_canvas, self.cross_axes, self.cross_readout)
             mask = (frequencies >= 20) & (frequencies <= 20000)
             self.cross_axes.semilogx(frequencies[mask], measured[mask], label="Измерение")
             self.cross_axes.semilogx(
