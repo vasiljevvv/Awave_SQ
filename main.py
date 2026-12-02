@@ -30,7 +30,7 @@ from awavesq.validation import compare_post_eq_response, reoptimize_from_validat
 DARK = """
 QMainWindow,QWidget{background:#151a21;color:#e7edf5;font-family:'Segoe UI';font-size:9pt}
 QFrame#side{background:#10151b}
-QPushButton{background:#293746;color:#f4f7fb;border:1px solid #506174;border-radius:6px;padding:6px 9px;font-weight:600;min-height:18px}
+QPushButton{background:#293746;color:#f4f7fb;border:1px solid #506174;border-radius:6px;padding:4px 7px;font-weight:600;min-height:16px}
 QPushButton:hover{background:#35485c;border-color:#7890a8}
 QPushButton:pressed{background:#101820;border:2px solid #68a8e8;padding-top:10px;padding-bottom:8px}
 QPushButton:focus{border:2px solid #68a8e8}
@@ -40,7 +40,7 @@ QPushButton[role="primary"]:hover{background:#2180c8}
 QPushButton[role="primary"]:pressed{background:#0d4778;border:2px solid #8ccaff}
 QPushButton[role="danger"]{background:#71363a;border:1px solid #a34d54}
 QPushButton[role="danger"]:pressed{background:#482126}
-QComboBox,QSpinBox,QDoubleSpinBox,QLineEdit{background:#202a35;color:#e7edf5;padding:5px;min-height:22px;border:1px solid #3a4655;border-radius:5px}
+QComboBox,QSpinBox,QDoubleSpinBox,QLineEdit{background:#202a35;color:#e7edf5;padding:3px 5px;min-height:19px;border:1px solid #3a4655;border-radius:5px}
 QTableWidget{background:#1b232d;gridline-color:#354252}
 QPushButton[nav="true"]{text-align:left;background:#1a2531;border:1px solid #344556;padding:8px 9px;min-height:24px;color:#c7d4e0}
 QPushButton[nav="true"]:checked{background:#123d5e;border:1px solid #36a9e8;color:#ffffff}
@@ -48,7 +48,7 @@ QPushButton[nav="true"]:disabled{background:#171e27;color:#647384;border-color:#
 QTabWidget::pane{border:1px solid #2b3a49;border-radius:8px;background:#151d27}
 QScrollArea{border:0;background:transparent}
 QHeaderView::section{background:#293543;padding:7px}
-QGroupBox{border:1px solid #3a4655;border-radius:8px;margin-top:12px;padding:10px;font-weight:600}
+QGroupBox{border:1px solid #3a4655;border-radius:8px;margin-top:9px;padding:7px;font-weight:600}
 QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px}
 """
 LIGHT = """
@@ -223,8 +223,8 @@ class Window(QMainWindow):
 
         root = QWidget()
         outer = QHBoxLayout(root)
-        outer.setContentsMargins(8, 8, 8, 8)
-        outer.setSpacing(8)
+        outer.setContentsMargins(6, 6, 6, 6)
+        outer.setSpacing(6)
         side = QFrame()
         side.setObjectName("side")
         side.setMinimumWidth(175)
@@ -260,11 +260,18 @@ class Window(QMainWindow):
         side_scroll.setWidget(side)
         outer.addWidget(side_scroll)
 
+        workspace = QWidget()
+        workspace_layout = QHBoxLayout(workspace)
+        workspace_layout.setContentsMargins(0, 0, 0, 0)
+        workspace_layout.setSpacing(7)
         self.tabs = QTabWidget()
         self.tabs.tabBar().hide()
         self.tabs.setDocumentMode(True)
         self.tabs.currentChanged.connect(self._sync_navigation_selection)
-        outer.addWidget(self.tabs, 1)
+        workspace_layout.addWidget(self.tabs, 5)
+        self._build_frequency_panel()
+        workspace_layout.addWidget(self.frequency_panel, 4)
+        outer.addWidget(workspace, 1)
         self.setCentralWidget(root)
         self.setStatusBar(QStatusBar())
         self.setStyleSheet(DARK)
@@ -297,7 +304,106 @@ class Window(QMainWindow):
                 available.y() + max(0, (available.height() - height) // 2),
             )
 
+    def _build_frequency_panel(self):
+        """Create one persistent frequency-response plot shared by all workflow stages."""
+        self.frequency_panel = QFrame()
+        self.frequency_panel.setObjectName("frequencyPanel")
+        panel_layout = QVBoxLayout(self.frequency_panel)
+        panel_layout.setContentsMargins(7, 7, 7, 7)
+        panel_layout.setSpacing(4)
+        heading = QLabel("СВОДНАЯ АЧХ — ТЕКУЩИЙ ДИНАМИК")
+        heading.setStyleSheet("font-size:11pt;font-weight:700")
+        panel_layout.addWidget(heading)
+        self.frequency_stage_status = QLabel("Ожидается исходное измерение")
+        self.frequency_stage_status.setWordWrap(True)
+        panel_layout.addWidget(self.frequency_stage_status)
+        self.frequency_figure = Figure(figsize=(5.2, 4.0), tight_layout=True)
+        self.frequency_canvas = FigureCanvasQTAgg(self.frequency_figure)
+        self.frequency_axes = self.frequency_figure.add_subplot(111)
+        self.frequency_axes.set_xscale("log")
+        self.frequency_axes.set_xlim(20, 20000)
+        self.frequency_axes.set_xlabel("Частота, Hz")
+        self.frequency_axes.set_ylabel("Относительный уровень, dB")
+        self.frequency_readout = QLabel("Курсор: наведите на график")
+        self.frequency_readout.setStyleSheet(
+            "padding:3px 5px;background:#e8eef5;color:#263545;border:1px solid #c5d0dc;"
+            "border-radius:4px;font-family:Consolas;font-size:8pt"
+        )
+        panel_layout.addWidget(self.frequency_readout)
+        configure_frequency_plot(self.frequency_canvas, self.frequency_axes, self.frequency_readout)
+        self.frequency_canvas.setMinimumWidth(320)
+        self.frequency_canvas.setMinimumHeight(280)
+        panel_layout.addWidget(self.frequency_canvas, 1)
+        legend = QLabel(
+            '<span style="color:#e55353">━━ Исходная АЧХ</span> &nbsp; '
+            '<span style="color:#d5a51f">━━ После кроссовера</span><br>'
+            '<span style="color:#239b55">━━ После AutoEQ</span>'
+        )
+        legend.setStyleSheet("font-size:8pt;padding:2px")
+        panel_layout.addWidget(legend)
+        self.frequency_panel.setMinimumWidth(340)
+        self.frequency_panel.setMaximumWidth(620)
+
+    def refresh_frequency_plot(self):
+        """Overlay source, crossover and AutoEQ responses in the single shared plot."""
+        if not hasattr(self, "frequency_axes"):
+            return
+        axes = self.frequency_axes
+        axes.clear()
+        configure_frequency_plot(self.frequency_canvas, axes, self.frequency_readout)
+        plotted = 0
+        if self.eq_measurement is not None:
+            frequencies, response, _source = self.eq_measurement
+            f = np.asarray(frequencies, dtype=float)
+            y = np.asarray(response, dtype=float)
+            mask = np.isfinite(f) & np.isfinite(y) & (f >= 20.0) & (f <= 20000.0)
+            if np.count_nonzero(mask) >= 2:
+                axes.semilogx(f[mask], y[mask], color="#e55353", linewidth=1.5,
+                              label="Исходная АЧХ", zorder=3)
+                plotted += 1
+        if self.crossover_solution is not None:
+            f = np.asarray(self.crossover_solution.frequencies_hz, dtype=float)
+            y = np.asarray(self.crossover_solution.predicted_db, dtype=float)
+            mask = np.isfinite(f) & np.isfinite(y) & (f >= 20.0) & (f <= 20000.0)
+            if np.count_nonzero(mask) >= 2:
+                axes.semilogx(f[mask], y[mask], color="#d5a51f", linewidth=1.65,
+                              label="После кроссовера", zorder=4)
+                plotted += 1
+        if self.eq_solution is not None:
+            f = np.asarray(self.eq_solution.frequencies_hz, dtype=float)
+            y = np.asarray(self.eq_solution.predicted_db, dtype=float)
+            mask = np.isfinite(f) & np.isfinite(y) & (f >= 20.0) & (f <= 20000.0)
+            if np.count_nonzero(mask) >= 2:
+                axes.semilogx(f[mask], y[mask], color="#239b55", linewidth=1.9,
+                              label="После AutoEQ", zorder=5)
+                plotted += 1
+        axes.set_xlim(20.0, 20000.0)
+        axes.set_xlabel("Частота, Hz")
+        axes.set_ylabel("Относительный уровень, dB")
+        axes.grid(True, which="major", alpha=0.35)
+        axes.grid(True, which="minor", alpha=0.12)
+        if plotted:
+            axes.legend(loc="best", fontsize=8, framealpha=0.85)
+        else:
+            axes.text(0.5, 0.5, "Выполните MMM или импортируйте REW",
+                      transform=axes.transAxes, ha="center", va="center",
+                      color="#697887", fontsize=10)
+        if self.eq_solution is not None:
+            stage = "Этапы завершены: исходная → кроссовер → AutoEQ"
+        elif self.crossover_solution is not None:
+            stage = "Этап 2/3: исходная АЧХ + результат кроссовера"
+        elif self.eq_measurement is not None:
+            stage = "Этап 1/3: исходная измеренная АЧХ"
+        else:
+            stage = "Ожидается исходное измерение"
+        self.frequency_stage_status.setText(stage)
+        self.frequency_canvas.draw_idle()
+
     def addtab(self, title, widget):
+        page_layout = widget.layout()
+        if page_layout is not None:
+            page_layout.setContentsMargins(8, 6, 8, 6)
+            page_layout.setSpacing(4)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -599,9 +705,7 @@ class Window(QMainWindow):
             self.last_mmm_context = None
             if hasattr(self, "mmm_export"):
                 self.mmm_export.setEnabled(False)
-            if hasattr(self, "mmm_axes"):
-                self.mmm_axes.clear()
-                self.mmm_canvas.draw_idle()
+            self.refresh_frequency_plot()
             if hasattr(self, "mmm_status"):
                 self.mmm_status.setText("Выбран другой динамик. Выполните новое MMM или импортируйте REW-файл.")
             if hasattr(self, "eq_source_status"):
@@ -658,6 +762,7 @@ class Window(QMainWindow):
         if hasattr(self, "vehicle_next_button"):
             self.vehicle_next_button.setEnabled(bool(self.project_data))
         self._refresh_navigation()
+        self.refresh_frequency_plot()
         if navigate:
             self.start_selected_speaker_work()
 
@@ -881,19 +986,6 @@ class Window(QMainWindow):
         self.mmm_status.setWordWrap(True)
         layout.addWidget(self.mmm_status)
 
-        self.mmm_figure = Figure(figsize=(8, 4), tight_layout=True)
-        self.mmm_canvas = FigureCanvasQTAgg(self.mmm_figure)
-        self.mmm_axes = self.mmm_figure.add_subplot(111)
-        self.mmm_axes.set_xscale("log")
-        self.mmm_axes.set_xlim(20, 20000)
-        self.mmm_axes.set_xlabel("Частота, Hz")
-        self.mmm_axes.set_ylabel("Относительный уровень, dB")
-        self.mmm_readout = QLabel("Курсор: наведите на график")
-        self.mmm_readout.setStyleSheet("padding:6px 9px;background:#e8eef5;color:#263545;border:1px solid #c5d0dc;border-radius:4px;font-family:Consolas")
-        layout.addWidget(self.mmm_readout)
-        configure_frequency_plot(self.mmm_canvas, self.mmm_axes, self.mmm_readout)
-        self.mmm_canvas.setMinimumHeight(300)
-        layout.addWidget(self.mmm_canvas, 1)
         self.addtab("04 Измерение", w)
 
     def set_mmm_preset(self, index):
@@ -996,8 +1088,6 @@ class Window(QMainWindow):
         else:
             self.validation_status.setText("Выполняется независимое контрольное MMM. Не меняйте громкость, DSP-маршрут и настройки микрофона.")
             self.validation_measure_button.setEnabled(False)
-        self.mmm_axes.clear()
-        self.mmm_canvas.draw_idle()
         self.mmm_start.setEnabled(False)
         self.mmm_start.setText("MMM выполняется…")
         self.mmm_stop.setEnabled(True)
@@ -1041,6 +1131,7 @@ class Window(QMainWindow):
             )
             self._save_current_speaker_state()
             self._invalidate_eq_stages("Получено новое измерение MMM")
+            self.refresh_frequency_plot()
             if hasattr(self, "eq_source_status"):
                 self.eq_source_status.setText(f"Источник АЧХ: MMM — {driver_name}")
             if hasattr(self, "crossover_source_status"):
@@ -1059,23 +1150,6 @@ class Window(QMainWindow):
             self.statusBar().showMessage(f"Измерение сохранено, но журнал проекта не обновлён: {exc}")
         self.mmm_export.setEnabled(True)
         self._refresh_navigation()
-        mask = (result.frequencies_hz >= 20) & (result.frequencies_hz <= 20000)
-        self.mmm_axes.clear()
-        configure_frequency_plot(self.mmm_canvas, self.mmm_axes, self.mmm_readout)
-        self.mmm_axes.semilogx(
-            result.frequencies_hz[mask], result.normalized_response_db[mask],
-            linewidth=1.2, label="Измеренная АЧХ MMM",
-        )
-        self.mmm_axes.legend(loc="best")
-        self.mmm_axes.set_xlim(20, 20000)
-        self.mmm_axes.set_xlabel("Частота, Hz")
-        self.mmm_axes.set_ylabel("Относительный уровень, dB")
-        self.mmm_axes.set_title(
-            f"MMM — нормировка по рабочей полосе "
-            f"{result.normalization_band_hz[0]:.0f}–{result.normalization_band_hz[1]:.0f} Hz"
-        )
-        self.mmm_axes.grid(True, which="both", alpha=0.25)
-        self.mmm_canvas.draw()
         warnings = "; ".join(result.callback_warnings) if result.callback_warnings else "нет"
         calibration_used = self.mmm_calibration_used
         clipping_warning = (
@@ -1233,20 +1307,6 @@ class Window(QMainWindow):
         self.eq_status = QLabel("Расчёт ещё не выполнялся.")
         self.eq_status.setWordWrap(True)
         layout.addWidget(self.eq_status)
-        self.eq_figure = Figure(figsize=(8, 2.5), tight_layout=True)
-        self.eq_canvas = FigureCanvasQTAgg(self.eq_figure)
-        self.eq_axes = self.eq_figure.add_subplot(111)
-        self.eq_axes.set_xscale("log")
-        self.eq_axes.set_xlim(20, 20000)
-        self.eq_axes.set_xlabel("Частота, Hz")
-        self.eq_axes.set_ylabel("Уровень, dB")
-        self.eq_readout = QLabel("Курсор: наведите на график")
-        self.eq_readout.setStyleSheet("padding:6px 9px;background:#e8eef5;color:#263545;border:1px solid #c5d0dc;border-radius:4px;font-family:Consolas")
-        layout.addWidget(self.eq_readout)
-        configure_frequency_plot(self.eq_canvas, self.eq_axes, self.eq_readout)
-        self.eq_canvas.setMinimumHeight(235)
-        layout.addWidget(self.eq_canvas, 1)
-
         cross = QWidget()
         cl = QVBoxLayout(cross)
         cl.setContentsMargins(10, 8, 10, 8)
@@ -1327,19 +1387,6 @@ class Window(QMainWindow):
         self.cross_status = QLabel("Расчёт кроссовера ещё не выполнялся.")
         self.cross_status.setWordWrap(True)
         cl.addWidget(self.cross_status)
-        self.cross_figure = Figure(figsize=(8, 2.5), tight_layout=True)
-        self.cross_canvas = FigureCanvasQTAgg(self.cross_figure)
-        self.cross_axes = self.cross_figure.add_subplot(111)
-        self.cross_axes.set_xscale("log")
-        self.cross_axes.set_xlim(20, 20000)
-        self.cross_axes.set_xlabel("Частота, Hz")
-        self.cross_axes.set_ylabel("Уровень, dB")
-        self.cross_readout = QLabel("Курсор: наведите на график")
-        self.cross_readout.setStyleSheet("padding:6px 9px;background:#e8eef5;color:#263545;border:1px solid #c5d0dc;border-radius:4px;font-family:Consolas")
-        cl.addWidget(self.cross_readout)
-        configure_frequency_plot(self.cross_canvas, self.cross_axes, self.cross_readout)
-        self.cross_canvas.setMinimumHeight(235)
-        cl.addWidget(self.cross_canvas, 1)
         cl.addWidget(QLabel("Заданная акустическая цель"))
         self.cross_table = QTableWidget(1, 4)
         self.cross_table.setHorizontalHeaderLabels([
@@ -1632,6 +1679,7 @@ class Window(QMainWindow):
             self.target_level_status.setText(
                 f"{reason}. Рассчитайте и подтвердите уровень целевой кривой."
             )
+        self.refresh_frequency_plot()
         self._refresh_navigation()
 
     def recommend_target_level(self):
@@ -1693,32 +1741,8 @@ class Window(QMainWindow):
             QMessageBox.warning(self, "Ошибка подтверждения уровня", str(exc))
 
     def _preview_eq_plot(self):
-        """Show raw measured response and the target before crossover design."""
-        if self.eq_measurement is None or not hasattr(self, "target_level_db"):
-            return
-        try:
-            frequencies, measured, target_shape, sample_rate, _source_name = self._eq_data()
-            if self.target_level_mode.currentData() == "manual":
-                level = float(self.target_level_db.value())
-            elif self.recommended_target_level is not None:
-                level = float(self.recommended_target_level)
-            else:
-                level = 0.0
-            target = target_shape + level
-            mask = (frequencies >= 20) & (frequencies <= min(20000, sample_rate / 2))
-            self.eq_axes.clear()
-            configure_frequency_plot(self.eq_canvas, self.eq_axes, self.eq_readout)
-            self.eq_axes.semilogx(frequencies[mask], measured[mask], label="Исходное измерение")
-            self.eq_axes.semilogx(frequencies[mask], target[mask], label="Целевая кривая (зафиксированный уровень)")
-            self.eq_axes.set_xlim(20, min(20000, sample_rate / 2))
-            self.eq_axes.set_xlabel("Частота, Hz")
-            self.eq_axes.set_ylabel("Уровень, dB")
-            self.eq_axes.grid(True, which="major", alpha=0.35)
-            self.eq_axes.grid(True, which="minor", alpha=0.12)
-            self.eq_axes.legend(loc="best")
-            self.eq_canvas.draw()
-        except Exception:
-            return
+        """Refresh the shared frequency-response plot."""
+        self.refresh_frequency_plot()
 
     def run_autoeq(self):
         # A failed rerun must never leave a stale prior solution visible or valid.
@@ -1793,6 +1817,7 @@ class Window(QMainWindow):
                     "и не будет отмечен как завершённый. Подробности: " + solution.message
                 )
             self.eq_solution = solution
+            self.refresh_frequency_plot()
             self.peq.setRowCount(31)
             for row in range(31):
                 if row < len(solution.filters):
@@ -1804,21 +1829,6 @@ class Window(QMainWindow):
                 for col, value in enumerate(values):
                     self.peq.setItem(row, col, QTableWidgetItem(value))
 
-            self.eq_axes.clear()
-            configure_frequency_plot(self.eq_canvas, self.eq_axes, self.eq_readout)
-            mask = (frequencies >= 20) & (frequencies <= min(20000, sample_rate / 2))
-            self.eq_axes.semilogx(frequencies[mask], measured[mask], label="Исходная АЧХ")
-            self.eq_axes.semilogx(frequencies[mask], post_crossover[mask], label="После кроссовера")
-            self.eq_axes.semilogx(frequencies[mask], target[mask], label="Целевая кривая")
-            self.eq_axes.semilogx(solution.frequencies_hz[mask], solution.predicted_db[mask],
-                                  label="После AutoEQ", linewidth=2.0)
-            self.eq_axes.set_xlim(20, min(20000, sample_rate / 2))
-            self.eq_axes.set_xlabel("Частота, Hz")
-            self.eq_axes.set_ylabel("Уровень, dB")
-            self.eq_axes.grid(True, which="major", alpha=0.35)
-            self.eq_axes.grid(True, which="minor", alpha=0.12)
-            self.eq_axes.legend(loc="best")
-            self.eq_canvas.draw()
             self.autoeq_run_button.setText("✓ AutoEQ рассчитан")
             self.autoeq_run_button.setEnabled(True)
             crossover_note = (
@@ -1980,6 +1990,7 @@ class Window(QMainWindow):
                     ))
 
             self.crossover_solution = solution
+            self.refresh_frequency_plot()
             self.autoeq_run_button.setEnabled(True)
             self.cross_table.setRowCount(len(rows))
             for row, values in enumerate(rows):
@@ -2015,30 +2026,6 @@ class Window(QMainWindow):
                 values = ("—", "Фильтры не требуются", "—", "0")
                 for col, value in enumerate(values):
                     self.digital_cross_table.setItem(0, col, QTableWidgetItem(value))
-            self.cross_axes.clear()
-            configure_frequency_plot(self.cross_canvas, self.cross_axes, self.cross_readout)
-            mask = (frequencies >= 20) & (frequencies <= 20000)
-            self.cross_axes.semilogx(frequencies[mask], measured[mask], label="Измерение")
-            if solution.alignment != "bypass":
-                self.cross_axes.semilogx(
-                    solution.frequencies_hz[mask], solution.target_db[mask],
-                    label="Целевая характеристика фильтра(ов)"
-                )
-                self.cross_axes.semilogx(
-                    solution.frequencies_hz[mask], solution.predicted_db[mask],
-                    label="После выбранных фильтров"
-                )
-            else:
-                self.cross_axes.semilogx(
-                    solution.frequencies_hz[mask], solution.predicted_db[mask],
-                    label="Без HPF и LPF", linestyle="--"
-                )
-            self.cross_axes.set_xlim(20, 20000)
-            self.cross_axes.set_xlabel("Частота, Hz")
-            self.cross_axes.set_ylabel("Уровень, dB")
-            self.cross_axes.grid(True, which="both", alpha=0.25)
-            self.cross_axes.legend()
-            self.cross_canvas.draw()
             self.cross_run_button.setText("✓ Кроссовер рассчитан")
             self.cross_run_button.setEnabled(True)
             active_names = []
@@ -2178,23 +2165,6 @@ class Window(QMainWindow):
                 self.project_data["project_dir"] = str(project_dir)
             except Exception as history_error:
                 self.statusBar().showMessage(f"Контроль выполнен, но история не записана: {history_error}")
-            self.validation_axes.clear()
-            configure_frequency_plot(self.validation_canvas, self.validation_axes, self.validation_readout)
-            mask = (report.frequencies_hz >= active_band[0]) & (report.frequencies_hz <= active_band[1])
-            self.validation_axes.semilogx(report.frequencies_hz[mask], report.target_db[mask], label="Зафиксированная цель", linewidth=2)
-            self.validation_axes.semilogx(report.frequencies_hz[mask], report.measured_smoothed_db[mask], label="Контрольный MMM, 1/12 октавы")
-            mid_mask = mask & (report.frequencies_hz >= 200.0) & (report.frequencies_hz <= 10000.0)
-            if np.count_nonzero(mid_mask) > 2:
-                self.validation_axes.fill_between(
-                    report.frequencies_hz[mid_mask], report.target_db[mid_mask] - 1.0,
-                    report.target_db[mid_mask] + 1.0, alpha=0.10, label="±1 dB (200 Hz–10 kHz)"
-                )
-            self.validation_axes.set_xlim(active_band[0], active_band[1])
-            self.validation_axes.set_xlabel("Частота, Hz")
-            self.validation_axes.set_ylabel("Уровень, dB")
-            self.validation_axes.grid(True, which="both", alpha=0.25)
-            self.validation_axes.legend(loc="best")
-            self.validation_canvas.draw()
             details = []
             for band in report.bands:
                 lo, hi = band["range_hz"]
@@ -2252,6 +2222,7 @@ class Window(QMainWindow):
             if not solution.success:
                 raise RuntimeError("Оптимизатор не подтвердил сходимость: " + solution.message)
             self.eq_solution = solution
+            self.refresh_frequency_plot()
             self.peq.setRowCount(31)
             for row in range(31):
                 section = solution.filters[row] if row < len(solution.filters) else None
@@ -2299,15 +2270,6 @@ class Window(QMainWindow):
         self.validation_correct_button.setEnabled(False)
         self.validation_correct_button.clicked.connect(self.reoptimize_peq_from_validation)
         layout.addWidget(self.validation_correct_button)
-        self.validation_figure = Figure(figsize=(8, 3.0), tight_layout=True)
-        self.validation_canvas = FigureCanvasQTAgg(self.validation_figure)
-        self.validation_axes = self.validation_figure.add_subplot(111)
-        self.validation_axes.set_xscale("log")
-        self.validation_readout = QLabel("Курсор: наведите на график")
-        layout.addWidget(self.validation_readout)
-        configure_frequency_plot(self.validation_canvas, self.validation_axes, self.validation_readout)
-        self.validation_canvas.setMinimumHeight(260)
-        layout.addWidget(self.validation_canvas, 1)
         note = QLabel(
             "Анализ формы АЧХ: сглаживание 1/12 октавы; 20–200 Hz ±1,5 dB; 200 Hz–10 kHz ±1 dB; "
             "10–20 kHz ±1,5 dB. Ошибка оценивается по 95-му процентилю, а не по единичному узкому пику. "
