@@ -42,7 +42,7 @@ This is an early measurement build. MMM capture is implemented as an experimenta
 
 - Logarithmic sweep and acoustic timing-reference detection.
 - Impulse response, phase, group delay and delay alignment.
-- Persistent measurement history and full cross-band acoustic summation analysis.
+- Persistent measurement-history browser, project/session editing and full cross-band acoustic summation analysis.
 - Awave A10D export and AEC diagnostics UI.
 
 The planned sweep timing reference is the right CDT ES-02A, using an REW-style acoustic reference signal before each measurement sweep.
