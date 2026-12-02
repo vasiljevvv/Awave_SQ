@@ -937,6 +937,12 @@ class Window(QMainWindow):
             )
             return
         calibration = self.calibrations.get(self.orientation.currentText())
+        if validation_mode and calibration is None:
+            QMessageBox.warning(
+                self, "Для контроля нужна калибровка",
+                "Контрольное MMM требует загруженного калибровочного файла для выбранной ориентации микрофона."
+            )
+            return
         if calibration is None:
             answer = QMessageBox.question(
                 self, "Нет калибровки",
@@ -2078,6 +2084,8 @@ class Window(QMainWindow):
 
     def _process_validation_result(self, result, wav_path, csv_path):
         try:
+            if result.input_peak >= 0.999:
+                raise RuntimeError("Входной сигнал клиппирует. Уменьшите уровень и повторите MMM; такой контроль не принимается.")
             if self.eq_solution is None or self.crossover_solution is None:
                 raise RuntimeError("Расчёт AutoEQ или кроссовера был изменён. Контрольный результат не принят.")
             active_band = self._effective_eq_band(int(result.sample_rate))
@@ -2088,21 +2096,41 @@ class Window(QMainWindow):
             )
             self.validation_report = report
             self.validation_payload = (result.frequencies_hz.copy(), result.normalized_response_db.copy())
-            self.validation_iterations.append({
+            history_item = {
                 "created_at": datetime.now().astimezone().isoformat(),
+                "speaker_id": self.selected_speaker_id,
+                "speaker_name": self.selected_speaker_name,
                 "wav_file": str(wav_path), "csv_file": str(csv_path),
                 "passed": report.passed,
                 "bands": [dict(item) for item in report.bands],
-            })
+                "smoothing": report.smoothing,
+            }
+            self.validation_iterations.append(history_item)
+            try:
+                import json
+                project_dir = Path(self.project_data["project_dir"])
+                manifest_path = project_dir / "awavesq-project.json"
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                validation_history = manifest.setdefault("validation_history", {})
+                speaker_history = validation_history.setdefault(self.selected_speaker_id, [])
+                speaker_history.append(history_item)
+                validation_history[self.selected_speaker_id] = speaker_history[-50:]
+                write_project_manifest(project_dir, manifest)
+                self.project_data.update(manifest)
+                self.project_data["project_dir"] = str(project_dir)
+            except Exception as history_error:
+                self.statusBar().showMessage(f"Контроль выполнен, но история не записана: {history_error}")
             self.validation_axes.clear()
             configure_frequency_plot(self.validation_canvas, self.validation_axes, self.validation_readout)
             mask = (report.frequencies_hz >= active_band[0]) & (report.frequencies_hz <= active_band[1])
             self.validation_axes.semilogx(report.frequencies_hz[mask], report.target_db[mask], label="Зафиксированная цель", linewidth=2)
             self.validation_axes.semilogx(report.frequencies_hz[mask], report.measured_smoothed_db[mask], label="Контрольный MMM, 1/12 октавы")
-            self.validation_axes.fill_between(
-                report.frequencies_hz[mask], report.target_db[mask] - 1.0,
-                report.target_db[mask] + 1.0, alpha=0.10, label="±1 dB (средняя полоса)"
-            )
+            mid_mask = mask & (report.frequencies_hz >= 200.0) & (report.frequencies_hz <= 10000.0)
+            if np.count_nonzero(mid_mask) > 2:
+                self.validation_axes.fill_between(
+                    report.frequencies_hz[mid_mask], report.target_db[mid_mask] - 1.0,
+                    report.target_db[mid_mask] + 1.0, alpha=0.10, label="±1 dB (200 Hz–10 kHz)"
+                )
             self.validation_axes.set_xlim(active_band[0], active_band[1])
             self.validation_axes.set_xlabel("Частота, Hz")
             self.validation_axes.set_ylabel("Уровень, dB")
