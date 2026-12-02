@@ -527,7 +527,8 @@ class Window(QMainWindow):
             self.crossover_source_status.setText("Источник АЧХ: последнее измерение MMM")
         self.last_mmm_context = dict(self.pending_mmm_context or {})
         try:
-            add_measurement(self.project_data["project_dir"], {
+            measurement_project = self.last_mmm_context.get("project_dir") or self.project_data["project_dir"]
+            add_measurement(measurement_project, {
                 "mode": "MMM", "created_at": self.last_mmm_context.get("measurement_started_at"),
                 "driver": self.last_mmm_context.get("driver_type"),
                 "wav_file": str(wav_path), "csv_file": str(csv_path),
@@ -576,7 +577,7 @@ class Window(QMainWindow):
         default_name = f"AwaveSQ_MMM_REW_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
         destination, _ = QFileDialog.getSaveFileName(
             self, "Экспорт измерения для REW",
-            str(Path(self.project_data["project_dir"]) / "Exports" / default_name),
+            str(Path((self.last_mmm_context or {}).get("project_dir") or self.project_data["project_dir"]) / "Exports" / default_name),
             "Архив REW comparison (*.zip)",
         )
         if not destination:
