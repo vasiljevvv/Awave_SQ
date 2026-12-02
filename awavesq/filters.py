@@ -51,6 +51,8 @@ class CrossoverSolution:
     error_rms_db: float
     success: bool
     message: str
+    highpass_order: int | None = None
+    lowpass_order: int | None = None
 
 
 def _validate_design(sample_rate: int, frequency_hz: float, q: float) -> None:
@@ -402,6 +404,8 @@ def synthesize_acoustic_crossover(
         error_rms_db=rms,
         success=fit_success,
         message=fit_message,
+        highpass_order=acoustic_order if alignment == "highpass" else None,
+        lowpass_order=acoustic_order if alignment == "lowpass" else None,
     )
 
 
@@ -598,6 +602,8 @@ def synthesize_acoustic_bandpass(
         error_rms_db=rms,
         success=fit_success,
         message=fit_message,
+        highpass_order=highpass_order,
+        lowpass_order=lowpass_order,
     )
 
 
@@ -701,6 +707,8 @@ def auto_select_acoustic_crossover(
                 "на локальной октаве. Это выше допустимого порога 3 dB; "
                 "автоматически принимать фильтр нельзя."
             ),
+            highpass_order=best.highpass_order,
+            lowpass_order=best.lowpass_order,
         )
     family_summary = best.acoustic_family
     if hpf_enabled and lpf_enabled:
@@ -724,4 +732,6 @@ def auto_select_acoustic_crossover(
         error_rms_db=best.error_rms_db,
         success=True,
         message=summary + f" Локальная ошибка RMS: {best.error_rms_db:.2f} dB.",
+        highpass_order=best.highpass_order,
+        lowpass_order=best.lowpass_order,
     )
