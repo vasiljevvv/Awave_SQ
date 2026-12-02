@@ -16,7 +16,7 @@ from matplotlib.figure import Figure
 from awavesq.audio import capture_input_test, list_input_devices
 from awavesq.autoeq import effective_eq_band, optimize_peq
 from awavesq.curves import interpolate_response, load_frequency_response
-from awavesq.filters import CrossoverSolution, acoustic_crossover_target, synthesize_acoustic_crossover, synthesize_acoustic_bandpass
+from awavesq.filters import CrossoverSolution, acoustic_crossover_target, synthesize_acoustic_crossover, synthesize_acoustic_bandpass, auto_select_acoustic_crossover
 from awavesq.calibration import load_calibration
 from awavesq.mmm import capture_mmm, list_output_devices, reference_band_for_speaker
 from awavesq.rew_export import export_mmm_rew
@@ -1839,27 +1839,60 @@ class Window(QMainWindow):
                 )
                 rows = [("Отключён", "—", "—", "—")]
             else:
-                if len(enabled) == 2:
-                    # Fit HPF and LPF together against the combined target.
-                    # Sequential fitting can make the second filter compensate
-                    # for the first filter's slope and distort the band-pass.
-                    hp = next(item for item in enabled if item[0] == "highpass")
-                    lp = next(item for item in enabled if item[0] == "lowpass")
-                    solution = synthesize_acoustic_bandpass(
-                        frequencies, measured, sample_rate,
-                        hp[2], hp[1], lp[2], lp[1],
-                        str(self.cross_family.currentData()),
-                        fit_band_hz=(float(self.low.value()), min(float(self.high.value()), sample_rate / 2.0 - 1.0)),
-                        reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
-                    )
-                else:
-                    alignment, order, cutoff = enabled[0]
-                    solution = synthesize_acoustic_crossover(
-                        frequencies, measured, sample_rate, cutoff, order,
-                        alignment, str(self.cross_family.currentData()),
-                        fit_band_hz=(float(self.low.value()), min(float(self.high.value()), sample_rate / 2.0 - 1.0)),
-                        reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
-                    )
+                hpf_hint = float(self.cross_hpf_frequency.value())
+                lpf_hint = float(self.cross_lpf_frequency.value())
+                solution = auto_select_acoustic_crossover(
+                    frequencies, measured, sample_rate,
+                    hpf_enabled=self.cross_hpf_enabled.isChecked(),
+                    hpf_frequency_hint_hz=hpf_hint,
+                    lpf_enabled=self.cross_lpf_enabled.isChecked(),
+                    lpf_frequency_hint_hz=lpf_hint,
+                    fit_band_hz=(
+                        float(self.low.value()),
+                        min(float(self.high.value()), sample_rate / 2.0 - 1.0),
+                    ),
+                    reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
+                )
+                if solution.success:
+                    # Reflect the chosen design in the controls, but suppress
+                    # their signals so the accepted target level is untouched.
+                    controls = [
+                        self.cross_family, self.cross_hpf_order, self.cross_hpf_frequency,
+                        self.cross_lpf_order, self.cross_lpf_frequency,
+                    ]
+                    for control in controls:
+                        control.blockSignals(True)
+                    try:
+                        family_index = self.cross_family.findData(solution.acoustic_family)
+                        if family_index >= 0:
+                            self.cross_family.setCurrentIndex(family_index)
+                        for kind, order_control, frequency_control in (
+                            ("highpass", self.cross_hpf_order, self.cross_hpf_frequency),
+                            ("lowpass", self.cross_lpf_order, self.cross_lpf_frequency),
+                        ):
+                            sections = [section for section in solution.filters if section.kind == kind]
+                            if sections:
+                                inferred_order = min(8, max(2, 2 * len(sections)))
+                                order_index = order_control.findData(inferred_order)
+                                if order_index >= 0:
+                                    order_control.setCurrentIndex(order_index)
+                                frequency_control.setValue(int(round(float(np.mean(
+                                    [section.frequency_hz for section in sections]
+                                )))))
+                    finally:
+                        for control in controls:
+                            control.blockSignals(False)
+                    enabled = []
+                    if self.cross_hpf_enabled.isChecked():
+                        enabled.append((
+                            "highpass", int(self.cross_hpf_order.currentData()),
+                            float(self.cross_hpf_frequency.value())
+                        ))
+                    if self.cross_lpf_enabled.isChecked():
+                        enabled.append((
+                            "lowpass", int(self.cross_lpf_order.currentData()),
+                            float(self.cross_lpf_frequency.value())
+                        ))
                 if not solution.success:
                     raise RuntimeError(
                         "Не удалось рассчитать кроссовер: " + solution.message
