@@ -59,7 +59,7 @@ def load_calibration(path: str | Path) -> CalibrationCurve:
         values: list[float] = []
         for part in parts:
             try:
-                values.append(float(part.strip().replace(",", ".")))
+                values.append(float(part.strip().strip(",").replace(",", ".")))
             except ValueError:
                 continue
         if len(values) >= 2 and values[0] > 0:
