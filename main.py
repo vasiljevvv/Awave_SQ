@@ -706,30 +706,43 @@ class Window(QMainWindow):
         cf.setHorizontalSpacing(12)
         cf.setVerticalSpacing(5)
         cf.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
-        self.cross_alignment = QComboBox()
-        self.cross_alignment.addItem("ФВЧ (HPF) — LPF отключён", "highpass")
-        self.cross_alignment.addItem("ФНЧ (LPF)", "lowpass")
-        self.cross_alignment.addItem("Без фильтра (bypass)", "bypass")
-        self.cross_alignment.setCurrentIndex(0)
+        self.cross_hpf_enabled = QCheckBox("Включить HPF (ФВЧ)")
+        self.cross_hpf_enabled.setChecked(True)
+        self.cross_lpf_enabled = QCheckBox("Включить LPF (ФНЧ)")
+        self.cross_lpf_enabled.setChecked(False)
         self.cross_family = QComboBox()
         self.cross_family.addItem("Linkwitz–Riley", "Linkwitz-Riley")
         self.cross_family.addItem("Butterworth", "Butterworth")
-        self.cross_order = QComboBox()
+        self.cross_hpf_order = QComboBox()
+        self.cross_lpf_order = QComboBox()
         for label, order in (("12 дБ/окт", 2), ("24 дБ/окт", 4), ("36 дБ/окт", 6), ("48 дБ/окт", 8)):
-            self.cross_order.addItem(label, order)
-        self.cross_order.setCurrentIndex(1)
-        self.cross_frequency = QSpinBox()
-        self.cross_frequency.setRange(20, 20000)
-        self.cross_frequency.setValue(400)
-        for control in (self.cross_alignment, self.cross_family, self.cross_order, self.cross_frequency):
+            self.cross_hpf_order.addItem(label, order)
+            self.cross_lpf_order.addItem(label, order)
+        self.cross_hpf_order.setCurrentIndex(1)
+        self.cross_lpf_order.setCurrentIndex(1)
+        self.cross_hpf_frequency = QSpinBox()
+        self.cross_lpf_frequency = QSpinBox()
+        for control in (self.cross_hpf_frequency, self.cross_lpf_frequency):
+            control.setRange(20, 20000)
+        self.cross_hpf_frequency.setValue(400)
+        self.cross_lpf_frequency.setValue(20000)
+        self.cross_hpf_enabled.toggled.connect(lambda _checked: self._invalidate_crossover_stage())
+        self.cross_lpf_enabled.toggled.connect(lambda _checked: self._invalidate_crossover_stage())
+        for control in (
+            self.cross_family, self.cross_hpf_order, self.cross_lpf_order,
+            self.cross_hpf_frequency, self.cross_lpf_frequency
+        ):
             if isinstance(control, QComboBox):
                 control.currentIndexChanged.connect(lambda _index: self._invalidate_crossover_stage())
             else:
                 control.valueChanged.connect(lambda _value: self._invalidate_crossover_stage())
-        cf.addRow("Направление", self.cross_alignment)
-        cf.addRow("Акустический тип", self.cross_family)
-        cf.addRow("Акустический порядок", self.cross_order)
-        cf.addRow("Акустическая частота, Hz", self.cross_frequency)
+        cf.addRow(self.cross_hpf_enabled)
+        cf.addRow("HPF: тип характеристики", self.cross_family)
+        cf.addRow("HPF: порядок", self.cross_hpf_order)
+        cf.addRow("HPF: частота, Hz", self.cross_hpf_frequency)
+        cf.addRow(self.cross_lpf_enabled)
+        cf.addRow("LPF: порядок", self.cross_lpf_order)
+        cf.addRow("LPF: частота, Hz", self.cross_lpf_frequency)
         cl.addLayout(cf)
         cross_run = QPushButton("Рассчитать акустический кроссовер")
         cross_run.setProperty("role", "primary")
@@ -1017,12 +1030,14 @@ class Window(QMainWindow):
             self.autoeq_run_button.setText("✓ AutoEQ рассчитан")
             self.autoeq_run_button.setEnabled(True)
             crossover_note = (
-                "кроссовер отключён (без HPF/LPF)"
+                "HPF/LPF отключены"
                 if self.crossover_solution.alignment == "bypass"
-                else f"{self.crossover_solution.alignment.upper()} "
-                     f"{self.crossover_solution.acoustic_family} "
-                     f"{self.crossover_solution.acoustic_order * 6} дБ/окт, "
-                     f"{self.crossover_solution.acoustic_frequency_hz:.0f} Hz"
+                else ", ".join(
+                    name for name, enabled in (
+                        (f"HPF {self.cross_hpf_frequency.value()} Hz", self.cross_hpf_enabled.isChecked()),
+                        (f"LPF {self.cross_lpf_frequency.value()} Hz", self.cross_lpf_enabled.isChecked()),
+                    ) if enabled
+                )
             )
             self.eq_status.setText(
                 f"Источник: {source_name}. Кроссовер: {crossover_note}. "
@@ -1046,69 +1061,92 @@ class Window(QMainWindow):
             if not self.target_level_confirmed:
                 raise ValueError("Сначала выберите и подтвердите уровень целевой кривой.")
             frequencies, measured, _target, sample_rate, source_name = self._eq_data()
-            alignment = str(self.cross_alignment.currentData())
-            if alignment == "bypass":
-                # Explicitly bypass all crossover filtering. Keep the measured
-                # response unchanged so AutoEQ can continue without an LPF/HPF.
+            enabled = []
+            if self.cross_hpf_enabled.isChecked():
+                enabled.append((
+                    "highpass", int(self.cross_hpf_order.currentData()),
+                    float(self.cross_hpf_frequency.value())
+                ))
+            if self.cross_lpf_enabled.isChecked():
+                enabled.append((
+                    "lowpass", int(self.cross_lpf_order.currentData()),
+                    float(self.cross_lpf_frequency.value())
+                ))
+
+            if not enabled:
                 solution = CrossoverSolution(
-                    alignment="bypass",
-                    acoustic_family="Не применяется",
-                    acoustic_order=0,
-                    acoustic_frequency_hz=0.0,
-                    filters=(),
-                    frequencies_hz=frequencies.copy(),
-                    target_db=measured.copy(),
-                    predicted_db=measured.copy(),
-                    error_rms_db=0.0,
-                    success=True,
-                    message="Crossover filtering bypassed by user.",
+                    alignment="bypass", acoustic_family="Не применяется",
+                    acoustic_order=0, acoustic_frequency_hz=0.0, filters=(),
+                    frequencies_hz=frequencies.copy(), target_db=measured.copy(),
+                    predicted_db=measured.copy(), error_rms_db=0.0,
+                    success=True, message="Both crossover filters are disabled."
                 )
+                rows = [("Отключён", "—", "—", "—")]
             else:
-                solution = synthesize_acoustic_crossover(
-                    frequencies, measured, sample_rate,
-                    float(self.cross_frequency.value()),
-                    int(self.cross_order.currentData()),
-                    alignment,
-                    str(self.cross_family.currentData()),
-                )
-            if not solution.success:
-                raise RuntimeError(
-                    "Оптимизатор не подтвердил успешный расчёт: " + solution.message
-                )
+                stages = []
+                stage_input = measured.copy()
+                for alignment, order, cutoff in enabled:
+                    stage = synthesize_acoustic_crossover(
+                        frequencies, stage_input, sample_rate, cutoff, order,
+                        alignment, str(self.cross_family.currentData())
+                    )
+                    if not stage.success:
+                        raise RuntimeError(
+                            f"Не удалось рассчитать {'HPF' if alignment == 'highpass' else 'LPF'}: "
+                            + stage.message
+                        )
+                    stages.append(stage)
+                    stage_input = stage.predicted_db.copy()
+
+                if len(stages) == 1:
+                    solution = stages[0]
+                else:
+                    first, second = stages
+                    solution = CrossoverSolution(
+                        alignment="bandpass",
+                        acoustic_family=str(self.cross_family.currentData()),
+                        acoustic_order=0,
+                        acoustic_frequency_hz=0.0,
+                        filters=tuple(section for stage in stages for section in stage.filters),
+                        frequencies_hz=frequencies.copy(),
+                        target_db=first.target_db + second.target_db,
+                        predicted_db=second.predicted_db.copy(),
+                        error_rms_db=max(stage.error_rms_db for stage in stages),
+                        success=True,
+                        message="HPF and LPF stages calculated sequentially."
+                    )
+                rows = []
+                for alignment, order, cutoff in enabled:
+                    rows.append((
+                        "HPF (ФВЧ)" if alignment == "highpass" else "LPF (ФНЧ)",
+                        str(self.cross_family.currentData()),
+                        f"{order}-й ({order * 6} дБ/окт)",
+                        f"{cutoff:.0f}",
+                    ))
+
             self.crossover_solution = solution
             self.autoeq_run_button.setEnabled(True)
-
-            # Present the requested acoustic crossover as one logical filter.
-            # Internal RBJ sections are an implementation detail, not separate
-            # acoustic crossover specifications for the user.
-            if solution.alignment == "bypass":
-                direction = "Отключён"
-                order_text = "—"
-                family_text = "Не применяется"
-                frequency_text = "—"
-            else:
-                direction = "HPF (ФВЧ)" if solution.alignment == "highpass" else "LPF (ФНЧ)"
-                order_text = f"{solution.acoustic_order}-й порядок ({solution.acoustic_order * 6} дБ/окт)"
-                family_text = solution.acoustic_family
-                frequency_text = f"{solution.acoustic_frequency_hz:.0f}"
-            values = (direction, family_text, order_text, frequency_text)
-            for col, value in enumerate(values):
-                self.cross_table.setItem(0, col, QTableWidgetItem(value))
+            self.cross_table.setRowCount(len(rows))
+            for row, values in enumerate(rows):
+                for col, value in enumerate(values):
+                    self.cross_table.setItem(row, col, QTableWidgetItem(value))
             self.cross_axes.clear()
             configure_frequency_plot(self.cross_canvas, self.cross_axes, self.cross_readout)
             mask = (frequencies >= 20) & (frequencies <= 20000)
             self.cross_axes.semilogx(frequencies[mask], measured[mask], label="Измерение")
             if solution.alignment != "bypass":
                 self.cross_axes.semilogx(
-                    solution.frequencies_hz[mask], solution.target_db[mask], label="Акустическая цель"
+                    solution.frequencies_hz[mask], solution.target_db[mask],
+                    label="Целевая характеристика фильтра(ов)"
                 )
                 self.cross_axes.semilogx(
-                    solution.frequencies_hz[mask], solution.predicted_db[mask], label="После цифрового фильтра"
+                    solution.frequencies_hz[mask], solution.predicted_db[mask],
+                    label="После выбранных фильтров"
                 )
             else:
                 self.cross_axes.semilogx(
                     solution.frequencies_hz[mask], solution.predicted_db[mask],
-                    label="Без кроссоверного фильтра", linestyle="--"
+                    label="Без HPF и LPF", linestyle="--"
                 )
             self.cross_axes.set_xlim(20, 20000)
             self.cross_axes.set_xlabel("Частота, Hz")
@@ -1118,20 +1156,23 @@ class Window(QMainWindow):
             self.cross_canvas.draw()
             self.cross_run_button.setText("✓ Кроссовер рассчитан")
             self.cross_run_button.setEnabled(True)
-            if solution.alignment == "bypass":
+            active_names = []
+            if self.cross_hpf_enabled.isChecked():
+                active_names.append(f"HPF {self.cross_hpf_frequency.value()} Hz")
+            if self.cross_lpf_enabled.isChecked():
+                active_names.append(f"LPF {self.cross_lpf_frequency.value()} Hz")
+            if not active_names:
                 self.cross_status.setText(
-                    f"Источник: {source_name}. Кроссоверный фильтр отключён. "
-                    "Исходная АЧХ передана в AutoEQ без HPF и LPF."
+                    f"Источник: {source_name}. HPF и LPF отключены. "
+                    "Исходная АЧХ передана в AutoEQ без кроссоверной фильтрации."
                 )
             else:
                 self.cross_status.setText(
-                    f"Источник: {source_name}. Рассчитан один акустический фильтр: "
-                    f"{direction}, {solution.acoustic_family}, {order_text}, "
-                    f"{solution.acoustic_frequency_hz:.0f} Hz. "
+                    f"Источник: {source_name}. Включены: {', '.join(active_names)}. "
+                    f"Тип: {self.cross_family.currentText()}. "
                     f"Ошибка аппроксимации АЧХ: {solution.error_rms_db:.2f} dB. "
-                    "Для HPF режим LPF отключён. Внутренние цифровые секции не являются "
-                    "отдельными акустическими фильтрами. Расчёт учитывает только амплитуду; "
-                    "фаза и суммирование полос требуют комплексных sweep-измерений."
+                    "Это амплитудная оптимизация; фаза и суммирование полос требуют "
+                    "комплексных sweep-измерений."
                 )
         except Exception as exc:
             self.cross_run_button.setText("Рассчитать акустический кроссовер")
