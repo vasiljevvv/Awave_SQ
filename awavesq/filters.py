@@ -294,39 +294,57 @@ def synthesize_acoustic_crossover(
 
     family_key = family.strip().lower().replace("-", "").replace(" ", "")
     if family_key in ("linkwitzriley", "lr"):
-        # A Linkwitz-Riley crossover is a defined filter, not an arbitrary
-        # collection of independently optimized biquads. Each second-order
-        # Butterworth section has fixed Q=1/sqrt(2), all share one Fc, and the
-        # section count is dictated by the requested acoustic order.
+        # The acoustic target has a canonical LR topology. The digital
+        # correction is allowed to use only the subset of canonical sections
+        # needed after the driver's natural acoustic roll-off is accounted for.
+        # All selected sections share one Fc; their Q values are never freely
+        # invented by the optimizer.
+        from itertools import combinations
         q_values = _linkwitz_riley_section_qs(acoustic_order)
-        section_count = len(q_values)
+        candidates = []
+        fc_lower = np.log(max(10.0, acoustic_frequency_hz / 4.0))
+        fc_upper = np.log(min(sample_rate * 0.45, acoustic_frequency_hz * 4.0))
 
-        def build_lr(parameters: np.ndarray) -> tuple[Biquad, ...]:
-            fc = float(np.exp(parameters[0]))
-            return tuple(
-                design_biquad(digital_kind, sample_rate, fc, q)
-                for q in q_values
-            )
+        for count in range(len(q_values) + 1):
+            for selected_q in combinations(q_values, count):
+                def build_lr(parameters: np.ndarray) -> tuple[Biquad, ...]:
+                    fc = float(np.exp(parameters[0]))
+                    return tuple(
+                        design_biquad(digital_kind, sample_rate, fc, q)
+                        for q in selected_q
+                    )
 
-        def residual_lr(parameters: np.ndarray) -> np.ndarray:
-            response = cascade_response(build_lr(parameters), fit_f, sample_rate)
-            predicted = fit_measured + 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
-            return (predicted - fit_target) * weights
+                def residual_lr(parameters: np.ndarray) -> np.ndarray:
+                    response = cascade_response(build_lr(parameters), fit_f, sample_rate)
+                    predicted = fit_measured + 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
+                    return (predicted - fit_target) * weights
 
-        result = least_squares(
-            residual_lr,
-            np.asarray([np.log(acoustic_frequency_hz)]),
-            bounds=(
-                np.asarray([np.log(max(10.0, acoustic_frequency_hz / 4.0))]),
-                np.asarray([np.log(min(sample_rate * 0.45, acoustic_frequency_hz * 4.0))]),
-            ),
-            method="trf", max_nfev=1200, ftol=1e-10, xtol=1e-10, gtol=1e-10,
+                if selected_q:
+                    result = least_squares(
+                        residual_lr,
+                        np.asarray([np.log(acoustic_frequency_hz)]),
+                        bounds=(np.asarray([fc_lower]), np.asarray([fc_upper])),
+                        method="trf", max_nfev=800,
+                        ftol=1e-9, xtol=1e-9, gtol=1e-9,
+                    )
+                    candidate_filters = build_lr(result.x)
+                    success = bool(result.success)
+                    message = str(result.message)
+                else:
+                    candidate_filters = tuple()
+                    residual = (fit_measured - fit_target) * weights
+                    success = True
+                    message = "Natural acoustic response already matches the target."
+                residual = residual_lr(result.x) if selected_q else (fit_measured - fit_target) * weights
+                rms = float(np.sqrt(np.mean(residual ** 2)))
+                candidates.append((rms + 0.03 * count, rms, candidate_filters, success, message, selected_q))
+
+        _score, _rms, filters, fit_success, fit_message, selected_q = min(
+            candidates, key=lambda item: item[0]
         )
-        filters = build_lr(result.x)
-        fit_success = bool(result.success)
         fit_message = (
-            f"Linkwitz-Riley: canonical Q sections {tuple(round(q, 6) for q in q_values)}; "
-            f"shared Fc optimized locally. {result.message}"
+            f"Linkwitz-Riley target; digital correction uses canonical Q "
+            f"{tuple(round(q, 6) for q in selected_q)} with a shared Fc. {fit_message}"
         )
     else:
         # Butterworth sections use their established pole Q values; retain
