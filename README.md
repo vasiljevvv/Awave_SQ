@@ -2,9 +2,9 @@
 
 Windows desktop application for automotive audio measurement and tuning.
 
-## Current development build: 0.9.1-alpha
+## Current development build: 0.9.2-alpha
 
-This is an early measurement build. MMM capture is implemented as an experimental first end-to-end measurement mode; it is not yet a complete calibrated acoustic measurement or AutoEQ application.
+This development build includes the per-speaker measurement and AutoEQ workflow, independent post-EQ MMM validation, and corrective PEQ re-optimization. Acoustic phase/time integration and direct DSP communication remain separate, unfinished stages; the validation workflow checks relative response shape and does not replace absolute SPL calibration.
 
 ### Implemented
 
@@ -24,7 +24,7 @@ This is an early measurement build. MMM capture is implemented as an experimenta
 - Select one of the configured loudspeakers directly on a detailed, scalable top-view passenger-car illustration. The vehicle has a tapered body silhouette, bonnet, windscreen, cabin glazing, seats, console, wheels, mirrors, lights and rear section. Seven independent speaker hotspots support hover highlighting, click selection and visible selected state: left/right A-pillar widebands, left/right front-door midbass drivers, provisional left/right rear-door positions (rear models not specified), and the trunk subwoofer.
 - Associate each MMM or imported REW response with the selected speaker and prevent accidental reuse of a response or stale MMM export after switching speakers or projects.
 - Experimental AutoEQ with up to 31 RBJ peaking filters, custom target-curve import, joint boost/cut fitting, a hard +6 dB maximum per PEQ boost and conservative preamp attenuation based on the complete cascade peak. Default input-peak assumption is 0 dBFS with 1 dB clipping margin.
-- Independent post-EQ validation stage: capture a new physical MMM after transferring the complete crossover and PEQ set to the DSP; compare the measured response with the locked target using 1/12-octave smoothing and configurable-by-code band tolerances (20–200 Hz ±1.5 dB, 200 Hz–10 kHz ±1 dB, 10–20 kHz ±1.5 dB). Acceptance uses the 95th percentile of absolute residual error in each covered band, not isolated narrow peaks.
+- Independent post-EQ validation stage: capture a new physical MMM after transferring the complete crossover and PEQ set to the DSP; compare the measured response with the locked target using 1/12-octave smoothing and band tolerances (20–200 Hz ±1.5 dB, 200 Hz–10 kHz ±1 dB, 10–20 kHz ±1.5 dB). Acceptance uses the 95th percentile of absolute residual error in each covered band, not isolated narrow peaks. If the first control fails, a second MMM is required; the P95 difference between repeated measurements must be ≤1 dB before corrective PEQ is enabled. Unstable repeat measurements block correction.
 - If validation fails, reconstruct the estimated pre-PEQ response from the independent measurement and currently applied PEQ cascade, then re-optimize the complete PEQ bank (up to 31 filters) as a replacement set. The user must transfer the new full set to the DSP and repeat the physical validation; no automatic pass is declared from the predicted curve.
 - Validation MMM records are stored in the project measurement log and per-speaker validation history. A clipped input or missing microphone calibration blocks acceptance. Because MMM is normalized to a fixed speaker reference band, this stage validates relative frequency-response shape only; it does not certify absolute SPL or a constant overall level offset, which remain separate SPL/gain-matching tasks.
 - Experimental magnitude-only acoustic crossover synthesis with automatic candidate comparison across supported Linkwitz–Riley, Butterworth and Bessel targets (12–48 dB/oct). The engine searches family, order and cutoff; fits only the one-octave transition slope (HPF: Fc/2–Fc; LPF: Fc–2Fc); quantizes the selected biquad cascade and rejects candidates whose local RMS error exceeds 3 dB. Canonical Linkwitz–Riley section Q topology is used for LR2/LR4/LR6/LR8. Digital sections are grouped into logical HPF/LPF results in the UI.
