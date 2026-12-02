@@ -1490,6 +1490,9 @@ class Window(QMainWindow):
     def _invalidate_crossover_stage(self):
         self.crossover_solution = None
         self.eq_solution = None
+        if hasattr(self, "cross_table"):
+            self.cross_table.setRowCount(0)
+            self.digital_cross_table.setRowCount(0)
         # The crossover shape and active passband affect the recommended
         # target level. A previous confirmation is therefore no longer valid.
         self.target_level_confirmed = False
@@ -1513,6 +1516,9 @@ class Window(QMainWindow):
         self.recommended_target_level = None
         self.crossover_solution = None
         self.eq_solution = None
+        if hasattr(self, "cross_table"):
+            self.cross_table.setRowCount(0)
+            self.digital_cross_table.setRowCount(0)
         if hasattr(self, "confirm_level_button"):
             self.confirm_level_button.setEnabled(self.eq_measurement is not None)
             self.confirm_level_button.setText("Подтвердить уровень цели")
