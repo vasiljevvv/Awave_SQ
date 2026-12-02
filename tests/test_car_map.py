@@ -39,4 +39,5 @@ def test_car_map_paint_event_renders_without_python_override_error():
     finally:
         painter.end()
     assert not image.isNull()
+    assert set(widget._points) == set(CarSpeakerMap.SPEAKERS)
     widget.close()
