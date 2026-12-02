@@ -1126,8 +1126,10 @@ class Window(QMainWindow):
         cross_title.setStyleSheet("font-size:14pt;font-weight:600")
         cl.addWidget(cross_title)
         cl.addWidget(QLabel(
-            "Пользователь задаёт акустическую цель. AwaveSQ подбирает цифровые "
-            "секции по измеренной АЧХ динамика; цифровая частота и тип могут отличаться."
+            "Пользователь задаёт акустическую цель. AwaveSQ совместно подбирает "
+            "цифровые секции по измеренной АЧХ. Стартовые профили: CDT ES-02A — "
+            "HPF 400 Hz без LPF; мидбас — 70–400 Hz; сабвуфер — 20–70 Hz. "
+            "Для тыла 300 Hz–5 kHz — только предварительная настройка rear fill."
         ))
         self.crossover_source_status = QLabel("Источник АЧХ: ещё не выбран.")
         self.crossover_source_status.setWordWrap(True)
