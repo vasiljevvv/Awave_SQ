@@ -57,3 +57,11 @@ def test_reoptimization_uses_validation_measurement_and_returns_full_solution():
     assert solution.success
     assert len(solution.filters) <= 8
     assert np.all(np.isfinite(solution.predicted_db))
+
+
+def test_validation_ignores_constant_offset_removed_by_mmm_reference_normalization():
+    f = np.geomspace(20, 20000, 1500)
+    target = 2.0 + 2.0 * np.sin(np.log(f) * 1.3)
+    measured = target + 7.5
+    report = compare_post_eq_response(f, measured, f, target, reference_band_hz=(500, 1000))
+    assert report.passed
