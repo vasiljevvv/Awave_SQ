@@ -2167,7 +2167,8 @@ class Window(QMainWindow):
             frequencies, _raw_measured = self.validation_payload
             measured = self.validation_report.measured_smoothed_db
             solution = reoptimize_from_validation(
-                frequencies, measured, self.eq_solution.target_db,
+                frequencies, measured,
+                np.interp(np.log(frequencies), np.log(self.eq_solution.frequencies_hz), self.eq_solution.target_db),
                 np.interp(np.log(frequencies), np.log(self.eq_solution.frequencies_hz), self.eq_solution.predicted_db),
                 np.interp(np.log(frequencies), np.log(self.crossover_solution.frequencies_hz), self.crossover_solution.predicted_db),
                 int(self.rate.currentText()), max_filters=int(self.count.value()),
