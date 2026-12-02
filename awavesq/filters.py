@@ -293,8 +293,15 @@ def synthesize_acoustic_crossover(
     _, filters, fit_success, fit_message = min(candidates, key=lambda item: item[0])
     filters = tuple(quantize_a10d_biquad(section, sample_rate) for section in filters)
     full_response = cascade_response(filters, frequencies, sample_rate)
-    predicted_db = normalized_measured + 20.0 * np.log10(np.maximum(np.abs(full_response), 1e-12))
-    error = predicted_db[fit_mask] - target_db[fit_mask]
+    filter_response_db = 20.0 * np.log10(np.maximum(np.abs(full_response), 1e-12))
+
+    # Normalization is used only to fit the crossover shape. It must not be
+    # baked into the predicted output: doing so changes the measured driver's
+    # absolute passband level and makes the downstream AutoEQ target invalid.
+    # Preserve the input level, applying only the actual digital filter gain.
+    predicted_db = measured + filter_response_db
+    normalized_predicted_db = normalized_measured + filter_response_db
+    error = normalized_predicted_db[fit_mask] - target_db[fit_mask]
     rms = float(np.sqrt(np.mean(error ** 2)))
     return CrossoverSolution(
         alignment=alignment,
