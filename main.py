@@ -198,6 +198,7 @@ class Window(QMainWindow):
         self.pending_mmm_context = None
         self.validation_report = None
         self.validation_payload = None
+        self.validation_raw_payload = None
         self.validation_iterations = []
         self.eq_measurement = None
         self.eq_target = None
@@ -1604,6 +1605,7 @@ class Window(QMainWindow):
     def _invalidate_eq_stages(self, reason):
         self.validation_report = None
         self.validation_payload = None
+        self.validation_raw_payload = None
         self.validation_repeat_requested = False
         self.validation_repeatable = False
         self.validation_repeatability_p95_db = None
@@ -1722,6 +1724,7 @@ class Window(QMainWindow):
         # A failed rerun must never leave a stale prior solution visible or valid.
         self.validation_report = None
         self.validation_payload = None
+        self.validation_raw_payload = None
         self.eq_solution = None
         if hasattr(self, "level_alignment_apply_button"):
             self.level_alignment_apply_button.setEnabled(False)
@@ -2103,6 +2106,8 @@ class Window(QMainWindow):
                 raise RuntimeError("Расчёт AutoEQ или кроссовера был изменён. Контрольный результат не принят.")
             active_band = self._effective_eq_band(int(result.sample_rate))
             previous_payload = self.validation_payload
+            previous_raw_payload = self.validation_raw_payload
+            previous_report = self.validation_report
             repeat_requested = self.validation_repeat_requested
             self.validation_repeat_requested = False
             report = compare_post_eq_response(
@@ -2113,7 +2118,7 @@ class Window(QMainWindow):
             )
             repeatability_p95 = None
             repeatability_unstable = False
-            if repeat_requested and previous_payload is not None:
+            if repeat_requested and previous_payload is not None and previous_report is not None and previous_raw_payload is not None:
                 previous_f, previous_response = previous_payload
                 previous_on_current = np.interp(
                     np.log(result.frequencies_hz), np.log(previous_f), previous_response
@@ -2126,9 +2131,13 @@ class Window(QMainWindow):
                     np.abs(report.measured_smoothed_db[repeat_mask] - previous_on_current[repeat_mask]), 95
                 ))
                 if repeatability_p95 <= 1.0:
-                    averaged_response = 0.5 * (report.measured_smoothed_db + previous_on_current)
+                    previous_raw_f, previous_raw = previous_raw_payload
+                    previous_raw_on_current = np.interp(
+                        np.log(result.frequencies_hz), np.log(previous_raw_f), previous_raw
+                    )
+                    averaged_raw = 0.5 * (result.calibrated_response_db + previous_raw_on_current)
                     report = compare_post_eq_response(
-                        result.frequencies_hz, averaged_response,
+                        result.frequencies_hz, averaged_raw,
                         self.eq_solution.frequencies_hz, self.eq_solution.target_db,
                         active_band_hz=active_band,
                         reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
@@ -2142,6 +2151,7 @@ class Window(QMainWindow):
             self.validation_repeatability_p95_db = repeatability_p95
             self.validation_report = report
             self.validation_payload = (result.frequencies_hz.copy(), report.measured_smoothed_db.copy())
+            self.validation_raw_payload = (result.frequencies_hz.copy(), result.calibrated_response_db.copy())
             history_item = {
                 "created_at": datetime.now().astimezone().isoformat(),
                 "speaker_id": self.selected_speaker_id,
@@ -2252,6 +2262,7 @@ class Window(QMainWindow):
                     self.peq.setItem(row, col, QTableWidgetItem(value))
             self.validation_report = None
             self.validation_payload = None
+            self.validation_raw_payload = None
             self.validation_repeatable = False
             self.validation_repeatability_p95_db = None
             self.validation_correct_button.setEnabled(False)
