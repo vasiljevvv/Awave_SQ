@@ -873,6 +873,7 @@ class Window(QMainWindow):
             self.eq_axes.legend(loc="best")
             self.eq_canvas.draw()
             self.autoeq_run_button.setText("✓ AutoEQ рассчитан")
+            self.autoeq_run_button.setEnabled(True)
             self.eq_status.setText(
                 f"Источник: {source_name}. Кроссовер: {self.crossover_solution.acoustic_family} "
                 f"{self.crossover_solution.acoustic_order * 6} дБ/окт, {self.crossover_solution.acoustic_frequency_hz:.0f} Hz. "
@@ -937,6 +938,7 @@ class Window(QMainWindow):
                 for item in solution.filters
             ) or "Дополнительный цифровой фильтр не требуется."
             self.cross_run_button.setText("✓ Кроссовер рассчитан")
+            self.cross_run_button.setEnabled(True)
             self.cross_status.setText(
                 f"Источник: {source_name}. Цель: {solution.acoustic_frequency_hz:.0f} Hz "
                 f"{solution.acoustic_family} {solution.acoustic_order * 6} dB/oct. "
