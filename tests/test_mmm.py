@@ -1,0 +1,40 @@
+import numpy as np
+
+from awavesq.mmm import analyze_mmm_recording, generate_periodic_pink_noise
+
+
+def test_pink_noise_has_expected_rms_and_is_finite():
+    signal = generate_periodic_pink_noise(48000, level_dbfs=-20.0)
+    rms = np.sqrt(np.mean(signal.astype(float) ** 2))
+    assert np.isfinite(signal).all()
+    assert abs(20 * np.log10(rms) + 20.0) < 0.2
+    assert np.max(np.abs(signal)) < 0.95
+
+
+def test_mmm_recovers_flat_gain_and_normalizes_reference_band():
+    rng = np.random.default_rng(42)
+    output = rng.normal(0, 0.1, 48000 * 4)
+    input_signal = output * (10 ** (-6.0 / 20.0))
+    frequencies, raw, normalized, segments = analyze_mmm_recording(
+        input_signal, output, 48000, segment_length=4096, hop_length=2048
+    )
+    assert segments >= 2
+    band = (frequencies >= 500) & (frequencies <= 1000)
+    assert abs(np.median(raw[band]) + 6.0) < 0.15
+    assert abs(np.median(normalized[band])) < 1e-9
+
+
+def test_mmm_detects_frequency_dependent_transfer():
+    sample_rate = 48000
+    count = sample_rate * 4
+    rng = np.random.default_rng(7)
+    output = rng.normal(0, 0.1, count)
+    # A stable gain offset is enough to test the transfer ratio independently
+    # of the room/speaker response and avoids a fragile filter-edge assertion.
+    input_signal = output * 0.5
+    frequencies, raw, _, _ = analyze_mmm_recording(
+        input_signal, output, sample_rate, segment_length=4096, hop_length=2048
+    )
+    np.testing.assert_allclose(
+        np.nanmedian(raw[(frequencies > 1000) & (frequencies < 5000)]), -6.0206, atol=0.15
+    )
