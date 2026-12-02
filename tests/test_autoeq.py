@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from awavesq.autoeq import effective_eq_band, optimize_peq
-from awavesq.filters import cascade_response, design_biquad
+from awavesq.filters import acoustic_crossover_target, cascade_response, design_biquad
 
 
 def test_effective_eq_band_respects_enabled_hpf_and_lpf_only():
@@ -30,6 +30,20 @@ def test_effective_eq_band_rejects_crossed_or_empty_passband():
             20, 20000, 48000, hpf_enabled=True, hpf_frequency_hz=500,
             lpf_enabled=True, lpf_frequency_hz=400,
         )
+
+
+def test_autoeq_does_not_flatten_intended_crossover_rolloff():
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 800)
+    hpf = acoustic_crossover_target(frequencies, 20, 4, "highpass", "Linkwitz-Riley")
+    lpf = acoustic_crossover_target(frequencies, 70, 4, "lowpass", "Linkwitz-Riley")
+    crossover_target_db = 20 * np.log10(np.maximum(hpf * lpf, 1e-12))
+    solution = optimize_peq(
+        frequencies, crossover_target_db, crossover_target_db, fs,
+        max_filters=31, min_frequency_hz=20, max_frequency_hz=70,
+    )
+    assert solution.success
+    assert solution.filters == ()
 
 
 def test_autoeq_uses_positive_gain_to_fill_a_broad_response_dip():
