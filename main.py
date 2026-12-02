@@ -517,6 +517,18 @@ class Window(QMainWindow):
         finally:
             self.test_button.setEnabled(device is not None)
 
+    def closeEvent(self, event):
+        if self.mmm_worker is not None and self.mmm_worker.isRunning():
+            self.mmm_worker.cancel_event.set()
+            if not self.mmm_worker.wait(4000):
+                QMessageBox.warning(
+                    self, "Измерение ещё выполняется",
+                    "Не удалось сразу остановить аудиопоток. Повторите закрытие через несколько секунд.",
+                )
+                event.ignore()
+                return
+        event.accept()
+
     def set_theme(self, index):
         self.dark = index == 0
         self.setStyleSheet(DARK if self.dark else LIGHT)
