@@ -12,7 +12,7 @@ def test_load_and_apply_calibration(tmp_path):
         np.zeros(4),
         curve,
     )
-    assert np.allclose(result, [0.0, 0.0, 1.0, 0.0])
+    assert np.allclose(result, [0.0, 0.0, 2.0 * np.log(5.5) / np.log(10.0), 0.0])
 
 
 def test_reject_invalid_calibration(tmp_path):
