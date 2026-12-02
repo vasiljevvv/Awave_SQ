@@ -423,9 +423,8 @@ class Window(QMainWindow):
         title.setStyleSheet("font-size:18pt;font-weight:600")
         layout.addWidget(title)
         layout.addWidget(QLabel(
-            "Используйте последнее MMM-измерение или загрузите REW FRD/TXT/CSV. "
-            "Целевая кривая по умолчанию ровная; можно загрузить собственную. "
-            "Положительные и отрицательные Gain оптимизируются совместно."
+            "Расчёт выполняется последовательно: сначала акустический кроссовер, "
+            "затем PEQ по целевой кривой с учётом уже применённого кроссовера."
         ))
         source_row = QHBoxLayout()
         load_measurement = QPushButton("Загрузить измеренную АЧХ")
@@ -462,13 +461,29 @@ class Window(QMainWindow):
         self.eq_cut.setRange(0.5, 24.0)
         self.eq_cut.setValue(12.0)
         self.eq_cut.setSuffix(" dB")
+        self.target_level_mode = QComboBox()
+        self.target_level_mode.addItem("Автоматический уровень", "auto")
+        self.target_level_mode.addItem("Ручной уровень", "manual")
+        self.target_level_db = QDoubleSpinBox()
+        self.target_level_db.setRange(-60.0, 12.0)
+        self.target_level_db.setDecimals(1)
+        self.target_level_db.setValue(0.0)
+        self.target_level_db.setSuffix(" dB")
+        self.target_level_db.setEnabled(False)
+        self.target_level_mode.currentIndexChanged.connect(
+            lambda _index: self.target_level_db.setEnabled(
+                self.target_level_mode.currentData() == "manual"
+            )
+        )
+        form.addRow("Уровень целевой кривой", self.target_level_mode)
+        form.addRow("Ручной уровень цели", self.target_level_db)
         form.addRow("Максимум PEQ", self.count)
         form.addRow("Нижняя частота, Hz", self.low)
         form.addRow("Верхняя частота, Hz", self.high)
         form.addRow("Максимальный буст", self.eq_boost)
         form.addRow("Максимальный срез", self.eq_cut)
         layout.addLayout(form)
-        run = QPushButton("Рассчитать AutoEQ")
+        run = QPushButton("Рассчитать: кроссовер → AutoEQ")
         run.clicked.connect(self.run_autoeq)
         layout.addWidget(run)
         self.eq_status = QLabel("Расчёт ещё не выполнялся.")
@@ -605,52 +620,87 @@ class Window(QMainWindow):
 
     def run_autoeq(self):
         try:
-            frequencies, measured, target, sample_rate, source_name = self._eq_data()
+            frequencies, measured, target_shape, sample_rate, source_name = self._eq_data()
+
+            # Stage 1: fit the requested acoustic crossover to the measured driver.
+            crossover = synthesize_acoustic_crossover(
+                frequencies, measured, sample_rate,
+                float(self.cross_frequency.value()),
+                int(self.cross_order.currentData()),
+                str(self.cross_alignment.currentData()),
+                str(self.cross_family.currentData()),
+            )
+            self.crossover_solution = crossover
+            post_crossover = crossover.predicted_db.copy()
+
+            # Stage 2: select the absolute target level, then fit PEQ to the
+            # response after crossover filtering, never to the raw response.
+            low_hz = float(self.low.value())
+            high_hz = float(min(self.high.value(), sample_rate / 2 - 1))
+            fit_band = (frequencies >= low_hz) & (frequencies <= high_hz)
+            if np.count_nonzero(fit_band) < 48:
+                raise ValueError("Недостаточно точек в выбранной полосе AutoEQ.")
+            if self.target_level_mode.currentData() == "auto":
+                required = post_crossover[fit_band] - target_shape[fit_band]
+                lower_level = float(np.max(required - float(self.eq_cut.value())))
+                upper_level = float(np.min(required + float(self.eq_boost.value())))
+                if lower_level <= upper_level:
+                    target_level = 0.5 * (lower_level + upper_level)
+                    level_note = "автоматически: оптимальный уровень в пределах лимитов Gain"
+                else:
+                    target_level = float(np.median(required))
+                    level_note = "автоматически: компромиссный уровень; ограничения Gain не позволяют полностью покрыть диапазон"
+            else:
+                target_level = float(self.target_level_db.value())
+                level_note = "задан вручную"
+            target = target_shape + target_level
+
             solution = optimize_peq(
-                frequencies, measured, target, sample_rate,
+                frequencies, post_crossover, target, sample_rate,
                 max_filters=int(self.count.value()),
-                min_frequency_hz=float(self.low.value()),
-                max_frequency_hz=float(min(self.high.value(), sample_rate / 2 - 1)),
+                min_frequency_hz=low_hz,
+                max_frequency_hz=high_hz,
                 max_boost_db=float(self.eq_boost.value()),
                 max_cut_db=float(self.eq_cut.value()),
             )
             self.eq_solution = solution
             self.peq.setRowCount(31)
             for row in range(31):
-                values = ("", "0.0", "0.0", "0.0")
                 if row < len(solution.filters):
                     section = solution.filters[row]
-                    values = (
-                        str(row + 1), f"{section.frequency_hz:.2f}",
-                        f"{section.gain_db:.2f}", f"{section.q:.3f}",
-                    )
+                    values = (str(row + 1), f"{section.frequency_hz:.2f}",
+                              f"{section.gain_db:.2f}", f"{section.q:.3f}")
                 else:
                     values = (str(row + 1), "0.0", "0.0", "0.0")
                 for col, value in enumerate(values):
                     self.peq.setItem(row, col, QTableWidgetItem(value))
+
             self.eq_axes.clear()
-            mask = (frequencies >= 20) & (frequencies <= 20000)
-            self.eq_axes.semilogx(frequencies[mask], measured[mask], label="Измерение")
-            self.eq_axes.semilogx(frequencies[mask], target[mask], label="Цель")
-            self.eq_axes.semilogx(
-                solution.frequencies_hz[mask], solution.predicted_db[mask],
-                label="После AutoEQ",
-            )
-            self.eq_axes.set_xlim(20, 20000)
+            mask = (frequencies >= 20) & (frequencies <= min(20000, sample_rate / 2))
+            self.eq_axes.semilogx(frequencies[mask], measured[mask], label="Исходная АЧХ")
+            self.eq_axes.semilogx(frequencies[mask], post_crossover[mask], label="После кроссовера")
+            self.eq_axes.semilogx(frequencies[mask], target[mask], label="Целевая кривая")
+            self.eq_axes.semilogx(solution.frequencies_hz[mask], solution.predicted_db[mask],
+                                  label="После AutoEQ", linewidth=2.0)
+            self.eq_axes.set_xlim(20, min(20000, sample_rate / 2))
             self.eq_axes.set_xlabel("Частота, Hz")
             self.eq_axes.set_ylabel("Уровень, dB")
-            self.eq_axes.grid(True, which="both", alpha=0.25)
-            self.eq_axes.legend()
+            self.eq_axes.grid(True, which="major", alpha=0.35)
+            self.eq_axes.grid(True, which="minor", alpha=0.12)
+            self.eq_axes.legend(loc="best")
             self.eq_canvas.draw()
             self.eq_status.setText(
-                f"Источник: {source_name}. Фильтров: {len(solution.filters)} из {self.count.value()}. "
+                f"Источник: {source_name}. Кроссовер: {crossover.acoustic_family} "
+                f"{crossover.acoustic_order * 6} дБ/окт, {crossover.acoustic_frequency_hz:.0f} Hz. "
+                f"Уровень цели: {target_level:.1f} dB ({level_note}). "
+                f"PEQ: {len(solution.filters)} из {self.count.value()}. "
                 f"Ошибка RMS: {solution.error_rms_db:.2f} dB. "
-                f"Максимальный подъём каскада: {solution.peak_correction_db:.2f} dB. "
-                f"Рекомендуемое ослабление preamp: {solution.recommended_preamp_db:.2f} dB. "
-                f"Статус оптимизатора: {solution.message}"
+                f"Пиковая коррекция: {solution.peak_correction_db:.2f} dB; "
+                f"рекомендуемый preamp: {solution.recommended_preamp_db:.2f} dB. "
+                f"{solution.message}"
             )
         except Exception as exc:
-            QMessageBox.critical(self, "Ошибка AutoEQ", str(exc))
+            QMessageBox.critical(self, "Ошибка последовательного расчёта", str(exc))
 
     def run_acoustic_crossover(self):
         try:
