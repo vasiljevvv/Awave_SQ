@@ -297,8 +297,6 @@ class Window(QMainWindow):
         if index == 3:
             if self.mic.currentData() is None:
                 return False, "Выберите USB-микрофон на предыдущем этапе."
-            if self.mmm_output.currentData() is None:
-                return False, "Выберите выходное аудиоустройство на этапе MMM."
             return True, ""
         if index == 4:
             # This page must remain accessible so the user can import a REW file
@@ -402,10 +400,19 @@ class Window(QMainWindow):
         layout.addLayout(row, 1)
         self.addtab("02 Автомобиль", page)
 
-    def _select_speaker_by_name(self, name, navigate=False):
+    def _select_speaker_by_name(self, name, navigate=False, preserve_measurement=False):
         clean = str(name or "").strip()
         if not clean:
             return
+        changed = bool(self.selected_speaker_name and self.selected_speaker_name != clean)
+        if changed and not preserve_measurement:
+            self.eq_measurement = None
+            if hasattr(self, "eq_source_status"):
+                self.eq_source_status.setText("Источник АЧХ: требуется новое измерение для выбранного динамика.")
+            if hasattr(self, "crossover_source_status"):
+                self.crossover_source_status.setText("Источник АЧХ: требуется новое измерение для выбранного динамика.")
+            if hasattr(self, "recommend_level_button"):
+                self._invalidate_eq_stages("Выбран другой динамик")
         speaker_id = next(
             (sid for sid, (label, _x, _y) in CarSpeakerMap.SPEAKERS.items() if label == clean),
             "custom",
@@ -1103,7 +1110,7 @@ class Window(QMainWindow):
             })
             self.refresh_project_display()
             self.eq_measurement = (frequencies, response, f"{driver} — {source_path.name}")
-            self._select_speaker_by_name(driver, navigate=False)
+            self._select_speaker_by_name(driver, navigate=False, preserve_measurement=True)
             self._invalidate_eq_stages("Измерение изменено")
             self.eq_source_status.setText(f"Источник АЧХ: {driver} — {source_path.name}")
             self.crossover_source_status.setText(f"Источник АЧХ: {driver} — {source_path.name}")
