@@ -294,3 +294,21 @@ def test_linkwitz_riley_targets_are_minus_six_db_at_crossover(order):
         np.array([400.0]), 400.0, order, "lowpass", "Linkwitz-Riley"
     )
     assert 20.0 * np.log10(target[0]) == pytest.approx(-6.0206, abs=1e-4)
+
+
+
+def test_bessel_target_is_magnitude_normalized_and_uses_canonical_sections():
+    target = acoustic_crossover_target(
+        np.array([400.0]), 400.0, 4, "lowpass", "Bessel"
+    )
+    assert 20.0 * np.log10(target[0]) == pytest.approx(-3.0103, abs=0.02)
+
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 1800)
+    solution = synthesize_acoustic_crossover(
+        frequencies, np.zeros_like(frequencies), fs, 400, 4,
+        "highpass", "Bessel",
+    )
+    assert solution.success
+    assert len(solution.filters) == 2
+    assert sorted(round(section.q, 3) for section in solution.filters) == [0.522, 0.806]
