@@ -33,6 +33,20 @@ def test_create_project_builds_standard_tree_and_manifest(tmp_path, monkeypatch)
     assert (local / "AwaveSQ" / "current_project.json").is_file()
 
 
+def test_failed_project_activation_removes_partial_project(tmp_path, monkeypatch):
+    import awavesq.projects as projects
+
+    parent = tmp_path / "projects"
+    parent.mkdir()
+    monkeypatch.setattr(
+        projects, "set_current_project",
+        lambda _path: (_ for _ in ()).throw(OSError("simulated profile write failure")),
+    )
+    with pytest.raises(OSError):
+        projects.create_project("Broken project", parent)
+    assert not (parent / "Broken project").exists()
+
+
 def test_existing_project_folder_is_not_overwritten(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     parent = tmp_path / "projects"
