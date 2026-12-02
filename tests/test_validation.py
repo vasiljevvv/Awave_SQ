@@ -47,12 +47,15 @@ def test_reoptimization_uses_validation_measurement_and_returns_full_solution():
     target = crossover.copy()
     current_peq = 2.0 * np.exp(-0.5 * (np.log(f / 1200.0) / 0.25) ** 2)
     current = crossover + current_peq
-    validated = crossover + current_peq + 1.0 * np.exp(
+    validated_raw = crossover + current_peq + 1.0 * np.exp(
         -0.5 * (np.log(f / 2500.0) / 0.35) ** 2
     )
+    ref = (f >= 500) & (f <= 1000)
+    validated = validated_raw - np.median(validated_raw[ref])
     solution = reoptimize_from_validation(
         f, validated, target, current, crossover, 48000,
         max_filters=8, min_frequency_hz=30, max_frequency_hz=18000,
+        reference_band_hz=(500, 1000),
     )
     assert solution.success
     assert len(solution.filters) <= 8
