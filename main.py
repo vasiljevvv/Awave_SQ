@@ -1352,11 +1352,14 @@ class Window(QMainWindow):
                 "project_file": str(destination),
             })
             self.refresh_project_display()
+            # Select/restore the destination speaker first, then replace only
+            # that speaker's measurement with the newly imported REW trace.
+            self._select_speaker_by_name(driver, navigate=False, preserve_measurement=True)
             self.eq_measurement = (frequencies, response, f"{driver} — {source_path.name}")
+            self._save_current_speaker_state()
             self.last_mmm_payload = None
             self.last_mmm_context = None
             self.mmm_export.setEnabled(False)
-            self._select_speaker_by_name(driver, navigate=False, preserve_measurement=True)
             self._invalidate_eq_stages("Измерение изменено")
             self.eq_source_status.setText(f"Источник АЧХ: {driver} — {source_path.name}")
             self.crossover_source_status.setText(f"Источник АЧХ: {driver} — {source_path.name}")
