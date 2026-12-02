@@ -979,6 +979,7 @@ class Window(QMainWindow):
             "Другой динамик…",
         ])
         self.sweep_driver.currentIndexChanged.connect(self.update_sweep_route_preview)
+        self.update_sweep_route_preview()
         route_layout.addRow("Выходное устройство", self.sweep_output)
         route_layout.addRow("Канал временной опоры", self.sweep_reference)
         route_layout.addRow("Канал свиптона", self.sweep_measurement)
