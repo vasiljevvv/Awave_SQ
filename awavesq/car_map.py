@@ -261,10 +261,10 @@ class CarSpeakerMap(QWidget):
             p.setFont(QFont("Segoe UI", 7, QFont.Weight.Bold))
             p.setPen(QColor("#eaf5fb"))
             if sid.endswith("_l"):
-                rect = QRectF(4, cy - 11, max(66, x - 15), 22)
+                rect = QRectF(4, cy - 11, max(52, x - 15), 22)
                 align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
             elif sid.endswith("_r"):
-                rect = QRectF(x + cw + 13, cy - 11, max(66, self.width() - x - cw - 17), 22)
+                rect = QRectF(x + cw + 13, cy - 11, max(52, self.width() - x - cw - 17), 22)
                 align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
             else:
                 rect = QRectF(self.width()*.28, cy + radius + 7, self.width()*.44, 18)
