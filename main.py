@@ -1390,6 +1390,9 @@ class Window(QMainWindow):
             return
 
     def run_autoeq(self):
+        # A failed rerun must never leave a stale prior solution marked valid.
+        self.eq_solution = None
+        self._refresh_navigation()
         self.autoeq_run_button.setText("Выполняется AutoEQ…")
         self.autoeq_run_button.setEnabled(False)
         QApplication.processEvents()
@@ -1561,12 +1564,6 @@ class Window(QMainWindow):
                         "В расчёте появились фильтры, отключённые пользователем: "
                         + ", ".join(unexpected)
                     )
-                if not self.cross_lpf_enabled.isChecked():
-                    self.cross_status.setText(
-                        "LPF выключен: ФНЧ отсутствует в цифровом каскаде. "
-                        "ВЧ после HPF не должны спадать из-за кроссовера; "
-                        "изменения после AutoEQ зависят от PEQ и целевой кривой."
-                    )
                 rows = []
                 for alignment, order, cutoff in enabled:
                     rows.append((
@@ -1614,18 +1611,25 @@ class Window(QMainWindow):
             if self.cross_lpf_enabled.isChecked():
                 active_names.append(f"LPF {self.cross_lpf_frequency.value()} Hz")
             if not active_names:
-                self.cross_status.setText(
+                status_text = (
                     f"Источник: {source_name}. HPF и LPF отключены. "
                     "Исходная АЧХ передана в AutoEQ без кроссоверной фильтрации."
                 )
             else:
-                self.cross_status.setText(
+                status_text = (
                     f"Источник: {source_name}. Включены: {', '.join(active_names)}. "
                     f"Тип: {self.cross_family.currentText()}. "
                     f"Ошибка аппроксимации АЧХ: {solution.error_rms_db:.2f} dB. "
                     "Это амплитудная оптимизация; фаза и суммирование полос требуют "
                     "комплексных sweep-измерений."
                 )
+            if not self.cross_lpf_enabled.isChecked():
+                status_text += (
+                    " LPF выключен: ФНЧ отсутствует в цифровом каскаде. "
+                    "ВЧ после HPF не должны спадать из-за кроссовера; "
+                    "изменения после AutoEQ зависят от PEQ и целевой кривой."
+                )
+            self.cross_status.setText(status_text)
             self._refresh_navigation()
         except Exception as exc:
             self.cross_run_button.setText("Рассчитать акустический кроссовер")
