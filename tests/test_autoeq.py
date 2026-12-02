@@ -1,8 +1,35 @@
 import numpy as np
 import pytest
 
-from awavesq.autoeq import optimize_peq
+from awavesq.autoeq import effective_eq_band, optimize_peq
 from awavesq.filters import cascade_response, design_biquad
+
+
+def test_effective_eq_band_respects_enabled_hpf_and_lpf_only():
+    fs = 48000
+    # HPF-only: the top end remains unrestricted by an inactive LPF control.
+    assert effective_eq_band(
+        20, 20000, fs, hpf_enabled=True, hpf_frequency_hz=400,
+        lpf_enabled=False, lpf_frequency_hz=500,
+    ) == pytest.approx((400, 20000))
+    # A band-pass speaker is equalized only inside its active acoustic band.
+    assert effective_eq_band(
+        20, 20000, fs, hpf_enabled=True, hpf_frequency_hz=70,
+        lpf_enabled=True, lpf_frequency_hz=400,
+    ) == pytest.approx((70, 400))
+    # LPF-only: lower edge is not artificially raised.
+    assert effective_eq_band(
+        20, 20000, fs, hpf_enabled=False, hpf_frequency_hz=400,
+        lpf_enabled=True, lpf_frequency_hz=70,
+    ) == pytest.approx((20, 70))
+
+
+def test_effective_eq_band_rejects_crossed_or_empty_passband():
+    with pytest.raises(ValueError):
+        effective_eq_band(
+            20, 20000, 48000, hpf_enabled=True, hpf_frequency_hz=500,
+            lpf_enabled=True, lpf_frequency_hz=400,
+        )
 
 
 def test_autoeq_uses_positive_gain_to_fill_a_broad_response_dip():
