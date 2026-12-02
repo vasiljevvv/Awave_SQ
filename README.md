@@ -58,7 +58,7 @@ The planned sweep timing reference is the right CDT ES-02A, using an REW-style a
 7. Open **04 Измерение MMM**, select the active output device. The speaker selection is already applied from the vehicle map.
 8. Set a conservative amplifier/system volume first. The periodic test signal defaults to -3 dBFS peak; check safe speaker and amplifier limits.
 9. Select the speaker preset (100/80/50 averages) or enter a custom average count. The record-sample value is a safety limit; capture stops automatically after the selected number of averages. Start MMM and slowly move the microphone between the ears. Do not change volume or routing during the measurement.
-10. Inspect the response graph. The curve is normalized to 500–1000 Hz. WAV and CSV files are saved in the active project under `Measurements/MMM/<speaker>`.
+10. Inspect the response graph. The MMM display uses the speaker-specific reference band listed above. WAV and CSV files are saved in the active project under `Measurements/MMM/<speaker>`.
 
 The selected speaker determines the project subfolder and is recorded in the project measurement log. Rear speaker positions are provisional on the schematic and rear speaker models remain user-configurable; do not infer their exact model or mounting position. It does not automatically mute or isolate other DSP outputs. Mute all non-target speakers manually before capture. If the input and output devices cannot be opened as a duplex pair, choose matching Host API entries for both devices.
 
@@ -95,7 +95,7 @@ In REW, import a response text file as a frequency response for magnitude compar
 The first calculation engine is now present and connected to the interface:
 
 - Load an in-car response from MMM or import a REW-style FRD/TXT/CSV magnitude trace.
-- Load a custom target response or use a flat 0 dB target. Curves are normalized to the median 500–1000 Hz level.
+- Load a custom target response or use a flat 0 dB target. Measured and target shapes are re-normalized inside the active speaker passband before target-level selection and AutoEQ.
 - Optimize up to 31 RBJ peaking sections. Positive and negative gains are both allowed and fitted as one cascade; each positive PEQ gain is capped at +6 dB. The response is calculated from the complex product of the biquad transfer functions. Preamp attenuation is sized against the maximum magnitude gain of the complete cascade.
 - Display the measured, target and predicted responses, the selected PEQ values, the residual RMS error, maximum EQ lift and a recommended preamp attenuation.
 - For an acoustic crossover, select HPF/LPF, Linkwitz–Riley or Butterworth, acoustic frequency and 12/24/36/48 dB/oct. The solver selects the number of digital biquad sections and optimizes their digital frequency and Q against the measured driver response.
