@@ -814,21 +814,53 @@ class Window(QMainWindow):
         self.addtab("PEQ", p)
 
     def load_eq_measurement(self):
+        if not self.project_data:
+            QMessageBox.warning(self, "Нет активного проекта", "Сначала создайте или откройте проект на вкладке «Проект».")
+            self.tabs.setCurrentIndex(0)
+            return
+        initial_dir = Path(self.project_data["project_dir"]) / "Measurements" / "REW"
         path, _ = QFileDialog.getOpenFileName(
-            self, "Загрузить измеренную АЧХ", "",
+            self, "Загрузить измеренную АЧХ", str(initial_dir),
             "Частотные характеристики (*.frd *.txt *.csv);;Все файлы (*.*)"
         )
         if not path:
             return
         try:
+            drivers = [
+                "Широкополосник — правый", "Широкополосник — левый",
+                "Мидбас — правый", "Мидбас — левый", "Сабвуфер", "Другой динамик",
+            ]
+            driver, accepted = QInputDialog.getItem(
+                self, "Назначить динамик", "К какому динамику относится импортируемая АЧХ?",
+                drivers, 0, False
+            )
+            if not accepted:
+                return
             frequencies, response = load_frequency_response(path)
             response = normalize_response(frequencies, response)
-            self.eq_measurement = (frequencies, response, Path(path).name)
+            source_path = Path(path)
+            destination_dir = Path(self.project_data["project_dir"]) / "Measurements" / "REW"
+            destination_dir.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            destination = destination_dir / (
+                f"{stamp}_{safe_folder_name(driver).replace(' ', '_')}_{source_path.name}"
+            )
+            import shutil
+            shutil.copy2(source_path, destination)
+            add_measurement(self.project_data["project_dir"], {
+                "mode": "REW import",
+                "created_at": datetime.now().astimezone().isoformat(),
+                "driver": driver,
+                "source_file": str(source_path),
+                "project_file": str(destination),
+            })
+            self.refresh_project_display()
+            self.eq_measurement = (frequencies, response, f"{driver} — {source_path.name}")
             self._invalidate_eq_stages("Измерение изменено")
-            self.eq_source_status.setText(f"Источник АЧХ: {Path(path).name}")
-            self.crossover_source_status.setText(f"Источник АЧХ: {Path(path).name}")
+            self.eq_source_status.setText(f"Источник АЧХ: {driver} — {source_path.name}")
+            self.crossover_source_status.setText(f"Источник АЧХ: {driver} — {source_path.name}")
             self._preview_eq_plot()
-            self.statusBar().showMessage("Измеренная АЧХ загружена.")
+            self.statusBar().showMessage(f"Измерение REW импортировано в проект: {destination}")
         except Exception as exc:
             QMessageBox.critical(self, "Ошибка загрузки АЧХ", str(exc))
 
