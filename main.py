@@ -287,8 +287,12 @@ class Window(QMainWindow):
         self.mmm_canvas.draw()
         warnings = "; ".join(result.callback_warnings) if result.callback_warnings else "нет"
         calibration_used = self.calibrations.get(self.orientation.currentText()) is not None
+        clipping_warning = (
+            "ВНИМАНИЕ: входной сигнал клиппирует — уменьшите уровень и повторите измерение. "
+            if result.input_peak >= 0.999 else ""
+        )
         self.mmm_status.setText(
-            f"Измерение завершено. Спектральных сегментов усреднено: {result.segments_averaged}. "
+            f"{clipping_warning}Измерение завершено. Спектральных сегментов усреднено: {result.segments_averaged}. "
             f"Вход Peak: {20*np.log10(max(result.input_peak, 1e-12)):.1f} dBFS; "
             f"RMS: {20*np.log10(max(result.input_rms, 1e-12)):.1f} dBFS. "
             f"Состояния аудиопотока: {warnings}.\n"
