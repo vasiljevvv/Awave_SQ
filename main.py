@@ -16,7 +16,7 @@ from matplotlib.figure import Figure
 from awavesq.audio import capture_input_test, list_input_devices
 from awavesq.autoeq import effective_eq_band, optimize_peq
 from awavesq.curves import interpolate_response, load_frequency_response
-from awavesq.filters import CrossoverSolution, synthesize_acoustic_crossover, synthesize_acoustic_bandpass
+from awavesq.filters import CrossoverSolution, acoustic_crossover_target, synthesize_acoustic_crossover, synthesize_acoustic_bandpass
 from awavesq.calibration import load_calibration
 from awavesq.mmm import capture_mmm, list_output_devices, reference_band_for_speaker
 from awavesq.rew_export import export_mmm_rew
@@ -1450,6 +1450,23 @@ class Window(QMainWindow):
             lpf_frequency_hz=self.cross_lpf_frequency.value(),
         )
 
+    def _acoustic_crossover_target_db(self, frequencies_hz):
+        """Ideal acoustic crossover magnitude for the currently enabled HPF/LPF."""
+        frequencies = np.asarray(frequencies_hz, dtype=float)
+        amplitude = np.ones_like(frequencies)
+        family = str(self.cross_family.currentData())
+        if self.cross_hpf_enabled.isChecked():
+            amplitude *= acoustic_crossover_target(
+                frequencies, float(self.cross_hpf_frequency.value()),
+                int(self.cross_hpf_order.currentData()), "highpass", family,
+            )
+        if self.cross_lpf_enabled.isChecked():
+            amplitude *= acoustic_crossover_target(
+                frequencies, float(self.cross_lpf_frequency.value()),
+                int(self.cross_lpf_order.currentData()), "lowpass", family,
+            )
+        return 20.0 * np.log10(np.maximum(amplitude, 1e-9))
+
     def _target_level_mode_changed(self, _index):
         self.target_level_db.setEnabled(self.target_level_mode.currentData() == "manual")
         self._invalidate_eq_stages("Режим или уровень целевой кривой изменён")
@@ -1496,7 +1513,9 @@ class Window(QMainWindow):
             band = (frequencies >= low_hz) & (frequencies <= high_hz)
             if np.count_nonzero(band) < 8:
                 raise ValueError("Недостаточно измерительных точек в диапазоне AutoEQ.")
-            required = measured[band] - target_shape[band]
+            crossover_target = self._acoustic_crossover_target_db(frequencies)
+            combined_target_shape = target_shape + crossover_target
+            required = measured[band] - combined_target_shape[band]
             lower = float(np.max(required - float(self.eq_cut.value())))
             upper = float(np.min(required + float(self.eq_boost.value())))
             if lower <= upper:
@@ -1559,7 +1578,7 @@ class Window(QMainWindow):
             self.eq_axes.clear()
             configure_frequency_plot(self.eq_canvas, self.eq_axes, self.eq_readout)
             self.eq_axes.semilogx(frequencies[mask], measured[mask], label="Исходное измерение")
-            self.eq_axes.semilogx(frequencies[mask], target[mask], label="Целевая кривая")
+            self.eq_axes.semilogx(frequencies[mask], target[mask], label="Целевая кривая с учётом кроссовера")
             self.eq_axes.set_xlim(20, min(20000, sample_rate / 2))
             self.eq_axes.set_xlabel("Частота, Hz")
             self.eq_axes.set_ylabel("Уровень, dB")
@@ -1605,7 +1624,13 @@ class Window(QMainWindow):
                 if self.target_level_mode.currentData() == "auto"
                 else "задан вручную и подтверждён до кроссовера"
             )
-            target = target_shape + target_level
+            # Match the system target multiplied by the intended acoustic
+            # crossover response. This prevents PEQ from flattening the
+            # designed HPF/LPF transition and undoing the crossover.
+            target = (
+                target_shape + target_level
+                + np.asarray(self.crossover_solution.target_db, dtype=float)
+            )
 
             solution = optimize_peq(
                 frequencies, post_crossover, target, sample_rate,
@@ -1714,7 +1739,7 @@ class Window(QMainWindow):
                 solution = CrossoverSolution(
                     alignment="bypass", acoustic_family="Не применяется",
                     acoustic_order=0, acoustic_frequency_hz=0.0, filters=(),
-                    frequencies_hz=frequencies.copy(), target_db=measured.copy(),
+                    frequencies_hz=frequencies.copy(), target_db=np.zeros_like(frequencies),
                     predicted_db=measured.copy(), error_rms_db=0.0,
                     success=True, message="Both crossover filters are disabled."
                 )
