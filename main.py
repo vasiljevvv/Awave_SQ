@@ -1537,7 +1537,9 @@ class Window(QMainWindow):
             self.cross_run_button.setEnabled(False)
             self.cross_run_button.setText("Рассчитать акустический кроссовер")
             self.autoeq_run_button.setText("3. Выполнить AutoEQ")
-            self.recommend_level_button.setEnabled(self.eq_measurement is not None)
+            self.recommend_level_button.setEnabled(
+                self.eq_measurement is not None and not self.target_level_confirmed
+            )
             self.confirm_level_button.setEnabled(
                 self.eq_measurement is not None and not self.target_level_confirmed
             )
@@ -1621,6 +1623,8 @@ class Window(QMainWindow):
             self.target_level_db.setValue(level)
             self.target_level_db.blockSignals(False)
             self.target_level_confirmed = True
+            self.recommend_level_button.setEnabled(False)
+            self.confirm_level_button.setEnabled(False)
             self.cross_run_button.setEnabled(True)
             self.autoeq_run_button.setEnabled(False)
             self.crossover_solution = None
