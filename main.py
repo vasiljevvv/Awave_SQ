@@ -737,7 +737,7 @@ class Window(QMainWindow):
             else:
                 control.valueChanged.connect(lambda _value: self._invalidate_crossover_stage())
         cf.addRow(self.cross_hpf_enabled)
-        cf.addRow("HPF: тип характеристики", self.cross_family)
+        cf.addRow("Тип характеристики", self.cross_family)
         cf.addRow("HPF: порядок", self.cross_hpf_order)
         cf.addRow("HPF: частота, Hz", self.cross_hpf_frequency)
         cf.addRow(self.cross_lpf_enabled)
