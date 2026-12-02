@@ -24,6 +24,7 @@ from awavesq.paths import user_data_dir
 from awavesq.projects import add_measurement, create_project, get_current_project, load_project, safe_folder_name, write_project_manifest
 from awavesq.car_map import CarSpeakerMap
 from awavesq.speaker_workflow import SpeakerWorkflowState, default_crossover_settings
+from awavesq.level_matching import calculate_level_match
 
 DARK = """
 QMainWindow,QWidget{background:#151a21;color:#e7edf5;font-family:'Segoe UI';font-size:9pt}
@@ -1833,37 +1834,44 @@ class Window(QMainWindow):
         title = QLabel("4. Выравнивание уровня динамика")
         title.setStyleSheet("font-size:16pt;font-weight:650")
         layout.addWidget(title)
-        intro = QLabel("После AutoEQ сравнивается расчётная АЧХ с целевой кривой в рабочей полосе динамика. Программа рассчитывает общую поправку Gain; PEQ-фильтры не меняются. Измерения разных динамиков должны быть выполнены при одинаковой калибровке микрофона, положении и опорном уровне.")
+        intro = QLabel(
+            "После AutoEQ измерьте абсолютный SPL каждого динамика в одной и той же точке "
+            "прослушивания и при неизменной громкости системы. Введите показание "
+            "калиброванного SPL-метра (или микрофонной системы с абсолютной SPL-калибровкой) "
+            "и общий целевой уровень. Нормированный MMM сам по себе абсолютный SPL не определяет."
+        )
         intro.setWordWrap(True)
         layout.addWidget(intro)
         form = QFormLayout()
-        self.level_alignment_band_low = QSpinBox()
-        self.level_alignment_band_low.setRange(20, 20000)
-        self.level_alignment_band_low.setValue(400)
-        self.level_alignment_band_high = QSpinBox()
-        self.level_alignment_band_high.setRange(20, 20000)
-        self.level_alignment_band_high.setValue(20000)
+        self.level_alignment_measured_spl = QLineEdit()
+        self.level_alignment_measured_spl.setPlaceholderText("Например: 74.5")
+        self.level_alignment_target_spl = QLineEdit()
+        self.level_alignment_target_spl.setPlaceholderText("Например: 75.0")
         self.level_alignment_gain = QDoubleSpinBox()
         self.level_alignment_gain.setRange(-24.0, 12.0)
         self.level_alignment_gain.setDecimals(1)
         self.level_alignment_gain.setSingleStep(0.1)
         self.level_alignment_gain.setSuffix(" dB")
-        self.level_alignment_status = QLabel("Сначала выполните AutoEQ выбранного динамика.")
+        self.level_alignment_status = QLabel("Сначала выполните AutoEQ и измерьте SPL.")
         self.level_alignment_status.setWordWrap(True)
         self.level_alignment_calculate_button = QPushButton("Рассчитать поправку уровня")
         self.level_alignment_calculate_button.clicked.connect(self.calculate_level_alignment)
-        self.level_alignment_apply_button = QPushButton("Применить и сохранить для динамика")
+        self.level_alignment_apply_button = QPushButton("Сохранить поправку для динамика")
         self.level_alignment_apply_button.setProperty("role", "primary")
         self.level_alignment_apply_button.setEnabled(False)
         self.level_alignment_apply_button.clicked.connect(self.apply_level_alignment)
-        form.addRow("Нижняя граница полосы", self.level_alignment_band_low)
-        form.addRow("Верхняя граница полосы", self.level_alignment_band_high)
+        form.addRow("Измеренный SPL, dB", self.level_alignment_measured_spl)
+        form.addRow("Целевой SPL, dB", self.level_alignment_target_spl)
         form.addRow("Поправка общего Gain", self.level_alignment_gain)
         form.addRow(self.level_alignment_calculate_button)
         form.addRow(self.level_alignment_apply_button)
         layout.addLayout(form)
         layout.addWidget(self.level_alignment_status)
-        note = QLabel("Расчёт использует медианное отклонение после AutoEQ в выбранной полосе. Это устойчивее к отдельным пикам, но не заменяет акустическую проверку SPL. Не применяйте одновременно поправку в DSP и дополнительный цифровой Gain в другом звене без повторной проверки клиппинга.")
+        note = QLabel(
+            "Поправка рассчитывается как целевой SPL минус измеренный SPL. "
+            "Она предназначена для Gain соответствующего канала DSP и не изменяет PEQ. "
+            "После переноса обязательно проверьте клиппинг и фактический уровень повторным измерением."
+        )
         note.setWordWrap(True)
         layout.addWidget(note)
         layout.addStretch(1)
@@ -1873,21 +1881,21 @@ class Window(QMainWindow):
         if self.eq_solution is None:
             QMessageBox.information(self, "Нет AutoEQ", "Сначала выполните AutoEQ.")
             return
-        low = float(self.level_alignment_band_low.value())
-        high = float(self.level_alignment_band_high.value())
-        if high <= low:
-            QMessageBox.warning(self, "Диапазон", "Верхняя частота должна быть выше нижней.")
+        try:
+            measured_spl = float(self.level_alignment_measured_spl.text().strip().replace(",", "."))
+            target_spl = float(self.level_alignment_target_spl.text().strip().replace(",", "."))
+            match = calculate_level_match(
+                self.selected_speaker_id, measured_spl, target_spl
+            )
+        except (ValueError, TypeError) as exc:
+            QMessageBox.warning(self, "Некорректный SPL", str(exc) or "Введите измеренный и целевой SPL.")
             return
-        frequencies = np.asarray(self.eq_solution.frequencies_hz, dtype=float)
-        residual = np.asarray(self.eq_solution.target_db, dtype=float) - np.asarray(self.eq_solution.predicted_db, dtype=float)
-        mask = (frequencies >= low) & (frequencies <= high) & np.isfinite(residual)
-        if np.count_nonzero(mask) < 8:
-            QMessageBox.warning(self, "Недостаточно данных", "В выбранной полосе недостаточно точек.")
-            return
-        correction = float(np.median(residual[mask]))
-        self.level_alignment_gain.setValue(correction)
-        spread = float(np.percentile(residual[mask], 75) - np.percentile(residual[mask], 25))
-        self.level_alignment_status.setText(f"Расчётная поправка: {correction:+.1f} dB. Межквартильный разброс остатка: {spread:.1f} dB. Поправка сдвигает весь уровень, но не исправляет форму АЧХ.")
+        self.level_alignment_gain.setValue(match.trim_db)
+        self.level_alignment_status.setText(
+            f"Измерено: {match.measured_spl_db:.1f} dB SPL; "
+            f"цель: {match.target_spl_db:.1f} dB SPL; "
+            f"поправка Gain: {match.trim_db:+.1f} dB."
+        )
         self.level_alignment_apply_button.setEnabled(True)
 
     def apply_level_alignment(self):
