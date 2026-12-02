@@ -543,6 +543,7 @@ class Window(QMainWindow):
         state = self.speaker_workflows.get(speaker_id) if speaker_id else None
         if state is not None and hasattr(self, "cross_hpf_enabled"):
             state.acoustic_crossover = self._current_crossover_settings()
+            self._persist_speaker_workflows()
 
     def _apply_crossover_settings(self, settings):
         controls = (
@@ -1247,14 +1248,18 @@ class Window(QMainWindow):
         self.cross_lpf_frequency.setValue(20000)
         self.cross_hpf_enabled.toggled.connect(lambda _checked: self._invalidate_crossover_stage())
         self.cross_lpf_enabled.toggled.connect(lambda _checked: self._invalidate_crossover_stage())
+        self.cross_hpf_enabled.toggled.connect(lambda _checked: self._save_current_crossover_settings())
+        self.cross_lpf_enabled.toggled.connect(lambda _checked: self._save_current_crossover_settings())
         for control in (
             self.cross_family, self.cross_hpf_order, self.cross_lpf_order,
             self.cross_hpf_frequency, self.cross_lpf_frequency
         ):
             if isinstance(control, QComboBox):
                 control.currentIndexChanged.connect(lambda _index: self._invalidate_crossover_stage())
+                control.currentIndexChanged.connect(lambda _index: self._save_current_crossover_settings())
             else:
                 control.valueChanged.connect(lambda _value: self._invalidate_crossover_stage())
+                control.valueChanged.connect(lambda _value: self._save_current_crossover_settings())
         cf.addRow(self.cross_hpf_enabled)
         cf.addRow("Тип характеристики", self.cross_family)
         cf.addRow("HPF: порядок", self.cross_hpf_order)
