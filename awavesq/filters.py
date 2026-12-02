@@ -371,7 +371,7 @@ def synthesize_acoustic_crossover(
             candidates, key=lambda item: item[0]
         )
         fit_message = (
-            f"Linkwitz-Riley target; digital correction uses canonical Q "
+            f"{family} target; digital correction uses canonical Q "
             f"{tuple(round(q, 6) for q in selected_q)} with a shared Fc. {fit_message}"
         )
     else:
@@ -565,7 +565,7 @@ def synthesize_acoustic_bandpass(
         filters = build_lr(result.x)
         fit_success = bool(result.success)
         fit_message = (
-            f"Linkwitz-Riley canonical sections: HPF Q={tuple(round(q, 6) for q in hp_q_values)}, "
+            f"{family} canonical sections: HPF Q={tuple(round(q, 6) for q in hp_q_values)}, "
             f"LPF Q={tuple(round(q, 6) for q in lp_q_values)}; each edge has one shared Fc. "
             f"{result.message}"
         )
