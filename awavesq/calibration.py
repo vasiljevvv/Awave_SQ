@@ -20,13 +20,16 @@ class CalibrationCurve:
     def correction_at(self, frequencies_hz: np.ndarray) -> np.ndarray:
         frequencies = np.asarray(frequencies_hz, dtype=float)
         # Outside the calibration file's coverage, do not extrapolate a correction.
-        return np.interp(
-            frequencies,
-            self.frequencies_hz,
+        result = np.zeros_like(frequencies, dtype=float)
+        valid = frequencies > 0
+        result[valid] = np.interp(
+            np.log(frequencies[valid]),
+            np.log(self.frequencies_hz),
             self.correction_db,
             left=0.0,
             right=0.0,
         )
+        return result
 
 
 def load_calibration(path: str | Path) -> CalibrationCurve:
