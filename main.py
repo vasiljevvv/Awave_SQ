@@ -263,6 +263,7 @@ class Window(QMainWindow):
         )
         self.mmm_worker.result_ready.connect(self.on_mmm_result)
         self.mmm_worker.failed.connect(self.on_mmm_failed)
+        self.mmm_worker.finished.connect(self.on_mmm_worker_finished)
         self.mmm_worker.start()
 
     def stop_mmm(self):
@@ -295,15 +296,18 @@ class Window(QMainWindow):
             "Кривая относительная, нормирована по 500–1000 Hz; абсолютный SPL не измеряется.\n"
             f"WAV: {wav_path}\nCSV: {csv_path}"
         )
-        self.mmm_start.setEnabled(True)
-        self.mmm_stop.setEnabled(False)
-        self.mmm_worker = None
 
     def on_mmm_failed(self, message):
         self.mmm_status.setText(f"MMM не завершено: {message}")
+
+    def on_mmm_worker_finished(self):
+        worker = self.sender()
+        if worker is self.mmm_worker:
+            self.mmm_worker = None
         self.mmm_start.setEnabled(True)
         self.mmm_stop.setEnabled(False)
-        self.mmm_worker = None
+        if worker is not None:
+            worker.deleteLater()
 
     def eq_tab(self):
         w = QWidget()
