@@ -250,9 +250,14 @@ def synthesize_acoustic_crossover(
     normalized_measured = measured - float(np.median(measured[reference]))
 
     fit_low, fit_high = fit_band_hz or (float(frequencies[0]), float(frequencies[-1]))
-    # Match the transition locally: one octave below to one octave above Fc.
-    local_low = max(10.0, acoustic_frequency_hz / 2.0, float(fit_low))
-    local_high = min(sample_rate * 0.45, acoustic_frequency_hz * 2.0, float(fit_high))
+    # Fit one octave of the actual transition slope, not two octaves and
+    # never the full AutoEQ band. For HPF this is Fc/2..Fc; for LPF Fc..2Fc.
+    if alignment == "highpass":
+        local_low = max(10.0, acoustic_frequency_hz / 2.0, float(fit_low))
+        local_high = min(sample_rate * 0.45, acoustic_frequency_hz, float(fit_high))
+    else:
+        local_low = max(10.0, acoustic_frequency_hz, float(fit_low))
+        local_high = min(sample_rate * 0.45, acoustic_frequency_hz * 2.0, float(fit_high))
     fit_mask = (frequencies >= local_low) & (frequencies <= local_high)
     fit_f = frequencies[fit_mask]
     fit_measured = normalized_measured[fit_mask]
@@ -430,11 +435,11 @@ def synthesize_acoustic_bandpass(
     normalized_measured = measured - float(np.median(measured[reference]))
 
     fit_low, fit_high = fit_band_hz or (float(frequencies[0]), float(frequencies[-1]))
-    # Fit only the local transition windows around HPF and LPF, not the whole
-    # loudspeaker response. Keep the two edge regions independent.
+    # Each edge receives exactly one octave of fitting data on its slope side.
+    # The broad EQ range is only a hard availability boundary, not the fit window.
     hp_low = max(10.0, highpass_frequency_hz / 2.0, float(fit_low))
-    hp_high = min(sample_rate * 0.45, highpass_frequency_hz * 2.0, float(fit_high))
-    lp_low = max(10.0, lowpass_frequency_hz / 2.0, float(fit_low))
+    hp_high = min(sample_rate * 0.45, highpass_frequency_hz, float(fit_high))
+    lp_low = max(10.0, lowpass_frequency_hz, float(fit_low))
     lp_high = min(sample_rate * 0.45, lowpass_frequency_hz * 2.0, float(fit_high))
     fit_mask = ((frequencies >= hp_low) & (frequencies <= hp_high)) | ((frequencies >= lp_low) & (frequencies <= lp_high))
     fit_f = frequencies[fit_mask]
@@ -559,4 +564,130 @@ def synthesize_acoustic_bandpass(
         error_rms_db=rms,
         success=fit_success,
         message=fit_message,
+    )
+
+
+def auto_select_acoustic_crossover(
+    frequencies_hz: np.ndarray,
+    measured_response_db: np.ndarray,
+    sample_rate: int,
+    *,
+    hpf_enabled: bool,
+    hpf_frequency_hint_hz: float = 400.0,
+    lpf_enabled: bool = False,
+    lpf_frequency_hint_hz: float = 18000.0,
+    fit_band_hz: tuple[float, float] | None = None,
+    reference_band_hz: tuple[float, float] | None = None,
+) -> CrossoverSolution:
+    """Search supported crossover families, slopes and cutoff frequencies.
+
+    The supplied frequencies are search anchors, not locked filter values.
+    Each candidate's cutoff is optimized by the synthesis routine using only
+    the one-octave transition window. Candidate complexity is penalized
+    slightly so an unnecessarily steep/multi-section solution does not win
+    on a negligible RMS improvement. Only supported, realizable families are
+    considered; phase and multi-way summation are outside this magnitude-only
+    routine.
+    """
+    if not hpf_enabled and not lpf_enabled:
+        raise ValueError("Автоматический подбор невозможен: HPF и LPF выключены.")
+    families = ("Linkwitz-Riley", "Butterworth")
+    orders = (2, 4, 6, 8)
+    candidates: list[tuple[float, CrossoverSolution, int, int, float, float]] = []
+    failures: list[str] = []
+
+    def add_candidate(family: str, hp_order: int, lp_order: int):
+        try:
+            if hpf_enabled and lpf_enabled:
+                solution = synthesize_acoustic_bandpass(
+                    frequencies_hz, measured_response_db, sample_rate,
+                    float(hpf_frequency_hint_hz), hp_order,
+                    float(lpf_frequency_hint_hz), lp_order,
+                    family=family, fit_band_hz=fit_band_hz,
+                    reference_band_hz=reference_band_hz,
+                )
+            else:
+                alignment = "highpass" if hpf_enabled else "lowpass"
+                order = hp_order if hpf_enabled else lp_order
+                hint = hpf_frequency_hint_hz if hpf_enabled else lpf_frequency_hint_hz
+                solution = synthesize_acoustic_crossover(
+                    frequencies_hz, measured_response_db, sample_rate,
+                    float(hint), order, alignment, family=family,
+                    fit_band_hz=fit_band_hz,
+                    reference_band_hz=reference_band_hz,
+                )
+            if not solution.success or not np.isfinite(solution.error_rms_db):
+                failures.append(f"{family}/{hp_order}/{lp_order}: расчёт не сошёлся")
+                return
+            hp_sections = sum(section.kind == "highpass" for section in solution.filters)
+            lp_sections = sum(section.kind == "lowpass" for section in solution.filters)
+            section_count = hp_sections + lp_sections
+            # A modest regularizer prefers the simpler solution when fit quality
+            # is effectively identical; it cannot outweigh a meaningful RMS gain.
+            score = float(solution.error_rms_db + 0.035 * section_count)
+            hp_fc = float(np.mean([s.frequency_hz for s in solution.filters if s.kind == "highpass"])) if hp_sections else 0.0
+            lp_fc = float(np.mean([s.frequency_hz for s in solution.filters if s.kind == "lowpass"])) if lp_sections else 0.0
+            candidates.append((score, solution, hp_order, lp_order, hp_fc, lp_fc))
+        except (ValueError, RuntimeError, FloatingPointError) as exc:
+            failures.append(f"{family}/{hp_order}/{lp_order}: {exc}")
+
+    for family in families:
+        hp_orders = orders if hpf_enabled else (0,)
+        lp_orders = orders if lpf_enabled else (0,)
+        for hp_order in hp_orders:
+            for lp_order in lp_orders:
+                # The current RBJ implementation represents all even-order
+                # sections. LR is retained for conventional 12/24/36/48 dB
+                # targets; the final response validation below rejects poor fits.
+                add_candidate(family, hp_order or 2, lp_order or 2)
+
+    if not candidates:
+        detail = "; ".join(failures[:4])
+        raise RuntimeError("Не найден реализуемый вариант кроссовера. " + detail)
+
+    candidates.sort(key=lambda item: item[0])
+    _score, best, hp_order, lp_order, hp_fc, lp_fc = candidates[0]
+    # Do not silently bless a poor approximation. A high RMS error means the
+    # measured driver cannot be brought to the requested target by this design.
+    if best.error_rms_db > 3.0:
+        return CrossoverSolution(
+            alignment=best.alignment,
+            acoustic_family=best.acoustic_family,
+            acoustic_order=best.acoustic_order,
+            acoustic_frequency_hz=best.acoustic_frequency_hz,
+            filters=best.filters,
+            frequencies_hz=best.frequencies_hz,
+            target_db=best.target_db,
+            predicted_db=best.predicted_db,
+            error_rms_db=best.error_rms_db,
+            success=False,
+            message=(
+                f"Лучший вариант {best.acoustic_family}, HPF {hp_order or '—'} / "
+                f"LPF {lp_order or '—'} имеет ошибку {best.error_rms_db:.2f} dB "
+                "на локальной октаве. Это выше допустимого порога 3 dB; "
+                "автоматически принимать фильтр нельзя."
+            ),
+        )
+    family_summary = best.acoustic_family
+    if hpf_enabled and lpf_enabled:
+        summary = (
+            f"Автоподбор: {family_summary}; HPF {hp_order * 6} dB/oct @ {hp_fc:.0f} Hz; "
+            f"LPF {lp_order * 6} dB/oct @ {lp_fc:.0f} Hz."
+        )
+    elif hpf_enabled:
+        summary = f"Автоподбор: {family_summary}; HPF {hp_order * 6} dB/oct @ {hp_fc:.0f} Hz."
+    else:
+        summary = f"Автоподбор: {family_summary}; LPF {lp_order * 6} dB/oct @ {lp_fc:.0f} Hz."
+    return CrossoverSolution(
+        alignment=best.alignment,
+        acoustic_family=best.acoustic_family,
+        acoustic_order=best.acoustic_order,
+        acoustic_frequency_hz=best.acoustic_frequency_hz,
+        filters=best.filters,
+        frequencies_hz=best.frequencies_hz,
+        target_db=best.target_db,
+        predicted_db=best.predicted_db,
+        error_rms_db=best.error_rms_db,
+        success=True,
+        message=summary + f" Локальная ошибка RMS: {best.error_rms_db:.2f} dB.",
     )
