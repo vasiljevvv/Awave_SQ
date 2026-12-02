@@ -170,7 +170,7 @@ class Window(QMainWindow):
         super().__init__()
         self.setWindowTitle("AwaveSQ — Automotive Audio Tuning")
         self.resize(1120, 740)
-        self.dark = True
+        self.dark = False
         self.devices = []
         self.output_devices = []
         self.calibrations = {}
@@ -487,8 +487,9 @@ class Window(QMainWindow):
         configure_frequency_plot(self.mmm_canvas, self.mmm_axes, self.mmm_readout)
         self.mmm_axes.semilogx(
             result.frequencies_hz[mask], result.normalized_response_db[mask],
-            linewidth=1.0,
+            linewidth=1.2, label="Измеренная АЧХ MMM",
         )
+        self.mmm_axes.legend(loc="best")
         self.mmm_axes.set_xlim(20, 20000)
         self.mmm_axes.set_xlabel("Частота, Hz")
         self.mmm_axes.set_ylabel("Относительный уровень, dB")
