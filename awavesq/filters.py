@@ -221,8 +221,8 @@ def synthesize_acoustic_crossover(
         raise ValueError("Поддерживаются акустические порядки 12, 24, 36 и 48 дБ/окт.")
     if alignment not in ("lowpass", "highpass"):
         raise ValueError("Неподдерживаемое направление фильтра.")
-    if not 0.5 < max_q <= 10:
-        raise ValueError("max_q должен быть больше 0.5 и не выше 10.")
+    if not 0.30 < max_q <= 15:
+        raise ValueError("max_q должен быть больше 0.30 и не выше 15.")
 
     target_amp = acoustic_crossover_target(
         frequencies, acoustic_frequency_hz, acoustic_order, alignment, family
