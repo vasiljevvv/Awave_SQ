@@ -23,6 +23,7 @@ from awavesq.rew_export import export_mmm_rew
 from awavesq.paths import user_data_dir
 from awavesq.projects import add_measurement, create_project, get_current_project, load_project, safe_folder_name
 from awavesq.car_map import CarSpeakerMap
+from awavesq.speaker_workflow import SpeakerWorkflowState
 
 DARK = """
 QMainWindow,QWidget{background:#151a21;color:#e7edf5;font-family:'Segoe UI';font-size:9pt}
@@ -200,6 +201,7 @@ class Window(QMainWindow):
         self.project_data = get_current_project()
         self.selected_speaker_id = None
         self.selected_speaker_name = ""
+        self.speaker_workflows = {}
         self.nav_buttons = []
         self.capture_lock_active = False
 
@@ -231,7 +233,7 @@ class Window(QMainWindow):
         self.project_brief.setWordWrap(True)
         self.project_brief.setStyleSheet("color:#9eafc0;padding:6px;border-top:1px solid #354354")
         sl.addWidget(self.project_brief)
-        sl.addWidget(QLabel("AwaveSQ 0.9.0-alpha"))
+        sl.addWidget(QLabel("AwaveSQ 0.9.1-alpha"))
         outer.addWidget(side)
 
         self.tabs = QTabWidget()
@@ -438,6 +440,22 @@ class Window(QMainWindow):
         )
         self.selected_speaker_id = speaker_id
         self.selected_speaker_name = clean
+        if speaker_id not in self.speaker_workflows:
+            driver_type = (
+                "wideband" if speaker_id.startswith("wide_") else
+                "midbass" if speaker_id.startswith("mid_") else
+                "rear" if speaker_id.startswith("rear_") else
+                "subwoofer" if speaker_id == "sub" else "custom"
+            )
+            known_models = {
+                "wide_l": "CDT ES-02A", "wide_r": "CDT ES-02A",
+                "mid_l": "Best Balance R6", "mid_r": "Best Balance R6",
+                "sub": "Recoil PW10D2",
+            }
+            self.speaker_workflows[speaker_id] = SpeakerWorkflowState(
+                speaker_id=speaker_id, display_name=clean,
+                driver_type=driver_type, model=known_models.get(speaker_id, ""),
+            )
         if hasattr(self, "car_speaker_map"):
             self.car_speaker_map.set_selected(speaker_id)
         if hasattr(self, "mmm_driver_type") and self.mmm_driver_type.currentText() != clean:
@@ -608,7 +626,10 @@ class Window(QMainWindow):
         self.mmm_driver_type.setEditable(True)
         self.mmm_driver_type.addItems([
             "Широкополосник — правый", "Широкополосник — левый",
-            "Мидбас — правый", "Мидбас — левый", "Сабвуфер", "Другой динамик",
+            "Мидбас — правый", "Мидбас — левый",
+            "Тыловой динамик — левый (положение условное)",
+            "Тыловой динамик — правый (положение условное)",
+            "Сабвуфер", "Другой динамик",
         ])
         self.mmm_driver_type.setCurrentIndex(-1)
         self.mmm_driver_type.setEditText("")
@@ -1562,6 +1583,8 @@ class Window(QMainWindow):
             {"name": "Широкополосник — левый CDT ES-02A", "channel": "L", "reference_only": True},
             {"name": "Мидбас — левый Best Balance R6", "channel": "L", "reference_only": True},
             {"name": "Мидбас — правый Best Balance R6", "channel": "L", "reference_only": True},
+            {"name": "Тыловой динамик — левый (модель не задана)", "channel": "L", "reference_only": True},
+            {"name": "Тыловой динамик — правый (модель не задана)", "channel": "L", "reference_only": True},
             {"name": "Сабвуфер — Recoil PW10D2", "channel": "L", "reference_only": True},
         ]
         self.sweep_step_index = 0
