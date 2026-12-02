@@ -116,18 +116,22 @@ class CarSpeakerMap(QWidget):
             p.drawEllipse(QPointF(cx, cy), radius * .42, radius * .42)
 
             # Label sits outside the body where possible.
+            short_label = {
+                "wide_l": "Ширик L", "wide_r": "Ширик R",
+                "mid_l": "Мидбас L", "mid_r": "Мидбас R", "sub": "Сабвуфер",
+            }[sid]
             if sid.endswith("_l"):
-                label_rect = QRectF(4, cy - 15, max(90, x - 12), 30)
+                label_rect = QRectF(3, cy - 13, max(62, x - 10), 26)
                 alignment = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
             elif sid.endswith("_r"):
-                label_rect = QRectF(x + cw + 12, cy - 15, max(90, w - (x + cw + 16)), 30)
+                label_rect = QRectF(x + cw + 8, cy - 13, max(62, w - (x + cw + 10)), 26)
                 alignment = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
             else:
-                label_rect = QRectF(w*.25, cy + radius + 9, w*.50, 24)
+                label_rect = QRectF(w*.25, cy + radius + 7, w*.50, 22)
                 alignment = Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
             p.setFont(QFont("Segoe UI", 8, QFont.Weight.DemiBold))
             p.setPen(QColor("#eaf5ff"))
-            p.drawText(label_rect, alignment, label)
+            p.drawText(label_rect, alignment, short_label)
 
         p.end()
 
