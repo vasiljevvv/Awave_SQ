@@ -57,3 +57,15 @@ If the input and output devices cannot be opened as a duplex pair, choose matchi
 ### Build
 
 The Windows x64 installer is produced by GitHub Actions. Unit tests run before packaging.
+
+### Export MMM for REW comparison
+
+After a successful MMM measurement, use **Экспорт пакета для REW** to create a ZIP archive. The package contains:
+
+- Synchronized stereo IEEE-float32 WAV: channel 1 is the exact digital stimulus sent to the output, channel 2 is the raw microphone input.
+- Separate float32 WAV files for the stimulus and microphone input. Samples are not normalized, resampled, compressed or denoised during export.
+- Three two-column frequency/magnitude text files (raw, microphone-calibrated and 500–1000 Hz normalized), limited to 20 Hz–20 kHz. They contain no phase column because MMM does not measure phase.
+- `metadata.json` with device/host API, sample rate, duration, signal levels, calibration selection, segment count and capture warnings.
+- The selected microphone calibration file, when its source file is still accessible.
+
+In REW, import a response text file as a frequency response for magnitude comparison. The WAV files are source recordings, **not** impulse responses; do not load them as IRs or infer phase, group delay or acoustic delay from MMM. The stereo channel order is documented in metadata. For an algorithm comparison, analyze the same captured signal/reference pair with both systems; for a full system comparison, perform matched MMM measurements with unchanged playback routing, volume and microphone movement procedure.
