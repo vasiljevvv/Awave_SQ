@@ -19,6 +19,12 @@ def safe_folder_name(name: str) -> str:
     cleaned = re.sub(r"\s+", " ", cleaned)
     if not cleaned or cleaned in {".", ".."}:
         raise ValueError("Укажите корректное название проекта.")
+    if cleaned.split(".")[0].upper() in {
+        "CON", "PRN", "AUX", "NUL",
+        *(f"COM{i}" for i in range(1, 10)),
+        *(f"LPT{i}" for i in range(1, 10)),
+    }:
+        cleaned = "_" + cleaned
     return cleaned[:80]
 
 
