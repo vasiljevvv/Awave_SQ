@@ -41,6 +41,9 @@ class CarSpeakerMap(QWidget):
         return QRectF(x, y, car_w, car_h)
 
     def paintEvent(self, event):
+        # Speaker marker positions are normalized to the widget dimensions.
+        # Define both dimensions here; _layout() has its own local variables.
+        w, h = self.width(), self.height()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), QColor("#101720"))
