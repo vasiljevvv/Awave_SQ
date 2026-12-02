@@ -287,6 +287,8 @@ class Window(QMainWindow):
         if index == 3:
             if self.mic.currentData() is None:
                 return False, "Выберите USB-микрофон на предыдущем этапе."
+            if self.mmm_output.currentData() is None:
+                return False, "Выберите выходное аудиоустройство на этапе MMM."
             return True, ""
         if index == 4:
             # This page must remain accessible so the user can import a REW file
@@ -487,6 +489,7 @@ class Window(QMainWindow):
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         self.mic = QComboBox()
         self.mic.currentIndexChanged.connect(self.device_changed)
+        self.mic.currentIndexChanged.connect(self._refresh_navigation)
         self.rate = QComboBox()
         self.rate.addItems(["44100", "48000", "96000", "192000"])
         self.rate.setCurrentText("48000")
@@ -560,6 +563,7 @@ class Window(QMainWindow):
         form.setVerticalSpacing(5)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         self.mmm_output = QComboBox()
+        self.mmm_output.currentIndexChanged.connect(self._refresh_navigation)
         self.mmm_record_samples = QSpinBox()
         self.mmm_record_samples.setRange(48000, 28800000)
         self.mmm_record_samples.setSingleStep(48000)
@@ -658,6 +662,10 @@ class Window(QMainWindow):
         if not self.project_data:
             QMessageBox.warning(self, "Нет активного проекта", "Сначала создайте или откройте проект на вкладке «Проект».")
             self.tabs.setCurrentIndex(0)
+            return
+        if not self.selected_speaker_id:
+            QMessageBox.warning(self, "Динамик не выбран", "Вернитесь к схеме автомобиля и выберите динамик.")
+            self.tabs.setCurrentIndex(1)
             return
         device = self.selected_device()
         output_device = self.mmm_output.currentData()
@@ -927,7 +935,7 @@ class Window(QMainWindow):
         self.eq_status = QLabel("Расчёт ещё не выполнялся.")
         self.eq_status.setWordWrap(True)
         layout.addWidget(self.eq_status)
-        self.eq_figure = Figure(figsize=(8, 3.5), tight_layout=True)
+        self.eq_figure = Figure(figsize=(8, 2.5), tight_layout=True)
         self.eq_canvas = FigureCanvasQTAgg(self.eq_figure)
         self.eq_axes = self.eq_figure.add_subplot(111)
         self.eq_axes.set_xscale("log")
@@ -938,7 +946,7 @@ class Window(QMainWindow):
         self.eq_readout.setStyleSheet("padding:6px 9px;background:#e8eef5;color:#263545;border:1px solid #c5d0dc;border-radius:4px;font-family:Consolas")
         layout.addWidget(self.eq_readout)
         configure_frequency_plot(self.eq_canvas, self.eq_axes, self.eq_readout)
-        self.eq_canvas.setMinimumHeight(300)
+        self.eq_canvas.setMinimumHeight(235)
         layout.addWidget(self.eq_canvas, 1)
 
         cross = QWidget()
@@ -1007,7 +1015,7 @@ class Window(QMainWindow):
         self.cross_status = QLabel("Расчёт кроссовера ещё не выполнялся.")
         self.cross_status.setWordWrap(True)
         cl.addWidget(self.cross_status)
-        self.cross_figure = Figure(figsize=(8, 3.5), tight_layout=True)
+        self.cross_figure = Figure(figsize=(8, 2.5), tight_layout=True)
         self.cross_canvas = FigureCanvasQTAgg(self.cross_figure)
         self.cross_axes = self.cross_figure.add_subplot(111)
         self.cross_axes.set_xscale("log")
@@ -1018,7 +1026,7 @@ class Window(QMainWindow):
         self.cross_readout.setStyleSheet("padding:6px 9px;background:#e8eef5;color:#263545;border:1px solid #c5d0dc;border-radius:4px;font-family:Consolas")
         cl.addWidget(self.cross_readout)
         configure_frequency_plot(self.cross_canvas, self.cross_axes, self.cross_readout)
-        self.cross_canvas.setMinimumHeight(300)
+        self.cross_canvas.setMinimumHeight(235)
         cl.addWidget(self.cross_canvas, 1)
         self.cross_table = QTableWidget(1, 4)
         self.cross_table.setHorizontalHeaderLabels([
@@ -1033,6 +1041,7 @@ class Window(QMainWindow):
         p = QWidget()
         pl = QVBoxLayout(p)
         self.peq = QTableWidget(31, 4)
+        self.peq.setMaximumHeight(300)
         self.peq.setHorizontalHeaderLabels(["№", "Frequency (Hz)", "Gain (dB)", "Q"])
         for row in range(31):
             self.peq.setItem(row, 0, QTableWidgetItem(str(row + 1)))
@@ -1172,6 +1181,7 @@ class Window(QMainWindow):
             self.target_level_status.setText(
                 f"{reason}. Рассчитайте и подтвердите уровень целевой кривой."
             )
+        self._refresh_navigation()
 
     def recommend_target_level(self):
         try:
@@ -1847,6 +1857,7 @@ class Window(QMainWindow):
             self.statusBar().showMessage(
                 f"Обнаружено входных устройств: {len(self.devices)}"
             )
+            self._refresh_navigation()
         except Exception as exc:
             self.statusBar().showMessage(f"Ошибка аудиосистемы: {exc}")
             QMessageBox.critical(self, "Ошибка аудиосистемы", str(exc))
