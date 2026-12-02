@@ -25,6 +25,7 @@ from awavesq.projects import add_measurement, create_project, get_current_projec
 from awavesq.car_map import CarSpeakerMap
 from awavesq.speaker_workflow import SpeakerWorkflowState, default_crossover_settings
 from awavesq.level_matching import calculate_level_match
+from awavesq.validation import compare_post_eq_response, reoptimize_from_validation
 
 DARK = """
 QMainWindow,QWidget{background:#151a21;color:#e7edf5;font-family:'Segoe UI';font-size:9pt}
@@ -195,6 +196,9 @@ class Window(QMainWindow):
         self.last_mmm_payload = None
         self.last_mmm_context = None
         self.pending_mmm_context = None
+        self.validation_report = None
+        self.validation_payload = None
+        self.validation_iterations = []
         self.eq_measurement = None
         self.eq_target = None
         self.eq_solution = None
@@ -208,6 +212,10 @@ class Window(QMainWindow):
         self.level_alignment_applied = False
         self.nav_buttons = []
         self.capture_lock_active = False
+        self.validation_report = None
+        self.validation_payload = None
+        self.validation_iterations = []
+        self.validation_requested = False
 
         root = QWidget()
         outer = QHBoxLayout(root)
@@ -262,6 +270,7 @@ class Window(QMainWindow):
         self.mic_tab()
         self.mmm_tab()
         self.eq_tab()
+        self.validation_tab()
         self.level_alignment_tab()
         self.phase_tab()
         self._build_navigation()
@@ -301,8 +310,9 @@ class Window(QMainWindow):
             ("04", "Измерение (MMM / REW)", 3),
             ("05", "Цель и кроссовер", 4),
             ("06", "AutoEQ / PEQ", 5),
-            ("07", "Выравнивание уровня", 6),
-            ("08", "Sweep / временная опора", 7),
+            ("07", "Контроль после AutoEQ", 6),
+            ("08", "Выравнивание уровня", 7),
+            ("09", "Sweep / временная опора", 8),
         ]
         for number, label, page_index in items:
             button = QPushButton(f"{number}   {label}")
@@ -344,6 +354,10 @@ class Window(QMainWindow):
                 return False, "Сначала завершите AutoEQ для выбранного динамика."
             return True, ""
         if index == 7:
+            if self.eq_solution is None or self.validation_report is None or not self.validation_report.passed:
+                return False, "Сначала подтвердите соответствие АЧХ контрольным MMM-измерением."
+            return True, ""
+        if index == 8:
             if self.eq_solution is None:
                 return False, "Сначала завершите AutoEQ."
             return True, ""
@@ -359,8 +373,9 @@ class Window(QMainWindow):
             3: bool(self.eq_measurement),
             4: bool(self.target_level_confirmed and self.crossover_solution is not None),
             5: bool(self.eq_solution),
-            6: bool(self.eq_solution is not None and getattr(self, 'level_alignment_applied', False)),
-            7: False,
+            6: bool(self.validation_report is not None and self.validation_report.passed),
+            7: bool(self.eq_solution is not None and getattr(self, 'level_alignment_applied', False)),
+            8: False,
         }
         for index, button, number, label in self.nav_buttons:
             allowed, reason = self._can_enter_stage(index)
@@ -905,6 +920,11 @@ class Window(QMainWindow):
     def start_mmm(self):
         if self.capture_lock_active:
             return
+        validation_mode = bool(self.validation_requested)
+        self.validation_requested = False
+        if validation_mode and self.eq_solution is None:
+            QMessageBox.warning(self, "Нет AutoEQ", "Сначала рассчитайте AutoEQ для выбранного динамика.")
+            return
         if not self.project_data:
             QMessageBox.warning(self, "Нет активного проекта", "Сначала создайте или откройте проект на вкладке «Проект».")
             self.tabs.setCurrentIndex(0)
@@ -937,6 +957,7 @@ class Window(QMainWindow):
                 return
         self.mmm_calibration_used = calibration is not None
         self.pending_mmm_context = {
+            "capture_mode": "validation" if validation_mode else "measurement",
             "input_device": device.name,
             "input_host_api": device.host_api,
             "output_device": next((d.name for d in self.output_devices if d.index == int(output_device)), None),
@@ -961,14 +982,18 @@ class Window(QMainWindow):
         if required_samples > self.mmm_record_samples.value():
             QMessageBox.warning(self, "Недостаточная длина записи", f"Для выбранного числа усреднений нужно не менее {required_samples} сэмплов.")
             return
-        self.eq_measurement = None
-        self.last_mmm_payload = None
-        self.last_mmm_context = None
-        self.mmm_export.setEnabled(False)
-        if hasattr(self, "eq_source_status"):
-            self.eq_source_status.setText("Источник АЧХ: выполняется новое MMM-измерение.")
-            self.crossover_source_status.setText("Источник АЧХ: выполняется новое MMM-измерение.")
-        self._invalidate_eq_stages("Запущено новое измерение MMM")
+        if not validation_mode:
+            self.eq_measurement = None
+            self.last_mmm_payload = None
+            self.last_mmm_context = None
+            self.mmm_export.setEnabled(False)
+            if hasattr(self, "eq_source_status"):
+                self.eq_source_status.setText("Источник АЧХ: выполняется новое MMM-измерение.")
+                self.crossover_source_status.setText("Источник АЧХ: выполняется новое MMM-измерение.")
+            self._invalidate_eq_stages("Запущено новое измерение MMM")
+        else:
+            self.validation_status.setText("Выполняется независимое контрольное MMM. Не меняйте громкость, DSP-маршрут и настройки микрофона.")
+            self.validation_measure_button.setEnabled(False)
         self.mmm_axes.clear()
         self.mmm_canvas.draw_idle()
         self.mmm_start.setEnabled(False)
@@ -1005,19 +1030,23 @@ class Window(QMainWindow):
         self.last_mmm_payload = payload
         self.last_mmm_context = dict(self.pending_mmm_context or {})
         driver_name = self.last_mmm_context.get("driver_type") or self.selected_speaker_name or "Динамик"
-        self.eq_measurement = (
-            result.frequencies_hz.copy(), result.calibrated_response_db.copy(), f"MMM — {driver_name}"
-        )
-        self._save_current_speaker_state()
-        self._invalidate_eq_stages("Получено новое измерение MMM")
-        if hasattr(self, "eq_source_status"):
-            self.eq_source_status.setText(f"Источник АЧХ: MMM — {driver_name}")
-        if hasattr(self, "crossover_source_status"):
-            self.crossover_source_status.setText(f"Источник АЧХ: MMM — {driver_name}")
+        validation_mode = self.last_mmm_context.get("capture_mode") == "validation"
+        if validation_mode:
+            self._process_validation_result(result, wav_path, csv_path)
+        else:
+            self.eq_measurement = (
+                result.frequencies_hz.copy(), result.calibrated_response_db.copy(), f"MMM — {driver_name}"
+            )
+            self._save_current_speaker_state()
+            self._invalidate_eq_stages("Получено новое измерение MMM")
+            if hasattr(self, "eq_source_status"):
+                self.eq_source_status.setText(f"Источник АЧХ: MMM — {driver_name}")
+            if hasattr(self, "crossover_source_status"):
+                self.crossover_source_status.setText(f"Источник АЧХ: MMM — {driver_name}")
         try:
             measurement_project = self.last_mmm_context.get("project_dir") or self.project_data["project_dir"]
             add_measurement(measurement_project, {
-                "mode": "MMM", "created_at": self.last_mmm_context.get("measurement_started_at"),
+                "mode": "MMM_VALIDATION" if validation_mode else "MMM", "created_at": self.last_mmm_context.get("measurement_started_at"),
                 "driver": self.last_mmm_context.get("driver_type"),
                 "wav_file": str(wav_path), "csv_file": str(csv_path),
                 "sample_rate_hz": int(result.sample_rate), "averages": int(result.segments_averaged),
@@ -1091,6 +1120,8 @@ class Window(QMainWindow):
             QMessageBox.critical(self, "Ошибка экспорта", str(exc))
     def on_mmm_failed(self, message):
         self.mmm_status.setText(f"MMM не завершено: {message}")
+        if hasattr(self, "validation_status") and self.validation_requested:
+            self.validation_status.setText(f"Контрольное MMM не завершено: {message}")
 
     def on_mmm_worker_finished(self):
         worker = self.sender()
@@ -2024,6 +2055,160 @@ class Window(QMainWindow):
             self.cross_status.setText(f"Кроссовер не рассчитан. Результат не принят: {exc}")
             self._refresh_navigation()
             QMessageBox.critical(self, "Ошибка синтеза кроссовера", str(exc))
+
+    def start_validation_mmm(self):
+        if self.eq_solution is None:
+            QMessageBox.warning(self, "Нет AutoEQ", "Сначала выполните AutoEQ.")
+            return
+        answer = QMessageBox.question(
+            self, "Контроль после эквализации",
+            "Перед измерением перенесите текущие HPF/LPF и все 31 PEQ в DSP. "
+            "Включите их на выбранном канале, отключите обработку других динамиков и "
+            "не меняйте громкость системы. Выполнить контрольное MMM?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.validation_requested = True
+        self.start_mmm()
+
+    def _process_validation_result(self, result, wav_path, csv_path):
+        try:
+            if self.eq_solution is None or self.crossover_solution is None:
+                raise RuntimeError("Расчёт AutoEQ или кроссовера был изменён. Контрольный результат не принят.")
+            active_band = self._effective_eq_band(int(result.sample_rate))
+            report = compare_post_eq_response(
+                result.frequencies_hz, result.normalized_response_db,
+                self.eq_solution.frequencies_hz, self.eq_solution.target_db,
+                active_band_hz=active_band,
+            )
+            self.validation_report = report
+            self.validation_payload = (result.frequencies_hz.copy(), result.normalized_response_db.copy())
+            self.validation_iterations.append({
+                "created_at": datetime.now().astimezone().isoformat(),
+                "wav_file": str(wav_path), "csv_file": str(csv_path),
+                "passed": report.passed,
+                "bands": [dict(item) for item in report.bands],
+            })
+            self.validation_axes.clear()
+            configure_frequency_plot(self.validation_canvas, self.validation_axes, self.validation_readout)
+            mask = (report.frequencies_hz >= active_band[0]) & (report.frequencies_hz <= active_band[1])
+            self.validation_axes.semilogx(report.frequencies_hz[mask], report.target_db[mask], label="Зафиксированная цель", linewidth=2)
+            self.validation_axes.semilogx(report.frequencies_hz[mask], report.measured_smoothed_db[mask], label="Контрольный MMM, 1/12 октавы")
+            self.validation_axes.fill_between(
+                report.frequencies_hz[mask], report.target_db[mask] - 1.0,
+                report.target_db[mask] + 1.0, alpha=0.10, label="±1 dB (средняя полоса)"
+            )
+            self.validation_axes.set_xlim(active_band[0], active_band[1])
+            self.validation_axes.set_xlabel("Частота, Hz")
+            self.validation_axes.set_ylabel("Уровень, dB")
+            self.validation_axes.grid(True, which="both", alpha=0.25)
+            self.validation_axes.legend(loc="best")
+            self.validation_canvas.draw()
+            details = []
+            for band in report.bands:
+                lo, hi = band["range_hz"]
+                state = "OK" if band["passed"] else "НЕ СООТВЕТСТВУЕТ"
+                details.append(
+                    f"{lo:.0f}–{hi:.0f} Hz: RMS {band['rms_db']:.2f} dB; "
+                    f"P95 {band['p95_abs_db']:.2f} dB / допуск ±{band['tolerance_db']:.1f} dB — {state}"
+                )
+            if report.passed:
+                self.validation_status.setText("✓ Контроль пройден. Независимый MMM соответствует зафиксированной цели.\n" + "\n".join(details))
+                self.validation_correct_button.setEnabled(False)
+            else:
+                self.validation_status.setText("Контроль не пройден. Фильтры не изменены. Проверьте повторяемость замера и затем выполните полный перерасчёт PEQ по контрольной АЧХ.\n" + "\n".join(details))
+                self.validation_correct_button.setEnabled(True)
+            self.validation_measure_button.setEnabled(True)
+            self._refresh_navigation()
+        except Exception as exc:
+            self.validation_report = None
+            self.validation_status.setText(f"Контроль не принят: {exc}")
+            self.validation_measure_button.setEnabled(True)
+            self.validation_correct_button.setEnabled(False)
+            self._refresh_navigation()
+
+    def reoptimize_peq_from_validation(self):
+        if self.validation_report is None or self.validation_report.passed or self.validation_payload is None:
+            return
+        try:
+            frequencies, _raw_measured = self.validation_payload
+            measured = self.validation_report.measured_smoothed_db
+            solution = reoptimize_from_validation(
+                frequencies, measured, self.eq_solution.target_db,
+                np.interp(np.log(frequencies), np.log(self.eq_solution.frequencies_hz), self.eq_solution.predicted_db),
+                np.interp(np.log(frequencies), np.log(self.crossover_solution.frequencies_hz), self.crossover_solution.predicted_db),
+                int(self.rate.currentText()), max_filters=int(self.count.value()),
+                min_frequency_hz=self._effective_eq_band(int(self.rate.currentText()))[0],
+                max_frequency_hz=self._effective_eq_band(int(self.rate.currentText()))[1],
+                max_boost_db=float(self.eq_boost.value()), max_cut_db=float(self.eq_cut.value()),
+            )
+            if not solution.success:
+                raise RuntimeError("Оптимизатор не подтвердил сходимость: " + solution.message)
+            self.eq_solution = solution
+            self.peq.setRowCount(31)
+            for row in range(31):
+                section = solution.filters[row] if row < len(solution.filters) else None
+                values = (str(row + 1), f"{section.frequency_hz:.0f}" if section else "0.0",
+                          f"{section.gain_db:.1f}" if section else "0.0",
+                          f"{section.q:.2f}" if section else "0.0")
+                for col, value in enumerate(values):
+                    self.peq.setItem(row, col, QTableWidgetItem(value))
+            self.validation_report = None
+            self.validation_payload = None
+            self.validation_correct_button.setEnabled(False)
+            self.validation_status.setText(
+                f"PEQ полностью пересчитан по контрольному MMM: {len(solution.filters)} фильтров, "
+                f"расчётная RMS {solution.error_rms_db:.2f} dB. Перенесите НОВЫЙ полный набор PEQ в DSP "
+                "вместо предыдущего и выполните повторный контрольный MMM."
+            )
+            self._refresh_navigation()
+        except Exception as exc:
+            QMessageBox.critical(self, "Не удалось пересчитать PEQ", str(exc))
+
+    def validation_tab(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        title = QLabel("4. Контроль АЧХ после эквализации")
+        title.setStyleSheet("font-size:16pt;font-weight:650")
+        layout.addWidget(title)
+        intro = QLabel(
+            "Это независимая физическая проверка, а не повторный расчёт модели. Сначала перенесите "
+            "текущий кроссовер и полный набор PEQ в DSP. Выполните новое MMM при тех же громкости, "
+            "маршрутизации, положении микрофона и калибровке. Целевая кривая и её уровень фиксированы."
+        )
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        self.validation_measure_button = QPushButton("Выполнить контрольное MMM")
+        self.validation_measure_button.setProperty("role", "primary")
+        self.validation_measure_button.clicked.connect(self.start_validation_mmm)
+        layout.addWidget(self.validation_measure_button)
+        self.validation_status = QLabel("Ожидается независимый контрольный замер после переноса фильтров в DSP.")
+        self.validation_status.setWordWrap(True)
+        layout.addWidget(self.validation_status)
+        self.validation_correct_button = QPushButton("Полностью пересчитать 31 PEQ по контрольному замеру")
+        self.validation_correct_button.setEnabled(False)
+        self.validation_correct_button.clicked.connect(self.reoptimize_peq_from_validation)
+        layout.addWidget(self.validation_correct_button)
+        self.validation_figure = Figure(figsize=(8, 3.0), tight_layout=True)
+        self.validation_canvas = FigureCanvasQTAgg(self.validation_figure)
+        self.validation_axes = self.validation_figure.add_subplot(111)
+        self.validation_axes.set_xscale("log")
+        self.validation_readout = QLabel("Курсор: наведите на график")
+        layout.addWidget(self.validation_readout)
+        configure_frequency_plot(self.validation_canvas, self.validation_axes, self.validation_readout)
+        self.validation_canvas.setMinimumHeight(260)
+        layout.addWidget(self.validation_canvas, 1)
+        note = QLabel(
+            "Анализ: сглаживание 1/12 октавы; 20–200 Hz ±1,5 dB; 200 Hz–10 kHz ±1 dB; "
+            "10–20 kHz ±1,5 dB. Решение принимается по 95-му процентилю абсолютной ошибки, "
+            "а не по единичному узкому пику. Коррекция заново оптимизирует весь набор PEQ, "
+            "а не добавляет бесконтрольно фильтры поверх старых."
+        )
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.addtab("07 Контроль после EQ", page)
 
     def level_alignment_tab(self):
         w = QWidget()
