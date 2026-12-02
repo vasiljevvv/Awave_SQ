@@ -272,36 +272,72 @@ def synthesize_acoustic_crossover(
             result.append(design_biquad(digital_kind, sample_rate, fc, q))
         return tuple(result)
 
-    candidates = []
-    for section_count in range(max_sections + 1):
-        if section_count == 0:
-            filters = tuple()
-            response = np.ones_like(fit_f, dtype=np.complex128)
-            predicted = fit_measured.copy()
-            weighted_rms = float(np.sqrt(np.mean(((predicted - fit_target) * weights) ** 2)))
-            candidates.append((weighted_rms, filters, True, "No digital filter required."))
-            continue
+    family_key = family.strip().lower().replace("-", "").replace(" ", "")
+    if family_key in ("linkwitzriley", "lr"):
+        # A Linkwitz-Riley crossover is a defined filter, not an arbitrary
+        # collection of independently optimized biquads. Each second-order
+        # Butterworth section has fixed Q=1/sqrt(2), all share one Fc, and the
+        # section count is dictated by the requested acoustic order.
+        section_count = _target_section_count(acoustic_order)
+        fixed_q = 1.0 / np.sqrt(2.0)
 
-        initial = np.tile([np.log(acoustic_frequency_hz), np.log(1 / np.sqrt(2))], section_count)
-        lower = np.tile([np.log(max(10.0, acoustic_frequency_hz / 4.0)), np.log(0.30)], section_count)
-        upper = np.tile([np.log(min(sample_rate * 0.45, acoustic_frequency_hz * 4.0)), np.log(min(max_q, 15.0))], section_count)
+        def build_lr(parameters: np.ndarray) -> tuple[Biquad, ...]:
+            fc = float(np.exp(parameters[0]))
+            return tuple(
+                design_biquad(digital_kind, sample_rate, fc, fixed_q)
+                for _ in range(section_count)
+            )
 
-        def residual(parameters: np.ndarray) -> np.ndarray:
-            response = cascade_response(build(parameters, section_count), fit_f, sample_rate)
+        def residual_lr(parameters: np.ndarray) -> np.ndarray:
+            response = cascade_response(build_lr(parameters), fit_f, sample_rate)
             predicted = fit_measured + 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
             return (predicted - fit_target) * weights
 
         result = least_squares(
-            residual, initial, bounds=(lower, upper), method="trf",
-            max_nfev=1600, ftol=1e-10, xtol=1e-10, gtol=1e-10,
+            residual_lr,
+            np.asarray([np.log(acoustic_frequency_hz)]),
+            bounds=(
+                np.asarray([np.log(max(10.0, acoustic_frequency_hz / 4.0))]),
+                np.asarray([np.log(min(sample_rate * 0.45, acoustic_frequency_hz * 4.0))]),
+            ),
+            method="trf", max_nfev=1200, ftol=1e-10, xtol=1e-10, gtol=1e-10,
         )
-        filters = build(result.x, section_count)
-        weighted_rms = float(np.sqrt(np.mean(residual(result.x) ** 2)))
-        # A small complexity cost prefers the simpler implementation when
-        # two candidates have effectively identical acoustic accuracy.
-        candidates.append((weighted_rms + 0.03 * section_count, filters, bool(result.success), str(result.message)))
+        filters = build_lr(result.x)
+        fit_success = bool(result.success)
+        fit_message = (
+            f"Linkwitz-Riley: {section_count} fixed-Q biquad section(s), "
+            f"Q={fixed_q:.6f}; shared Fc optimized locally. {result.message}"
+        )
+    else:
+        # Butterworth sections use their established pole Q values; retain
+        # the general fitting path for this separate filter family.
+        candidates = []
+        for section_count in range(max_sections + 1):
+            if section_count == 0:
+                filters = tuple()
+                predicted = fit_measured.copy()
+                weighted_rms = float(np.sqrt(np.mean(((predicted - fit_target) * weights) ** 2)))
+                candidates.append((weighted_rms, filters, True, "No digital filter required."))
+                continue
 
-    _, filters, fit_success, fit_message = min(candidates, key=lambda item: item[0])
+            initial = np.tile([np.log(acoustic_frequency_hz), np.log(1 / np.sqrt(2))], section_count)
+            lower = np.tile([np.log(max(10.0, acoustic_frequency_hz / 4.0)), np.log(0.30)], section_count)
+            upper = np.tile([np.log(min(sample_rate * 0.45, acoustic_frequency_hz * 4.0)), np.log(min(max_q, 15.0))], section_count)
+
+            def residual(parameters: np.ndarray) -> np.ndarray:
+                response = cascade_response(build(parameters, section_count), fit_f, sample_rate)
+                predicted = fit_measured + 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
+                return (predicted - fit_target) * weights
+
+            result = least_squares(
+                residual, initial, bounds=(lower, upper), method="trf",
+                max_nfev=1600, ftol=1e-10, xtol=1e-10, gtol=1e-10,
+            )
+            filters = build(result.x, section_count)
+            weighted_rms = float(np.sqrt(np.mean(residual(result.x) ** 2)))
+            candidates.append((weighted_rms + 0.03 * section_count, filters, bool(result.success), str(result.message)))
+
+        _, filters, fit_success, fit_message = min(candidates, key=lambda item: item[0])
     filters = tuple(quantize_a10d_biquad(section, sample_rate) for section in filters)
     full_response = cascade_response(filters, frequencies, sample_rate)
     filter_response_db = 20.0 * np.log10(np.maximum(np.abs(full_response), 1e-12))
