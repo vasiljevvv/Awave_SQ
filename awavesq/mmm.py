@@ -127,11 +127,31 @@ def analyze_mmm_recording(
         raise ValueError("Недостаточно пригодных спектральных сегментов для MMM.")
     input_power /= segments
     output_power /= segments
-    frequencies = np.fft.rfftfreq(segment_length, 1.0 / sample_rate)
-    valid = output_power > np.max(output_power) * 1e-12
+    fft_frequencies = np.fft.rfftfreq(segment_length, 1.0 / sample_rate)
+
+    # REW RTA 1/48-octave frequency resolution. Average power inside each
+    # logarithmic band; if a narrow low-frequency band contains no FFT bin,
+    # use its nearest FFT bin rather than inventing/interpolating energy.
+    centers = 1000.0 * (2.0 ** (np.arange(-300, 240, dtype=float) / 48.0))
+    centers = centers[(centers >= max(20.0, fft_frequencies[1])) &
+                      (centers <= min(20000.0, sample_rate / 2.0))]
+    band_input = np.empty(centers.size, dtype=float)
+    band_output = np.empty(centers.size, dtype=float)
+    half_ratio = 2.0 ** (1.0 / 96.0)
+    for index, center in enumerate(centers):
+        mask = (fft_frequencies >= center / half_ratio) & (fft_frequencies < center * half_ratio)
+        if np.any(mask):
+            band_input[index] = float(np.mean(input_power[mask]))
+            band_output[index] = float(np.mean(output_power[mask]))
+        else:
+            nearest = int(np.argmin(np.abs(fft_frequencies - center)))
+            band_input[index] = input_power[nearest]
+            band_output[index] = output_power[nearest]
+    frequencies = centers
+    valid = band_output > np.max(band_output) * 1e-12
     response = np.full_like(frequencies, np.nan, dtype=float)
     response[valid] = 10.0 * np.log10(
-        np.maximum(input_power[valid], 1e-30) / output_power[valid]
+        np.maximum(band_input[valid], 1e-30) / band_output[valid]
     )
     finite = np.isfinite(response)
     if np.count_nonzero(finite) < 10:
