@@ -47,11 +47,19 @@ def load_calibration(path: str | Path) -> CalibrationCurve:
         stripped = line.strip()
         if not stripped or stripped.startswith(("#", "*", "//")):
             continue
-        parts = re.split(r"[;,\t ]+", stripped)
+        if ";" in stripped:
+            parts = stripped.split(";")
+        elif "\t" in stripped:
+            parts = stripped.split("\t")
+        else:
+            whitespace_parts = stripped.split()
+            parts = whitespace_parts if len(whitespace_parts) > 1 else (
+                stripped.split(",") if "," in stripped else whitespace_parts
+            )
         values: list[float] = []
         for part in parts:
             try:
-                values.append(float(part.replace(",", ".")))
+                values.append(float(part.strip().replace(",", ".")))
             except ValueError:
                 continue
         if len(values) >= 2 and values[0] > 0:
