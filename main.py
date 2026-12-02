@@ -355,11 +355,11 @@ class Window(QMainWindow):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(8)
-        heading = QLabel("Автомобиль и расположение динамиков")
+        heading = QLabel("Changan UNI-S / CS55 Plus — расположение динамиков")
         heading.setStyleSheet("font-size:16pt;font-weight:650")
         layout.addWidget(heading)
         intro = QLabel(
-            "Нажмите на маркер динамика. AwaveSQ выберет соответствующую полосу "
+            "Схематический вид салона Changan UNI-S. Нажмите на маркер динамика. AwaveSQ выберет соответствующую полосу "
             "и откроет её рабочий этап. Перед MMM необходимо отключить остальные полосы в DSP вручную."
         )
         intro.setWordWrap(True)
