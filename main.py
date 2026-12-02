@@ -812,6 +812,9 @@ class Window(QMainWindow):
             return
 
     def run_autoeq(self):
+        self.autoeq_run_button.setText("Выполняется AutoEQ…")
+        self.autoeq_run_button.setEnabled(False)
+        QApplication.processEvents()
         try:
             if not self.target_level_confirmed:
                 raise ValueError("Сначала выберите и подтвердите уровень целевой кривой.")
@@ -881,9 +884,14 @@ class Window(QMainWindow):
                 f"{solution.message}"
             )
         except Exception as exc:
+            self.autoeq_run_button.setText("3. Выполнить AutoEQ")
+            self.autoeq_run_button.setEnabled(True)
             QMessageBox.critical(self, "Ошибка последовательного расчёта", str(exc))
 
     def run_acoustic_crossover(self):
+        self.cross_run_button.setText("Расчёт кроссовера…")
+        self.cross_run_button.setEnabled(False)
+        QApplication.processEvents()
         try:
             if not self.target_level_confirmed:
                 raise ValueError("Сначала выберите и подтвердите уровень целевой кривой.")
@@ -936,6 +944,8 @@ class Window(QMainWindow):
                 "Это оптимизация только по амплитуде; фаза и суммирование полос требуют sweep."
             )
         except Exception as exc:
+            self.cross_run_button.setText("Рассчитать акустический кроссовер")
+            self.cross_run_button.setEnabled(True)
             QMessageBox.critical(self, "Ошибка синтеза кроссовера", str(exc))
 
     def phase_tab(self):
