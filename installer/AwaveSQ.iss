@@ -1,9 +1,10 @@
 #define MyAppName "AwaveSQ"
-#define MyAppVersion "0.5.1-beta"
+#define MyAppVersion "0.5.2-beta"
 #define MyAppPublisher "AwaveSQ Project"
 #define MyAppExeName "AwaveSQ.exe"
 
 [Setup]
+SetupIconFile=..\assets\AwaveSQ.ico
 AppId={{A7A9B2E8-1A51-4A3E-8A51-0D5F1C0B0505}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
@@ -11,7 +12,7 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\AwaveSQ
 DefaultGroupName=AwaveSQ
 OutputDir=Output
-OutputBaseFilename=AwaveSQ-Setup-0.5.1-beta
+OutputBaseFilename=AwaveSQ-Setup-0.5.2-beta
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
