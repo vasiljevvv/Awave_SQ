@@ -72,11 +72,15 @@ After a successful MMM measurement, use **Экспорт пакета для REW
 In REW, import a response text file as a frequency response for magnitude comparison. The WAV files are source recordings, **not** impulse responses; do not load them as IRs or infer phase, group delay or acoustic delay from MMM. The stereo channel order is documented in metadata. For an algorithm comparison, analyze the same captured signal/reference pair with both systems; for a full system comparison, perform matched MMM measurements with unchanged playback routing, volume and microphone movement procedure.
 
 
-### MMM sample-count controls
+### MMM RTA profile (GD Projects / REW method)
 
-- Recording length is specified as an exact sample count (default 1,440,000 samples; 30 s at 48 kHz). The UI shows the equivalent duration for the selected sample rate.
-- RTA-style time averaging is specified independently in samples (default 480,000 = 10 s at 48 kHz). The displayed/exported response is power-averaged over the most recent averaging interval; the complete recording remains preserved. The analysis uses a fixed 8192-sample FFT with 50% overlap, so the averaging-time control does not alter frequency resolution.
-- The MMM WAV is synchronized stereo IEEE-float32: channel 1 is the digital output reference and channel 2 is the raw microphone input. The recording length is exact in samples.
+- Periodic pink-noise sequence: exactly 65,536 samples (64k), non-uncorrelated mono sequence.
+- Analysis FFT: 65,536 samples (64k); rectangular window; hop 4,096 samples, equivalent to 93.75% overlap.
+- Averaging stops after the selected number of valid FFT frames: 100 for tweeters/widebands, 80 for midbass/midrange and 50 for subwoofer. The user can select a custom count from 2 to 500.
+- The UI displays the expected acquisition time calculated from FFT length, hop size, averaging count and sample rate. The record-sample setting is a safety limit; capture ends automatically when the requested averages have been acquired.
+- Stimulus level is specified as peak dBFS (default -3 dBFS as in the source methodology). Set the vehicle system volume conservatively first; the software cannot infer acoustic SPL from digital dBFS.
+- Microphone procedure: driver seated in listening position, microphone pointed upward with the matching 90-degree calibration, slowly moved between ears with circular movement around each ear. Measure one active loudspeaker at a time; mute all other outputs.
+- The application stores synchronized stereo IEEE-float32 WAV: channel 1 is the digital output reference and channel 2 is raw microphone input. MMM remains magnitude-only and cannot provide phase or delay.
 
 
 ### Experimental AutoEQ and acoustic crossover engine
