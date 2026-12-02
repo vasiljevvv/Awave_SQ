@@ -73,7 +73,10 @@ class CarSpeakerMap(QWidget):
         p.setBrush(QColor("#273544"))
         p.drawRoundedRect(inner, width * .22, width * .22)
         p.setPen(QPen(QColor("#8493a3"), .8))
-        p.drawLine(inner.center().x(), inner.top() + 2, inner.center().x(), inner.bottom() - 2)
+        p.drawLine(
+            QPointF(inner.center().x(), inner.top() + 2),
+            QPointF(inner.center().x(), inner.bottom() - 2),
+        )
 
     def paintEvent(self, event):
         p = QPainter(self)
