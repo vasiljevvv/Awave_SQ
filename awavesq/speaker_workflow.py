@@ -21,6 +21,7 @@ class SpeakerWorkflowState:
     digital_crossover: dict[str, Any] | None = None
     peq: list[dict[str, Any]] = field(default_factory=list)
     preamp_db: float = 0.0
+    level_trim_db: float = 0.0
     rear_profile: str = "off"
     geometric_delay_ms: float = 0.0
     rear_fill_delay_ms: float = 0.0
