@@ -295,12 +295,10 @@ class Window(QMainWindow):
         if index == 2:
             return True, ""
         if index == 3:
-            if self.mic.currentData() is None:
-                return False, "Выберите USB-микрофон на предыдущем этапе."
             return True, ""
         if index == 4:
-            # This page must remain accessible so the user can import a REW file
-            # instead of performing a new MMM capture.
+            if self.eq_measurement is None:
+                return False, "Сначала выполните MMM или импортируйте REW-файл на предыдущем этапе."
             return True, ""
         if index == 5:
             if not self.target_level_confirmed or self.crossover_solution is None:
@@ -636,6 +634,10 @@ class Window(QMainWindow):
         buttons.addWidget(refresh)
         layout.addLayout(buttons)
 
+        rew_import = QPushButton("Импортировать измерение REW (.frd / .txt / .csv)")
+        rew_import.clicked.connect(self.load_eq_measurement)
+        layout.addWidget(rew_import)
+
         self.mmm_status = QLabel(
             "Перед запуском выберите выходное устройство и проверьте, что "
             "громкость системы/усилителя установлена на безопасный уровень."
@@ -865,17 +867,14 @@ class Window(QMainWindow):
         title.setStyleSheet("font-size:14pt;font-weight:600")
         layout.addWidget(title)
         layout.addWidget(QLabel(
-            "Загрузите MMM/REW-измерение, выберите целевую кривую и подтвердите её абсолютный уровень. "
-            "Затем перейдите к настройке акустического кроссовера. AutoEQ станет доступен после этого этапа."
+            "Измерение уже выбрано на предыдущем этапе. Теперь выберите целевую кривую, "
+            "подтвердите её уровень и настройте акустический кроссовер. AutoEQ доступен после расчёта кроссовера."
         ))
         source_row = QHBoxLayout()
-        load_measurement = QPushButton("Загрузить измеренную АЧХ")
-        load_measurement.clicked.connect(self.load_eq_measurement)
         load_target = QPushButton("Загрузить целевую кривую")
         load_target.clicked.connect(self.load_eq_target)
         flat_target = QPushButton("Цель: 0 дБ")
         flat_target.clicked.connect(self.clear_eq_target)
-        source_row.addWidget(load_measurement)
         source_row.addWidget(load_target)
         source_row.addWidget(flat_target)
         layout.addLayout(source_row)
