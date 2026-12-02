@@ -109,6 +109,17 @@ def design_biquad(
     )
 
 
+def quantize_a10d_biquad(section: Biquad, sample_rate: int) -> Biquad:
+    """Round a biquad to Awave A10D PEQ entry precision and limits."""
+    frequency = int(np.clip(np.rint(section.frequency_hz), 1, 96000))
+    gain = float(np.clip(np.rint(section.gain_db * 10.0) / 10.0, -15.0, 15.0))
+    q = float(np.clip(np.rint(section.q * 100.0) / 100.0, 0.30, 15.0))
+    return design_biquad(
+        section.kind, sample_rate,
+        frequency, q, gain
+    )
+
+
 def biquad_response(
     section: Biquad, frequencies_hz: np.ndarray, sample_rate: int
 ) -> np.ndarray:
@@ -261,8 +272,8 @@ def synthesize_acoustic_crossover(
             continue
 
         initial = np.tile([np.log(acoustic_frequency_hz), np.log(1 / np.sqrt(2))], section_count)
-        lower = np.tile([np.log(max(10.0, acoustic_frequency_hz / 4.0)), np.log(0.25)], section_count)
-        upper = np.tile([np.log(min(sample_rate * 0.45, acoustic_frequency_hz * 4.0)), np.log(max_q)], section_count)
+        lower = np.tile([np.log(max(10.0, acoustic_frequency_hz / 4.0)), np.log(0.30)], section_count)
+        upper = np.tile([np.log(min(sample_rate * 0.45, acoustic_frequency_hz * 4.0)), np.log(min(max_q, 15.0))], section_count)
 
         def residual(parameters: np.ndarray) -> np.ndarray:
             response = cascade_response(build(parameters, section_count), fit_f, sample_rate)
@@ -280,6 +291,7 @@ def synthesize_acoustic_crossover(
         candidates.append((weighted_rms + 0.03 * section_count, filters, bool(result.success), str(result.message)))
 
     _, filters, fit_success, fit_message = min(candidates, key=lambda item: item[0])
+    filters = tuple(quantize_a10d_biquad(section, sample_rate) for section in filters)
     full_response = cascade_response(filters, frequencies, sample_rate)
     predicted_db = normalized_measured + 20.0 * np.log10(np.maximum(np.abs(full_response), 1e-12))
     error = predicted_db[fit_mask] - target_db[fit_mask]
