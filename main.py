@@ -216,6 +216,9 @@ class Window(QMainWindow):
         self.validation_payload = None
         self.validation_iterations = []
         self.validation_requested = False
+        self.validation_repeat_requested = False
+        self.validation_repeatable = False
+        self.validation_repeatability_p95_db = None
 
         root = QWidget()
         outer = QHBoxLayout(root)
@@ -347,8 +350,8 @@ class Window(QMainWindow):
                 return False, "Сначала выполните AutoEQ для выбранного динамика."
             return True, ""
         if index == 6:
-            if self.eq_solution is None or self.validation_report is None or not self.validation_report.passed:
-                return False, "Сначала подтвердите соответствие АЧХ контрольным MMM-измерением."
+            if self.eq_solution is None or self.validation_report is None or not self.validation_report.passed or not self.validation_repeatable:
+                return False, "Сначала подтвердите соответствие АЧХ и повторяемость контрольных MMM-измерений."
             return True, ""
         if index == 7:
             if self.eq_solution is None:
@@ -365,7 +368,7 @@ class Window(QMainWindow):
             2: self.mic.currentData() is not None if hasattr(self, "mic") else False,
             3: bool(self.eq_measurement),
             4: bool(self.target_level_confirmed and self.crossover_solution is not None and self.eq_solution is not None),
-            5: bool(self.validation_report is not None and self.validation_report.passed),
+            5: bool(self.validation_report is not None and self.validation_report.passed and self.validation_repeatable),
             6: bool(self.eq_solution is not None and getattr(self, 'level_alignment_applied', False)),
             7: False,
         }
@@ -1601,6 +1604,9 @@ class Window(QMainWindow):
     def _invalidate_eq_stages(self, reason):
         self.validation_report = None
         self.validation_payload = None
+        self.validation_repeat_requested = False
+        self.validation_repeatable = False
+        self.validation_repeatability_p95_db = None
         if hasattr(self, "validation_correct_button"):
             self.validation_correct_button.setEnabled(False)
         if hasattr(self, "validation_status"):
@@ -2079,7 +2085,14 @@ class Window(QMainWindow):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
+        self.validation_repeat_requested = (
+            self.validation_report is not None and not self.validation_repeatable
+        )
         self.validation_requested = True
+        if self.validation_repeat_requested:
+            self.validation_status.setText(
+                "Повторный контроль для оценки повторяемости. Не меняйте громкость, положение микрофона и настройки DSP."
+            )
         self.start_mmm()
 
     def _process_validation_result(self, result, wav_path, csv_path):
@@ -2089,12 +2102,44 @@ class Window(QMainWindow):
             if self.eq_solution is None or self.crossover_solution is None:
                 raise RuntimeError("Расчёт AutoEQ или кроссовера был изменён. Контрольный результат не принят.")
             active_band = self._effective_eq_band(int(result.sample_rate))
+            previous_payload = self.validation_payload
+            repeat_requested = self.validation_repeat_requested
+            self.validation_repeat_requested = False
             report = compare_post_eq_response(
                 result.frequencies_hz, result.calibrated_response_db,
                 self.eq_solution.frequencies_hz, self.eq_solution.target_db,
                 active_band_hz=active_band,
                 reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
             )
+            repeatability_p95 = None
+            repeatability_unstable = False
+            if repeat_requested and previous_payload is not None:
+                previous_f, previous_response = previous_payload
+                previous_on_current = np.interp(
+                    np.log(result.frequencies_hz), np.log(previous_f), previous_response
+                )
+                repeat_mask = (
+                    (result.frequencies_hz >= active_band[0])
+                    & (result.frequencies_hz <= active_band[1])
+                )
+                repeatability_p95 = float(np.percentile(
+                    np.abs(report.measured_smoothed_db[repeat_mask] - previous_on_current[repeat_mask]), 95
+                ))
+                if repeatability_p95 <= 1.0:
+                    averaged_response = 0.5 * (report.measured_smoothed_db + previous_on_current)
+                    report = compare_post_eq_response(
+                        result.frequencies_hz, averaged_response,
+                        self.eq_solution.frequencies_hz, self.eq_solution.target_db,
+                        active_band_hz=active_band,
+                        reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
+                    )
+                    self.validation_repeatable = True
+                else:
+                    repeatability_unstable = True
+                    self.validation_repeatable = False
+            else:
+                self.validation_repeatable = bool(report.passed)
+            self.validation_repeatability_p95_db = repeatability_p95
             self.validation_report = report
             self.validation_payload = (result.frequencies_hz.copy(), report.measured_smoothed_db.copy())
             history_item = {
@@ -2103,6 +2148,8 @@ class Window(QMainWindow):
                 "speaker_name": self.selected_speaker_name,
                 "wav_file": str(wav_path), "csv_file": str(csv_path),
                 "passed": report.passed,
+                "repeatability_p95_db": repeatability_p95,
+                "repeatable": self.validation_repeatable,
                 "bands": [dict(item) for item in report.bands],
                 "smoothing": report.smoothing,
             }
@@ -2146,12 +2193,25 @@ class Window(QMainWindow):
                     f"{lo:.0f}–{hi:.0f} Hz: RMS {band['rms_db']:.2f} dB; "
                     f"P95 {band['p95_abs_db']:.2f} dB / допуск ±{band['tolerance_db']:.1f} dB — {state}"
                 )
-            if report.passed:
-                self.validation_status.setText("✓ Контроль пройден. Независимый MMM соответствует зафиксированной цели.\n" + "\n".join(details))
+            repeat_note = (
+                f"Повторяемость двух MMM: P95 разницы {repeatability_p95:.2f} dB "
+                f"({'допуск ≤1,0 dB соблюдён' if self.validation_repeatable else 'нестабильно — коррекция заблокирована'}).\n"
+                if repeatability_p95 is not None else
+                ("Первый контроль не прошёл: выполните повторный MMM для проверки повторяемости.\n"
+                 if not report.passed else "Контроль пройден; повторный замер не требуется.\n")
+            )
+            if repeatability_unstable:
+                self.validation_status.setText(
+                    "Контрольные замеры нестабильны. PEQ не изменён. Проверьте положение микрофона, "
+                    "уровень сигнала, DSP-маршрут и повторите MMM.\n" + repeat_note + "\n".join(details)
+                )
+                self.validation_correct_button.setEnabled(False)
+            elif report.passed:
+                self.validation_status.setText("✓ Контроль пройден. Независимый MMM соответствует зафиксированной цели.\n" + repeat_note + "\n".join(details))
                 self.validation_correct_button.setEnabled(False)
             else:
-                self.validation_status.setText("Контроль не пройден. Фильтры не изменены. Проверьте повторяемость замера и затем выполните полный перерасчёт PEQ по контрольной АЧХ.\n" + "\n".join(details))
-                self.validation_correct_button.setEnabled(True)
+                self.validation_status.setText("Контроль не пройден. Фильтры не изменены. После подтверждения повторяемости можно пересчитать полный набор PEQ.\n" + repeat_note + "\n".join(details))
+                self.validation_correct_button.setEnabled(self.validation_repeatable)
             self.validation_measure_button.setEnabled(True)
             self._refresh_navigation()
         except Exception as exc:
@@ -2162,7 +2222,8 @@ class Window(QMainWindow):
             self._refresh_navigation()
 
     def reoptimize_peq_from_validation(self):
-        if self.validation_report is None or self.validation_report.passed or self.validation_payload is None:
+        if (self.validation_report is None or self.validation_report.passed
+                or self.validation_payload is None or not self.validation_repeatable):
             return
         try:
             frequencies, _raw_measured = self.validation_payload
@@ -2191,6 +2252,8 @@ class Window(QMainWindow):
                     self.peq.setItem(row, col, QTableWidgetItem(value))
             self.validation_report = None
             self.validation_payload = None
+            self.validation_repeatable = False
+            self.validation_repeatability_p95_db = None
             self.validation_correct_button.setEnabled(False)
             self.validation_status.setText(
                 f"PEQ полностью пересчитан по контрольному MMM: {len(solution.filters)} фильтров, "
@@ -2237,9 +2300,10 @@ class Window(QMainWindow):
         note = QLabel(
             "Анализ формы АЧХ: сглаживание 1/12 октавы; 20–200 Hz ±1,5 dB; 200 Hz–10 kHz ±1 dB; "
             "10–20 kHz ±1,5 dB. Ошибка оценивается по 95-му процентилю, а не по единичному узкому пику. "
-            "MMM нормируется по опорной полосе, поэтому абсолютный SPL и постоянное смещение уровня цели "
-            "этот этап не проверяет — для этого предназначено отдельное измерение SPL. "
-            "Коррекция заново оптимизирует весь набор PEQ, а не добавляет фильтры поверх старых."
+            "После первого неудовлетворительного результата требуется повторный MMM: P95 разницы двух замеров "
+            "должен быть не выше 1 dB, иначе коррекция блокируется. MMM нормируется по опорной полосе, поэтому "
+            "абсолютный SPL и постоянное смещение уровня цели проверяются отдельно. Коррекция заново оптимизирует "
+            "весь набор PEQ, а не добавляет фильтры поверх старых."
         )
         note.setWordWrap(True)
         layout.addWidget(note)
