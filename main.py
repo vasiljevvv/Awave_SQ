@@ -515,6 +515,8 @@ class Window(QMainWindow):
         self.target_level_confirmed = False
         self.recommended_target_level = None
         self.level_alignment_applied = False
+        if hasattr(self, "level_alignment_measured_spl"):
+            self.level_alignment_measured_spl.clear()
         self.last_mmm_payload = None
         self.last_mmm_context = None
         if hasattr(self, "mmm_export"):
