@@ -18,7 +18,7 @@ from awavesq.autoeq import effective_eq_band, optimize_peq
 from awavesq.curves import interpolate_response, load_frequency_response
 from awavesq.filters import CrossoverSolution, synthesize_acoustic_crossover, synthesize_acoustic_bandpass
 from awavesq.calibration import load_calibration
-from awavesq.mmm import capture_mmm, list_output_devices
+from awavesq.mmm import capture_mmm, list_output_devices, reference_band_for_speaker
 from awavesq.rew_export import export_mmm_rew
 from awavesq.paths import user_data_dir
 from awavesq.projects import add_measurement, create_project, get_current_project, load_project, safe_folder_name
@@ -164,12 +164,12 @@ class MmmWorker(QThread):
     result_ready = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, input_device, output_device, sample_rate, record_samples, averages_count, level_dbfs, calibration, output_dir):
+    def __init__(self, input_device, output_device, sample_rate, record_samples, averages_count, level_dbfs, calibration, output_dir, normalization_band_hz):
         super().__init__()
         import threading
         self.cancel_event = threading.Event()
         self.args = (input_device, output_device, sample_rate, record_samples, averages_count, level_dbfs,
-                     calibration, output_dir, self.cancel_event)
+                     calibration, output_dir, self.cancel_event, normalization_band_hz)
 
     def run(self):
         try:
@@ -814,6 +814,7 @@ class Window(QMainWindow):
             "window": "Rectangular",
             "overlap_percent": 93.75,
             "rta_smoothing": "1/48 octave display",
+            "normalization_band_hz": list(reference_band_for_speaker(self.selected_speaker_id)),
             "record_samples_limit": int(self.mmm_record_samples.value()),
             "record_duration_limit_seconds": self.mmm_record_samples.value() / int(self.rate.currentText()),
         }
@@ -847,6 +848,7 @@ class Window(QMainWindow):
             device.index, int(output_device), int(self.rate.currentText()),
             int(self.mmm_record_samples.value()), int(self.mmm_averages.value()),
             float(self.mmm_level.value()), calibration, measurement_dir,
+            reference_band_for_speaker(self.selected_speaker_id),
         )
         self.mmm_worker.result_ready.connect(self.on_mmm_result)
         self.mmm_worker.failed.connect(self.on_mmm_failed)
@@ -897,7 +899,10 @@ class Window(QMainWindow):
         self.mmm_axes.set_xlim(20, 20000)
         self.mmm_axes.set_xlabel("Частота, Hz")
         self.mmm_axes.set_ylabel("Относительный уровень, dB")
-        self.mmm_axes.set_title("MMM — нормировка по полосе 500–1000 Hz")
+        self.mmm_axes.set_title(
+            f"MMM — нормировка по рабочей полосе "
+            f"{result.normalization_band_hz[0]:.0f}–{result.normalization_band_hz[1]:.0f} Hz"
+        )
         self.mmm_axes.grid(True, which="both", alpha=0.25)
         self.mmm_canvas.draw()
         warnings = "; ".join(result.callback_warnings) if result.callback_warnings else "нет"
