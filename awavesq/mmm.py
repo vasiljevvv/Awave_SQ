@@ -158,15 +158,18 @@ def capture_mmm(
     input_device: int,
     output_device: int,
     sample_rate: int,
-    duration_seconds: float,
+    record_samples: int,
+    averaging_samples: int = 8192,
     level_dbfs: float = -20.0,
     calibration: CalibrationCurve | None = None,
     output_directory: str | Path | None = None,
     cancel_event: threading.Event | None = None,
 ) -> tuple[MmmResult, Path, Path]:
     """Play periodic pink noise and capture mono microphone input simultaneously."""
-    if not 5.0 <= duration_seconds <= 180.0:
-        raise ValueError("Длительность MMM должна быть от 5 до 180 секунд.")
+    if record_samples < sample_rate or record_samples > sample_rate * 600:
+        raise ValueError("Длина записи должна составлять от 1 до 600 секунд в сэмплах.")
+    if averaging_samples < 1024 or averaging_samples > 262144 or averaging_samples & (averaging_samples - 1):
+        raise ValueError("Размер усреднения должен быть степенью двойки от 1024 до 262144 сэмплов.")
     input_info = sd.query_devices(input_device)
     output_info = sd.query_devices(output_device)
     if int(input_info.get("hostapi", -1)) != int(output_info.get("hostapi", -2)):
@@ -178,7 +181,9 @@ def capture_mmm(
     sd.check_output_settings(device=output_device, samplerate=sample_rate, channels=1, dtype="float32")
 
     stimulus = generate_periodic_pink_noise(sample_rate, level_dbfs=level_dbfs)
-    total_frames = int(round(sample_rate * duration_seconds))
+    total_frames = int(record_samples)
+    if total_frames < averaging_samples * 2:
+        raise ValueError('Длина записи должна содержать минимум два окна усреднения.')
     captured_in: list[np.ndarray] = []
     captured_out: list[np.ndarray] = []
     warnings: list[str] = []
@@ -226,7 +231,8 @@ def capture_mmm(
     incoming = np.concatenate(captured_in).astype(np.float32, copy=False)[:total_frames]
     outgoing = np.concatenate(captured_out).astype(np.float32, copy=False)[:total_frames]
     frequencies, raw, normalized, segments = analyze_mmm_recording(
-        incoming, outgoing, sample_rate, calibration
+        incoming, outgoing, sample_rate, calibration,
+        segment_length=averaging_samples, hop_length=max(1, averaging_samples // 2)
     )
     calibrated = raw.copy()
     if calibration is not None:
@@ -254,12 +260,12 @@ def capture_mmm(
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     wav_path = root / f"MMM_{stamp}.wav"
     csv_path = root / f"MMM_{stamp}.csv"
-    pcm = np.asarray(np.round(np.clip(incoming, -1.0, 1.0) * 32767.0), dtype="<i2")
+    stereo = np.column_stack((outgoing, incoming)).astype("<f4", copy=False)
     with wave.open(str(wav_path), "wb") as wav:
-        wav.setnchannels(1)
-        wav.setsampwidth(2)
+        wav.setnchannels(2)
+        wav.setsampwidth(4)
         wav.setframerate(sample_rate)
-        wav.writeframes(pcm.tobytes())
+        wav.writeframes(stereo.tobytes())
     table = np.column_stack((frequencies, raw, calibrated, normalized))
     np.savetxt(
         csv_path, table, delimiter=",",
