@@ -761,15 +761,16 @@ class Window(QMainWindow):
     def on_mmm_result(self, payload):
         result, wav_path, csv_path = payload
         self.last_mmm_payload = payload
+        self.last_mmm_context = dict(self.pending_mmm_context or {})
+        driver_name = self.last_mmm_context.get("driver_type") or self.selected_speaker_name or "Динамик"
         self.eq_measurement = (
-            result.frequencies_hz.copy(), result.normalized_response_db.copy(), "Последнее измерение MMM"
+            result.frequencies_hz.copy(), result.normalized_response_db.copy(), f"MMM — {driver_name}"
         )
         self._invalidate_eq_stages("Получено новое измерение MMM")
         if hasattr(self, "eq_source_status"):
-            self.eq_source_status.setText("Источник АЧХ: последнее измерение MMM")
+            self.eq_source_status.setText(f"Источник АЧХ: MMM — {driver_name}")
         if hasattr(self, "crossover_source_status"):
-            self.crossover_source_status.setText("Источник АЧХ: последнее измерение MMM")
-        self.last_mmm_context = dict(self.pending_mmm_context or {})
+            self.crossover_source_status.setText(f"Источник АЧХ: MMM — {driver_name}")
         try:
             measurement_project = self.last_mmm_context.get("project_dir") or self.project_data["project_dir"]
             add_measurement(measurement_project, {
