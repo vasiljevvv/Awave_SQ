@@ -3,15 +3,16 @@ import numpy as np
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal, Qt
+from PySide6.QtCore import QThread, Signal, Qt, QSize
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
     QLabel, QLineEdit, QMainWindow, QMessageBox, QInputDialog, QPushButton, QSpinBox, QStatusBar,
     QScrollArea, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
+from matplotlib.ticker import FuncFormatter, LogLocator, MultipleLocator
 
 from awavesq.audio import capture_input_test, list_input_devices
 from awavesq.autoeq import effective_eq_band, optimize_peq
@@ -85,6 +86,17 @@ def configure_frequency_plot(canvas, axes, readout):
 
     axes.set_facecolor("#ffffff")
     axes.figure.set_facecolor("#f1f3f6")
+    axes.set_xscale("log")
+    axes.set_xlim(20.0, 20000.0)
+    axes.xaxis.set_major_locator(LogLocator(base=10.0, subs=(1.0, 2.0, 5.0)))
+    axes.xaxis.set_major_formatter(FuncFormatter(
+        lambda value, _position: (
+            f"{value / 1000:g}k" if value >= 1000
+            else f"{value:g}" if value >= 20 else ""
+        )
+    ))
+    axes.xaxis.set_minor_locator(LogLocator(base=10.0, subs=tuple(range(3, 10))))
+    axes.yaxis.set_major_locator(MultipleLocator(5.0))
     axes.tick_params(axis="both", colors="#465363", labelsize=9)
     for spine in axes.spines.values():
         spine.set_color("#aeb9c5")
@@ -159,6 +171,31 @@ def configure_frequency_plot(canvas, axes, readout):
         canvas.draw_idle()
 
     canvas._frequency_cursor_cid = canvas.mpl_connect("motion_notify_event", on_move)
+
+    old_scroll_cid = getattr(canvas, "_frequency_scroll_cid", None)
+    if old_scroll_cid is not None:
+        canvas.mpl_disconnect(old_scroll_cid)
+
+    def on_scroll(event):
+        if event.inaxes is not axes or event.xdata is None or event.ydata is None:
+            return
+        factor = 0.8 if event.button == "up" else 1.25
+        x0, x1 = axes.get_xlim()
+        y0, y1 = axes.get_ylim()
+        x_center = max(float(event.xdata), 1e-9)
+        x0 = max(1.0, x0)
+        axes.set_xlim(
+            x_center - (x_center - x0) * factor,
+            x_center + (x1 - x_center) * factor,
+        )
+        y_center = float(event.ydata)
+        axes.set_ylim(
+            y_center - (y_center - y0) * factor,
+            y_center + (y1 - y_center) * factor,
+        )
+        canvas.draw_idle()
+
+    canvas._frequency_scroll_cid = canvas.mpl_connect("scroll_event", on_scroll)
     readout.setText("Курсор: наведите на график")
 
 
@@ -323,7 +360,7 @@ class Window(QMainWindow):
         self.frequency_axes.set_xscale("log")
         self.frequency_axes.set_xlim(20, 20000)
         self.frequency_axes.set_xlabel("Частота, Hz")
-        self.frequency_axes.set_ylabel("Относительный уровень, dB")
+        self.frequency_axes.set_ylabel("Уровень, dB (SPL при абсолютной калибровке)")
         self.frequency_readout = QLabel("Курсор: наведите на график")
         self.frequency_readout.setStyleSheet(
             "padding:3px 5px;background:#e8eef5;color:#263545;border:1px solid #c5d0dc;"
@@ -333,6 +370,15 @@ class Window(QMainWindow):
         configure_frequency_plot(self.frequency_canvas, self.frequency_axes, self.frequency_readout)
         self.frequency_canvas.setMinimumWidth(320)
         self.frequency_canvas.setMinimumHeight(280)
+        toolbar = NavigationToolbar2QT(self.frequency_canvas, self.frequency_panel)
+        toolbar.setObjectName("frequencyToolbar")
+        toolbar.setMovable(False)
+        toolbar.setIconSize(QSize(16, 16))
+        toolbar.setStyleSheet(
+            "QToolBar{spacing:2px;padding:1px;border:0;background:transparent}"
+            "QToolButton{padding:3px;min-width:24px;min-height:22px}"
+        )
+        panel_layout.addWidget(toolbar)
         panel_layout.addWidget(self.frequency_canvas, 1)
         legend = QLabel(
             '<span style="color:#e55353">━━ Исходная АЧХ</span> &nbsp; '
@@ -341,6 +387,14 @@ class Window(QMainWindow):
         )
         legend.setStyleSheet("font-size:8pt;padding:2px")
         panel_layout.addWidget(legend)
+        scale_note = QLabel(
+            "X: Hz, логарифмическая шкала   •   Y: dB. "
+            "Абсолютный dB SPL доступен только при абсолютной калибровке; "
+            "MMM в текущем режиме нормируется по опорной полосе."
+        )
+        scale_note.setWordWrap(True)
+        scale_note.setStyleSheet("font-size:8pt;color:#718096;padding:2px")
+        panel_layout.addWidget(scale_note)
         self.frequency_panel.setMinimumWidth(340)
         self.frequency_panel.setMaximumWidth(620)
 
@@ -377,9 +431,10 @@ class Window(QMainWindow):
                 axes.semilogx(f[mask], y[mask], color="#239b55", linewidth=1.9,
                               label="После AutoEQ", zorder=5)
                 plotted += 1
+        axes.set_xscale("log")
         axes.set_xlim(20.0, 20000.0)
         axes.set_xlabel("Частота, Hz")
-        axes.set_ylabel("Относительный уровень, dB")
+        axes.set_ylabel("Уровень, dB (SPL при абсолютной калибровке)")
         axes.grid(True, which="major", alpha=0.35)
         axes.grid(True, which="minor", alpha=0.12)
         if plotted:
