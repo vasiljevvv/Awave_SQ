@@ -1293,6 +1293,7 @@ class Window(QMainWindow):
         configure_frequency_plot(self.cross_canvas, self.cross_axes, self.cross_readout)
         self.cross_canvas.setMinimumHeight(235)
         cl.addWidget(self.cross_canvas, 1)
+        cl.addWidget(QLabel("Заданная акустическая цель"))
         self.cross_table = QTableWidget(1, 4)
         self.cross_table.setHorizontalHeaderLabels([
             "Фильтр", "Тип характеристики", "Порядок", "Частота среза, Hz"
@@ -1300,6 +1301,15 @@ class Window(QMainWindow):
         self.cross_table.verticalHeader().setVisible(False)
         self.cross_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         cl.addWidget(self.cross_table)
+        cl.addWidget(QLabel("Фактически рассчитанные цифровые секции"))
+        self.digital_cross_table = QTableWidget(0, 4)
+        self.digital_cross_table.setHorizontalHeaderLabels([
+            "№", "Тип секции", "Частота, Hz", "Q"
+        ])
+        self.digital_cross_table.verticalHeader().setVisible(False)
+        self.digital_cross_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.digital_cross_table.setMaximumHeight(150)
+        cl.addWidget(self.digital_cross_table)
         layout.insertWidget(layout.indexOf(run), cross)
         self.addtab("05 Цель и кроссовер", w)
 
@@ -1809,6 +1819,23 @@ class Window(QMainWindow):
             for row, values in enumerate(rows):
                 for col, value in enumerate(values):
                     self.cross_table.setItem(row, col, QTableWidgetItem(value))
+
+            digital_filters = tuple(solution.filters)
+            self.digital_cross_table.setRowCount(max(1, len(digital_filters)))
+            if digital_filters:
+                for row, section in enumerate(digital_filters):
+                    values = (
+                        str(row + 1),
+                        "HPF" if section.kind == "highpass" else "LPF",
+                        f"{section.frequency_hz:.0f}",
+                        f"{section.q:.2f}",
+                    )
+                    for col, value in enumerate(values):
+                        self.digital_cross_table.setItem(row, col, QTableWidgetItem(value))
+            else:
+                values = ("—", "Цифровые секции не требуются", "—", "—")
+                for col, value in enumerate(values):
+                    self.digital_cross_table.setItem(0, col, QTableWidgetItem(value))
             self.cross_axes.clear()
             configure_frequency_plot(self.cross_canvas, self.cross_axes, self.cross_readout)
             mask = (frequencies >= 20) & (frequencies <= 20000)
