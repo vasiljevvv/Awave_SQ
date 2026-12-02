@@ -38,3 +38,14 @@ def test_mmm_detects_frequency_dependent_transfer():
     np.testing.assert_allclose(
         np.nanmedian(raw[(frequencies > 1000) & (frequencies < 5000)]), -6.0206, atol=0.15
     )
+
+
+def test_mmm_uses_exact_1_48_octave_band_spacing():
+    rng = np.random.default_rng(99)
+    output = rng.normal(0, 0.1, 48000 * 2)
+    input_signal = output * 0.7
+    frequencies, _, _, _ = analyze_mmm_recording(
+        input_signal, output, 48000, segment_length=4096, hop_length=2048
+    )
+    ratios = frequencies[1:] / frequencies[:-1]
+    np.testing.assert_allclose(ratios, 2 ** (1 / 48), rtol=1e-10, atol=1e-10)
