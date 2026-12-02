@@ -234,6 +234,10 @@ def synthesize_acoustic_crossover(
         passband = (frequencies >= max(frequencies[0], acoustic_frequency_hz * 0.15)) & (frequencies <= acoustic_frequency_hz * 0.45)
     if np.count_nonzero(passband) < 5:
         raise ValueError("В измерении недостаточно точек в полосе пропускания для нормировки.")
+    # The ideal crossover target must have 0 dB median in its own passband.
+    # Otherwise its small residual attenuation is mistaken for a global gain
+    # change and contaminates the user's fixed target level downstream.
+    target_db = target_db - float(np.median(target_db[passband]))
     normalized_measured = measured - float(np.median(measured[passband]))
 
     fit_mask = (
@@ -367,6 +371,9 @@ def synthesize_acoustic_bandpass(
             "Недостаточно общей полосы пропускания между HPF и LPF для надёжной нормировки. "
             "Увеличьте расстояние между частотами раздела."
         )
+    # Normalize only the crossover shape to 0 dB in the combined passband.
+    # This preserves the user's independently confirmed target level.
+    target_db = target_db - float(np.median(target_db[passband]))
     normalized_measured = measured - float(np.median(measured[passband]))
 
     fit_mask = (
