@@ -111,10 +111,14 @@ def analyze_mmm_recording(
     """
     incoming = np.asarray(input_signal, dtype=np.float64).reshape(-1)
     outgoing = np.asarray(output_reference, dtype=np.float64).reshape(-1)
+    if sample_rate < 8000:
+        raise ValueError("Частота дискретизации должна быть не ниже 8 кГц.")
     if incoming.size != outgoing.size:
         raise ValueError("Входная запись и опорный сигнал имеют разную длину.")
     if incoming.size < segment_length:
         raise ValueError("Запись слишком короткая для спектрального анализа.")
+    if not (np.all(np.isfinite(incoming)) and np.all(np.isfinite(outgoing))):
+        raise ValueError("Запись содержит NaN или бесконечные значения; измерение недействительно.")
     if segment_length < 1024 or hop_length < 1 or hop_length > segment_length:
         raise ValueError("Некорректные параметры спектрального усреднения.")
 
