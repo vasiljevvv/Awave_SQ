@@ -711,8 +711,8 @@ class Window(QMainWindow):
             for row in range(31):
                 if row < len(solution.filters):
                     section = solution.filters[row]
-                    values = (str(row + 1), f"{section.frequency_hz:.2f}",
-                              f"{section.gain_db:.2f}", f"{section.q:.3f}")
+                    values = (str(row + 1), f"{section.frequency_hz:.0f}",
+                              f"{section.gain_db:.1f}", f"{section.q:.2f}")
                 else:
                     values = (str(row + 1), "0.0", "0.0", "0.0")
                 for col, value in enumerate(values):
@@ -762,7 +762,7 @@ class Window(QMainWindow):
                     section = solution.filters[row]
                     values = (
                         str(row + 1), section.kind.upper(),
-                        f"{section.frequency_hz:.2f}", f"{section.q:.3f}",
+                        f"{section.frequency_hz:.0f}", f"{section.q:.2f}",
                     )
                 else:
                     values = ("", "", "", "")
@@ -784,7 +784,7 @@ class Window(QMainWindow):
             self.cross_axes.legend()
             self.cross_canvas.draw()
             filter_text = "; ".join(
-                f"{item.kind.upper()} {item.frequency_hz:.1f} Hz Q={item.q:.3f}"
+                f"{item.kind.upper()} {item.frequency_hz:.0f} Hz Q={item.q:.2f}"
                 for item in solution.filters
             ) or "Дополнительный цифровой фильтр не требуется."
             self.cross_status.setText(
