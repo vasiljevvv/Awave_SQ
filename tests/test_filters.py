@@ -120,6 +120,35 @@ def test_bandpass_crossover_target_has_zero_median_gain_in_combined_passband():
     assert np.median((solution.predicted_db - (-9.0))[passband]) == pytest.approx(0.0, abs=0.15)
 
 
+
+def test_crossover_fit_is_local_and_uses_fixed_reference_anchor():
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 1600)
+    clean = np.zeros_like(frequencies)
+    outside_local_window = clean.copy()
+    outside_local_window[frequencies > 3000] = 18.0
+
+    kwargs = dict(
+        sample_rate=fs,
+        acoustic_frequency_hz=400,
+        acoustic_order=4,
+        alignment="highpass",
+        fit_band_hz=(200, 18000),
+        reference_band_hz=(500, 1000),
+    )
+    first = synthesize_acoustic_crossover(frequencies, clean, **kwargs)
+    second = synthesize_acoustic_crossover(frequencies, outside_local_window, **kwargs)
+
+    assert first.success and second.success
+    assert len(first.filters) == len(second.filters)
+    for a, b in zip(first.filters, second.filters):
+        assert a.frequency_hz == pytest.approx(b.frequency_hz, abs=1e-6)
+        assert a.q == pytest.approx(b.q, abs=1e-6)
+
+    reference = (frequencies >= 500) & (frequencies <= 1000)
+    assert np.median(first.target_db[reference]) == pytest.approx(0.0, abs=1e-10)
+
+
 def test_bandpass_prediction_equals_absolute_measurement_plus_real_filter_cascade():
     fs = 48000
     frequencies = np.geomspace(20, 20000, 1600)
