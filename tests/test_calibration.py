@@ -24,3 +24,15 @@ def test_reject_invalid_calibration(tmp_path):
         pass
     else:
         raise AssertionError("Invalid calibration should be rejected")
+
+
+
+def test_load_decimal_comma_semicolon_calibration_file(tmp_path):
+    file_path = tmp_path / "mic_decimal_comma.txt"
+    file_path.write_text(
+        "20,0; -1,5\n100,0; 0,0\n1000,0; 2,0\n",
+        encoding="utf-8",
+    )
+    curve = load_calibration(file_path)
+    np.testing.assert_allclose(curve.frequencies_hz, [20, 100, 1000])
+    np.testing.assert_allclose(curve.correction_db, [-1.5, 0.0, 2.0])
