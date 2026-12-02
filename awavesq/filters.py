@@ -459,46 +459,84 @@ def synthesize_acoustic_bandpass(
             result.append(design_biquad("lowpass", sample_rate, fc, q))
         return tuple(result)
 
-    candidates = []
-    for hp_count in range(max_hp_sections + 1):
-        for lp_count in range(max_lp_sections + 1):
-            total = hp_count + lp_count
-            if total == 0:
-                filters = tuple()
-                response_db = np.zeros_like(fit_f)
-                residual_values = (fit_measured + response_db - fit_target) * weights
-                score = float(np.sqrt(np.mean(residual_values ** 2)))
-                candidates.append((score, filters, True, "No digital filters required."))
-                continue
+    family_key = family.strip().lower().replace("-", "").replace(" ", "")
+    if family_key in ("linkwitzriley", "lr"):
+        # Keep each requested edge as one logical LR filter. Internally it is
+        # implemented by the exact number of fixed-Q Butterworth biquads.
+        hp_count = max_hp_sections
+        lp_count = max_lp_sections
+        fixed_q = 1.0 / np.sqrt(2.0)
 
-            initial = []
-            lower = []
-            upper = []
-            for _ in range(hp_count):
-                initial.extend([np.log(highpass_frequency_hz), np.log(1 / np.sqrt(2))])
-                lower.extend([np.log(max(10.0, highpass_frequency_hz / 4.0)), np.log(0.30)])
-                upper.extend([np.log(min(sample_rate * 0.45, highpass_frequency_hz * 4.0)), np.log(max_q)])
-            for _ in range(lp_count):
-                initial.extend([np.log(lowpass_frequency_hz), np.log(1 / np.sqrt(2))])
-                lower.extend([np.log(max(10.0, lowpass_frequency_hz / 4.0)), np.log(0.30)])
-                upper.extend([np.log(min(sample_rate * 0.45, lowpass_frequency_hz * 4.0)), np.log(max_q)])
-
-            def residual(parameters: np.ndarray) -> np.ndarray:
-                response = cascade_response(build(parameters, hp_count, lp_count), fit_f, sample_rate)
-                response_db = 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
-                return (fit_measured + response_db - fit_target) * weights
-
-            result = least_squares(
-                residual, np.asarray(initial), bounds=(np.asarray(lower), np.asarray(upper)),
-                method="trf", max_nfev=2400, ftol=1e-10, xtol=1e-10, gtol=1e-10,
+        def build_lr(parameters: np.ndarray) -> tuple[Biquad, ...]:
+            hp_fc, lp_fc = np.exp(parameters)
+            return tuple(
+                [design_biquad("highpass", sample_rate, float(hp_fc), fixed_q)
+                 for _ in range(hp_count)]
+                + [design_biquad("lowpass", sample_rate, float(lp_fc), fixed_q)
+                   for _ in range(lp_count)]
             )
-            filters = build(result.x, hp_count, lp_count)
-            rms = float(np.sqrt(np.mean(residual(result.x) ** 2)))
-            candidates.append((
-                rms + 0.03 * total, filters, bool(result.success), str(result.message)
-            ))
 
-    _, filters, fit_success, fit_message = min(candidates, key=lambda item: item[0])
+        def residual_lr(parameters: np.ndarray) -> np.ndarray:
+            response = cascade_response(build_lr(parameters), fit_f, sample_rate)
+            response_db = 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
+            return (fit_measured + response_db - fit_target) * weights
+
+        result = least_squares(
+            residual_lr,
+            np.log([highpass_frequency_hz, lowpass_frequency_hz]),
+            bounds=(
+                np.log([max(10.0, highpass_frequency_hz / 4.0),
+                        max(10.0, lowpass_frequency_hz / 4.0)]),
+                np.log([min(sample_rate * 0.45, highpass_frequency_hz * 4.0),
+                        min(sample_rate * 0.45, lowpass_frequency_hz * 4.0)]),
+            ),
+            method="trf", max_nfev=1800, ftol=1e-10, xtol=1e-10, gtol=1e-10,
+        )
+        filters = build_lr(result.x)
+        fit_success = bool(result.success)
+        fit_message = (
+            f"Linkwitz-Riley: HPF {hp_count} and LPF {lp_count} fixed-Q section(s), "
+            f"Q={fixed_q:.6f}; each edge has one shared Fc. {result.message}"
+        )
+    else:
+        candidates = []
+        for hp_count in range(max_hp_sections + 1):
+            for lp_count in range(max_lp_sections + 1):
+                total = hp_count + lp_count
+                if total == 0:
+                    filters = tuple()
+                    response_db = np.zeros_like(fit_f)
+                    residual_values = (fit_measured + response_db - fit_target) * weights
+                    score = float(np.sqrt(np.mean(residual_values ** 2)))
+                    candidates.append((score, filters, True, "No digital filters required."))
+                    continue
+
+                initial = []
+                lower = []
+                upper = []
+                for _ in range(hp_count):
+                    initial.extend([np.log(highpass_frequency_hz), np.log(1 / np.sqrt(2))])
+                    lower.extend([np.log(max(10.0, highpass_frequency_hz / 4.0)), np.log(0.30)])
+                    upper.extend([np.log(min(sample_rate * 0.45, highpass_frequency_hz * 4.0)), np.log(max_q)])
+                for _ in range(lp_count):
+                    initial.extend([np.log(lowpass_frequency_hz), np.log(1 / np.sqrt(2))])
+                    lower.extend([np.log(max(10.0, lowpass_frequency_hz / 4.0)), np.log(0.30)])
+                    upper.extend([np.log(min(sample_rate * 0.45, lowpass_frequency_hz * 4.0)), np.log(max_q)])
+
+                def residual(parameters: np.ndarray) -> np.ndarray:
+                    response = cascade_response(build(parameters, hp_count, lp_count), fit_f, sample_rate)
+                    response_db = 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
+                    return (fit_measured + response_db - fit_target) * weights
+
+                result = least_squares(
+                    residual, np.asarray(initial), bounds=(np.asarray(lower), np.asarray(upper)),
+                    method="trf", max_nfev=2400, ftol=1e-10, xtol=1e-10, gtol=1e-10,
+                )
+                filters = build(result.x, hp_count, lp_count)
+                rms = float(np.sqrt(np.mean(residual(result.x) ** 2)))
+                candidates.append((rms + 0.03 * total, filters, bool(result.success), str(result.message)))
+
+        _, filters, fit_success, fit_message = min(candidates, key=lambda item: item[0])
     filters = tuple(quantize_a10d_biquad(section, sample_rate) for section in filters)
     full_response = cascade_response(filters, frequencies, sample_rate)
     filter_response_db = 20.0 * np.log10(np.maximum(np.abs(full_response), 1e-12))
