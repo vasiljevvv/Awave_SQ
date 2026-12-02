@@ -1435,10 +1435,10 @@ class Window(QMainWindow):
                 self.eq_target[0], self.eq_target[1], frequencies
             )
 
-        # MMM's exported 500–1000 Hz normalization is unsuitable for a
-        # midbass/subwoofer whose active passband may lie below that region.
-        # Re-reference both measured and target shapes inside the actual
-        # working band, then keep absolute/relative level as a separate value.
+        # Use a fixed speaker-specific reference band, independent of the
+        # currently selected crossover. If the normalization band followed
+        # HPF/LPF settings, changing a crossover would silently move the
+        # confirmed target level even when its numeric value stayed unchanged.
         low_hz, high_hz = self._effective_eq_band(sample_rate)
         if self.eq_target is not None:
             target_frequencies = np.asarray(self.eq_target[0], dtype=float)
@@ -1447,14 +1447,20 @@ class Window(QMainWindow):
                     f"Целевая кривая не покрывает рабочую полосу "
                     f"{low_hz:.0f}–{high_hz:.0f} Hz. Загрузите файл с полным диапазоном."
                 )
+        reference_low, reference_high = reference_band_for_speaker(self.selected_speaker_id)
+        if reference_low < frequencies[0] or reference_high > frequencies[-1]:
+            raise ValueError(
+                f"Измерение не покрывает опорную полосу динамика "
+                f"{reference_low:.0f}–{reference_high:.0f} Hz."
+            )
         reference_mask = (
-            (frequencies >= low_hz) & (frequencies <= high_hz)
+            (frequencies >= reference_low) & (frequencies <= reference_high)
             & np.isfinite(measured) & np.isfinite(target)
         )
         if np.count_nonzero(reference_mask) < 3:
             raise ValueError(
-                "В рабочей полосе динамика недостаточно точек для корректной нормировки. "
-                "Проверьте измерение и границы HPF/LPF."
+                f"В фиксированной опорной полосе {reference_low:.0f}–{reference_high:.0f} Hz "
+                "недостаточно точек для корректной нормировки. Проверьте измерение и тип динамика."
             )
         measured = measured - float(np.median(measured[reference_mask]))
         target = target - float(np.median(target[reference_mask]))
