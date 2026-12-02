@@ -39,13 +39,25 @@ def test_per_filter_boost_ceiling_matches_a10d_six_db_limit():
         raise AssertionError("Boosts above +6 dB must be rejected")
 
 
-def test_speaker_state_round_trips_as_json_compatible_dict():
+def test_speaker_state_round_trips_measurement_target_and_crossover_settings():
     state = SpeakerWorkflowState("rear_l", "Тыл L", model="не задан")
-    state.set_measurement({"source": "REW"})
+    state.set_measurement({
+        "source": "REW",
+        "frequencies_hz": [100.0, 200.0, 400.0],
+        "response_db": [-2.0, 0.0, -1.0],
+    })
+    state.target = {
+        "source_name": "Velvet Abyss",
+        "frequencies_hz": [100.0, 200.0, 400.0],
+        "response_db": [1.0, 0.0, -1.0],
+    }
+    state.acoustic_crossover = default_crossover_settings("rear_l")
     restored = SpeakerWorkflowState.from_dict(state.to_dict())
     assert restored.speaker_id == "rear_l"
     assert restored.model == "не задан"
-    assert restored.measurement == {"source": "REW"}
+    assert restored.measurement == state.measurement
+    assert restored.target == state.target
+    assert restored.acoustic_crossover == state.acoustic_crossover
 
 
 
