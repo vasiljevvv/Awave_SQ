@@ -29,6 +29,6 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: AwaveSQ-Setup-0.6.0-alpha
+          name: AwaveSQ-Setup-0.7.0-alpha
           path: installer/Output/*.exe
           if-no-files-found: error
