@@ -526,9 +526,11 @@ class Window(QMainWindow):
         form.addRow("Режим установки уровня", self.target_level_mode)
         form.addRow("Уровень цели, dB", self.target_level_db)
         self.recommend_level_button = QPushButton("Рассчитать рекомендуемый уровень")
+        self.recommend_level_button.setProperty("role", "primary")
         self.recommend_level_button.clicked.connect(self.recommend_target_level)
         self.recommend_level_button.setEnabled(False)
         self.confirm_level_button = QPushButton("Подтвердить уровень цели")
+        self.confirm_level_button.setProperty("role", "primary")
         self.confirm_level_button.clicked.connect(self.confirm_target_level)
         self.confirm_level_button.setEnabled(False)
         form.addRow(self.recommend_level_button)
@@ -543,6 +545,7 @@ class Window(QMainWindow):
         form.addRow("Максимальный срез", self.eq_cut)
         layout.addLayout(form)
         run = QPushButton("3. Выполнить AutoEQ")
+        run.setProperty("role", "primary")
         run.clicked.connect(self.run_autoeq)
         run.setEnabled(False)
         self.autoeq_run_button = run
@@ -598,6 +601,7 @@ class Window(QMainWindow):
         cf.addRow("Акустическая частота, Hz", self.cross_frequency)
         cl.addLayout(cf)
         cross_run = QPushButton("Рассчитать акустический кроссовер")
+        cross_run.setProperty("role", "primary")
         cross_run.clicked.connect(self.run_acoustic_crossover)
         cross_run.setEnabled(False)
         self.cross_run_button = cross_run
@@ -715,6 +719,10 @@ class Window(QMainWindow):
         self.eq_solution = None
         if hasattr(self, "confirm_level_button"):
             self.confirm_level_button.setEnabled(self.eq_measurement is not None)
+            self.confirm_level_button.setText("Подтвердить уровень цели")
+            self.recommend_level_button.setText("Рассчитать рекомендуемый уровень")
+            self.cross_run_button.setText("Рассчитать акустический кроссовер")
+            self.autoeq_run_button.setText("3. Выполнить AutoEQ")
             self.recommend_level_button.setEnabled(self.eq_measurement is not None)
             self.cross_run_button.setEnabled(False)
             self.autoeq_run_button.setEnabled(False)
@@ -767,8 +775,9 @@ class Window(QMainWindow):
             self.autoeq_run_button.setEnabled(False)
             self.crossover_solution = None
             self.target_level_status.setText(
-                f"Уровень цели подтверждён: {level:.1f} dB. Следующий этап — настройка акустического кроссовера."
+                f"✓ Уровень цели подтверждён: {level:.1f} dB. Следующий этап — настройка акустического кроссовера."
             )
+            self.confirm_level_button.setText("✓ Уровень подтверждён")
             self._preview_eq_plot()
         except Exception as exc:
             QMessageBox.warning(self, "Ошибка подтверждения уровня", str(exc))
@@ -858,6 +867,7 @@ class Window(QMainWindow):
             self.eq_axes.grid(True, which="minor", alpha=0.12)
             self.eq_axes.legend(loc="best")
             self.eq_canvas.draw()
+            self.autoeq_run_button.setText("✓ AutoEQ рассчитан")
             self.eq_status.setText(
                 f"Источник: {source_name}. Кроссовер: {self.crossover_solution.acoustic_family} "
                 f"{self.crossover_solution.acoustic_order * 6} дБ/окт, {self.crossover_solution.acoustic_frequency_hz:.0f} Hz. "
@@ -916,6 +926,7 @@ class Window(QMainWindow):
                 f"{item.kind.upper()} {item.frequency_hz:.0f} Hz Q={item.q:.2f}"
                 for item in solution.filters
             ) or "Дополнительный цифровой фильтр не требуется."
+            self.cross_run_button.setText("✓ Кроссовер рассчитан")
             self.cross_status.setText(
                 f"Источник: {source_name}. Цель: {solution.acoustic_frequency_hz:.0f} Hz "
                 f"{solution.acoustic_family} {solution.acoustic_order * 6} dB/oct. "
@@ -1179,6 +1190,7 @@ class Window(QMainWindow):
         channels = int(self.channels.currentData())
         try:
             self.test_button.setEnabled(False)
+            self.test_button.setText("Запись выполняется…")
             self.statusBar().showMessage("Запись входного сигнала, 3 секунды…")
             QApplication.processEvents()
             output_dir = user_data_dir() / "Diagnostics"
@@ -1209,6 +1221,7 @@ class Window(QMainWindow):
             QMessageBox.critical(self, "Не удалось записать вход", str(exc))
         finally:
             self.test_button.setEnabled(device is not None)
+            self.test_button.setText("✓ Тест записан" if 'report' in locals() else "Записать тест входа (3 секунды)")
 
     def closeEvent(self, event):
         if self.mmm_worker is not None and self.mmm_worker.isRunning():
