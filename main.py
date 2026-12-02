@@ -15,6 +15,7 @@ from matplotlib.figure import Figure
 from awavesq.audio import capture_input_test, list_input_devices
 from awavesq.calibration import load_calibration
 from awavesq.mmm import capture_mmm, list_output_devices
+from awavesq.rew_export import export_mmm_rew
 from awavesq.paths import user_data_dir
 
 DARK = """
@@ -63,6 +64,7 @@ class Window(QMainWindow):
         self.output_devices = []
         self.calibrations = {}
         self.mmm_worker = None
+        self.last_mmm_payload = None
 
         root = QWidget()
         outer = QHBoxLayout(root)
@@ -210,8 +212,12 @@ class Window(QMainWindow):
         self.mmm_stop.clicked.connect(self.stop_mmm)
         refresh = QPushButton("Обновить устройства")
         refresh.clicked.connect(self.refresh_devices)
+        self.mmm_export = QPushButton("Экспорт пакета для REW")
+        self.mmm_export.setEnabled(False)
+        self.mmm_export.clicked.connect(self.export_last_mmm)
         buttons.addWidget(self.mmm_start)
         buttons.addWidget(self.mmm_stop)
+        buttons.addWidget(self.mmm_export)
         buttons.addWidget(refresh)
         layout.addLayout(buttons)
 
@@ -282,6 +288,8 @@ class Window(QMainWindow):
 
     def on_mmm_result(self, payload):
         result, wav_path, csv_path = payload
+        self.last_mmm_payload = payload
+        self.mmm_export.setEnabled(True)
         mask = (result.frequencies_hz >= 20) & (result.frequencies_hz <= 20000)
         self.mmm_axes.clear()
         self.mmm_axes.semilogx(
@@ -310,6 +318,46 @@ class Window(QMainWindow):
             f"WAV: {wav_path}\nCSV: {csv_path}"
         )
 
+    def export_last_mmm(self):
+        if self.last_mmm_payload is None:
+            QMessageBox.information(self, "Нет измерения", "Сначала выполните MMM.")
+            return
+        result, _wav_path, _csv_path = self.last_mmm_payload
+        default_name = f"AwaveSQ_MMM_REW_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+        destination, _ = QFileDialog.getSaveFileName(
+            self, "Экспорт измерения для REW",
+            str(user_data_dir() / "Measurements" / "MMM" / default_name),
+            "Архив REW comparison (*.zip)",
+        )
+        if not destination:
+            return
+        if not destination.lower().endswith(".zip"):
+            destination += ".zip"
+        input_device = self.selected_device()
+        output_index = self.mmm_output.currentData()
+        output_device = next((d for d in self.output_devices if d.index == output_index), None)
+        calibration = self.calibrations.get(self.orientation.currentText())
+        metadata = {
+            "input_device": input_device.name if input_device else None,
+            "input_host_api": input_device.host_api if input_device else None,
+            "output_device": output_device.name if output_device else None,
+            "output_host_api": output_device.host_api if output_device else None,
+            "microphone_calibration_orientation": self.orientation.currentText(),
+            "microphone_calibration_source": calibration.source if calibration else None,
+            "digital_stimulus_level_dbfs_rms": float(self.mmm_level.value()),
+        }
+        try:
+            path = export_mmm_rew(result, destination, metadata,
+                                  calibration.source if calibration else None)
+            self.statusBar().showMessage(f"Пакет для REW сохранён: {path}")
+            QMessageBox.information(self, "Экспорт завершён",
+                f"Архив создан:\\n{path}\\n\\n"
+                "Внутри: синхронная стереозапись (выходной сигнал + микрофон), "
+                "два отдельных WAV, три файла АЧХ без выдуманной фазы и metadata.json.\\n\\n"
+                "Для сравнения АЧХ импортируйте один из response/*.txt в REW как "
+                "частотную характеристику. WAV — исходные данные, а не импульсная характеристика.")
+        except Exception as exc:
+            QMessageBox.critical(self, "Ошибка экспорта", str(exc))
     def on_mmm_failed(self, message):
         self.mmm_status.setText(f"MMM не завершено: {message}")
 
