@@ -569,7 +569,7 @@ class Window(QMainWindow):
         default_name = f"AwaveSQ_MMM_REW_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
         destination, _ = QFileDialog.getSaveFileName(
             self, "Экспорт измерения для REW",
-            str(user_data_dir() / "Measurements" / "MMM" / default_name),
+            str(Path(self.project_data["project_dir"]) / "Exports" / default_name),
             "Архив REW comparison (*.zip)",
         )
         if not destination:
@@ -1485,7 +1485,11 @@ class Window(QMainWindow):
             QMessageBox.warning(self, "Название проекта не задано", "Введите название проекта.")
             self.project_name_edit.setFocus()
             return
-        parent = Path(self.project_parent_edit.text().strip()).expanduser()
+        parent_text = self.project_parent_edit.text().strip()
+        if not parent_text:
+            QMessageBox.warning(self, "Не выбрано место хранения", "Укажите папку, в которой будет создан проект.")
+            return
+        parent = Path(parent_text).expanduser()
         try:
             parent.mkdir(parents=True, exist_ok=True)
             manifest = create_project(name, parent)
@@ -1679,7 +1683,7 @@ class Window(QMainWindow):
             self.test_button.setText("Запись выполняется…")
             self.statusBar().showMessage("Запись входного сигнала, 3 секунды…")
             QApplication.processEvents()
-            output_dir = user_data_dir() / "Diagnostics"
+            output_dir = (Path(self.project_data["project_dir"]) / "Diagnostics") if self.project_data else (user_data_dir() / "Diagnostics")
             output_dir.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             output = output_dir / f"input_test_{stamp}.wav"
