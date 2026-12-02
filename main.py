@@ -865,7 +865,7 @@ class Window(QMainWindow):
         self.last_mmm_context = dict(self.pending_mmm_context or {})
         driver_name = self.last_mmm_context.get("driver_type") or self.selected_speaker_name or "Динамик"
         self.eq_measurement = (
-            result.frequencies_hz.copy(), result.normalized_response_db.copy(), f"MMM — {driver_name}"
+            result.frequencies_hz.copy(), result.calibrated_response_db.copy(), f"MMM — {driver_name}"
         )
         self._invalidate_eq_stages("Получено новое измерение MMM")
         if hasattr(self, "eq_source_status"):
@@ -1237,7 +1237,7 @@ class Window(QMainWindow):
             return
         try:
             frequencies, response = load_frequency_response(path)
-            self.eq_target = (frequencies, normalize_response(frequencies, response), Path(path).name)
+            self.eq_target = (frequencies, response, Path(path).name)
             self._invalidate_eq_stages("Целевая кривая изменена")
             self.eq_target_status.setText(f"Цель: {Path(path).name} (форма нормирована по 500–1000 Hz).")
             self._preview_eq_plot()
@@ -1269,6 +1269,23 @@ class Window(QMainWindow):
             target = interpolate_response(
                 self.eq_target[0], self.eq_target[1], frequencies
             )
+
+        # MMM's exported 500–1000 Hz normalization is unsuitable for a
+        # midbass/subwoofer whose active passband may lie below that region.
+        # Re-reference both measured and target shapes inside the actual
+        # working band, then keep absolute/relative level as a separate value.
+        low_hz, high_hz = self._effective_eq_band(sample_rate)
+        reference_mask = (
+            (frequencies >= low_hz) & (frequencies <= high_hz)
+            & np.isfinite(measured) & np.isfinite(target)
+        )
+        if np.count_nonzero(reference_mask) < 3:
+            raise ValueError(
+                "В рабочей полосе динамика недостаточно точек для корректной нормировки. "
+                "Проверьте измерение и границы HPF/LPF."
+            )
+        measured = measured - float(np.median(measured[reference_mask]))
+        target = target - float(np.median(target[reference_mask]))
         return frequencies, measured, target, sample_rate, source_name
 
     def _effective_eq_band(self, sample_rate: int) -> tuple[float, float]:
