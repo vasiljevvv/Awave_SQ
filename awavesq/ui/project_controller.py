@@ -170,7 +170,6 @@ class ProjectControllerMixin:
             return
         parent = Path(parent_text).expanduser()
         try:
-            parent.mkdir(parents=True, exist_ok=True)
             manifest = self.project_service.create_project(name, parent)
             self.project_data = dict(manifest)
             self.project_data["project_dir"] = str(parent / manifest["folder_name"])

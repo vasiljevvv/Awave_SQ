@@ -76,3 +76,13 @@ def test_load_and_append_measurement(tmp_path, monkeypatch):
 def test_reserved_windows_device_names_are_prefixed():
     assert safe_folder_name("CON") == "_CON"
     assert safe_folder_name("LPT1.txt") == "_LPT1.txt"
+
+
+def test_create_project_creates_missing_parent_directories(tmp_path, monkeypatch):
+    local = tmp_path / "local"
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    parent = tmp_path / "new" / "nested" / "projects"
+
+    manifest = create_project("New project", parent)
+
+    assert (parent / manifest["folder_name"] / "awavesq-project.json").is_file()
