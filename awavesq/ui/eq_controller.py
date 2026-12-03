@@ -594,21 +594,9 @@ class EqControllerMixin:
                 return
             frequencies, response = self.measurement_service.load_frequency_response(path)
             source_path = Path(path)
-            destination_dir = Path(self.project_data["project_dir"]) / "Measurements" / "REW"
-            destination_dir.mkdir(parents=True, exist_ok=True)
-            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            destination = destination_dir / (
-                f"{stamp}_{safe_folder_name(driver).replace(' ', '_')}_{source_path.name}"
+            destination = self.project_service.import_measurement_file(
+                self.project_data["project_dir"], source_path, driver
             )
-            import shutil
-            shutil.copy2(source_path, destination)
-            add_measurement(self.project_data["project_dir"], {
-                "mode": "REW import",
-                "created_at": datetime.now().astimezone().isoformat(),
-                "driver": driver,
-                "source_file": str(source_path),
-                "project_file": str(destination),
-            })
             self.refresh_project_display()
             # Select/restore the destination speaker first, then replace only
             # that speaker's measurement with the newly imported REW trace.

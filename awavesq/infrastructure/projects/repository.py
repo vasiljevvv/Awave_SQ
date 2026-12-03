@@ -101,6 +101,37 @@ def add_measurement(project_dir: str | Path, entry: dict[str, Any]) -> Path:
     return write_project_manifest(project_dir, data)
 
 
+ 
+def import_measurement_file(project_dir: str | Path, source_file: str | Path, driver: str) -> Path:
+    """Copy an imported response file into the project and register it atomically."""
+    project = Path(project_dir)
+    source = Path(source_file).expanduser()
+    if not source.is_file():
+        raise FileNotFoundError(source)
+    destination_dir = project / "Measurements" / "REW"
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    driver_token = safe_folder_name(driver).replace(" ", "_")
+    destination = destination_dir / f"{stamp}_{driver_token}_{source.name}"
+    suffix = 1
+    while destination.exists():
+        destination = destination_dir / f"{stamp}_{driver_token}_{suffix}_{source.name}"
+        suffix += 1
+    shutil.copy2(source, destination)
+    try:
+        add_measurement(project, {
+            "mode": "REW import",
+            "created_at": datetime.now().astimezone().isoformat(),
+            "driver": driver,
+            "source_file": str(source),
+            "project_file": str(destination),
+        })
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+    return destination
+
+
 def set_current_project(project_dir: str | Path) -> Path:
     root = user_data_dir()
     path = root / CURRENT_PROJECT_FILE

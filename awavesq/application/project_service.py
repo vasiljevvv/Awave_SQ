@@ -24,5 +24,8 @@ class ProjectService:
     def write_project_manifest(self, *args, **kwargs):
         return self._port.write_project_manifest(*args, **kwargs)
 
+    def import_measurement_file(self, *args, **kwargs):
+        return self._port.import_measurement_file(*args, **kwargs)
+
     def user_data_dir(self):
         return self._port.user_data_dir()

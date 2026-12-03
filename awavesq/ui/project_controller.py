@@ -382,7 +382,6 @@ class ProjectControllerMixin:
             self.statusBar().showMessage("Запись входного сигнала, 3 секунды…")
             QApplication.processEvents()
             output_dir = (Path(self.project_data["project_dir"]) / "Diagnostics") if self.project_data else (self.project_service.user_data_dir() / "Diagnostics")
-            output_dir.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             output = output_dir / f"input_test_{stamp}.wav"
             report = self.measurement_service.capture_input_test(

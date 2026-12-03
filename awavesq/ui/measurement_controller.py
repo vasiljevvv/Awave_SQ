@@ -347,9 +347,8 @@ class MeasurementControllerMixin:
             "Измерение выполняется. Медленно перемещайте микрофон в зоне головы; "
             "не меняйте громкость и не переключайте устройства."
         )
-        driver_folder = safe_folder_name(self.mmm_driver_type.currentText().strip()).replace(" ", "_")
+        driver_folder = self.project_service.safe_folder_name(self.mmm_driver_type.currentText().strip()).replace(" ", "_")
         measurement_dir = Path(self.project_data["project_dir"]) / "Measurements" / "MMM" / driver_folder
-        measurement_dir.mkdir(parents=True, exist_ok=True)
         self.mmm_worker = MmmWorker(
             device.index, int(output_device), int(self.rate.currentText()),
             int(self.mmm_record_samples.value()), int(self.mmm_averages.value()),
