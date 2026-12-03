@@ -1026,11 +1026,17 @@ class Window(QMainWindow):
         warning.setStyleSheet("padding:7px;border:1px solid #9a7138;border-radius:6px;background:#2b2418;color:#f0d7a8")
         layout.addWidget(warning)
         self.mmm_protocol_confirm = QCheckBox(
-            "Подтверждаю: мастер-громкость системы и цифровой уровень тестового сигнала "
-            "не менялись относительно остальных исходных замеров этого проекта."
+            "Громкость системы и уровень тестового сигнала не менялись с первого замера."
+        )
+        self.mmm_protocol_confirm.setToolTip(
+            "Подтвердите одинаковые мастер-громкость головного устройства/DSP и цифровой уровень "
+            "тестового сигнала для всех исходных замеров проекта."
         )
         self.mmm_mute_confirm = QCheckBox(
-            "Подтверждаю: активен только выбранный измеряемый динамик; остальные выходы DSP отключены."
+            "Остальные динамики отключены в DSP (Mute)."
+        )
+        self.mmm_mute_confirm.setToolTip(
+            "Подтвердите, что активен только выбранный измеряемый динамик; остальные выходы DSP отключены."
         )
         layout.addWidget(self.mmm_protocol_confirm)
         layout.addWidget(self.mmm_mute_confirm)
