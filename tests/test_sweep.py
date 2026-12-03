@@ -221,3 +221,20 @@ def test_crossover_pair_sum_rejects_same_driver_and_invalid_octave_width():
         coherent_sum_crossover_pair(analyses, "a", "a", 400.0)
     with pytest.raises(ValueError, match="Ширина окна"):
         coherent_sum_crossover_pair(analyses, "a", "b", 400.0, octave_width=0.0)
+
+
+def test_coherent_sum_applies_phase_rotation_separately_from_delay_and_polarity():
+    frequencies = np.geomspace(20.0, 20000.0, 128)
+    first = _synthetic_analysis(frequencies, 0.0)
+    second = _synthetic_analysis(frequencies, 0.0)
+    base = coherent_sum_responses({"a": first, "b": second}, frequency_min_hz=100, frequency_max_hz=1000)
+    rotated = coherent_sum_responses(
+        {"a": first, "b": second}, frequency_min_hz=100, frequency_max_hz=1000,
+        phase_rotation_deg={"b": 180},
+    )
+    assert np.all(rotated.magnitude_db < base.magnitude_db - 40.0)
+    with pytest.raises(ValueError, match="шаг 6"):
+        coherent_sum_responses(
+            {"a": first, "b": second}, frequency_min_hz=100, frequency_max_hz=1000,
+            phase_rotation_deg={"b": 5},
+        )
