@@ -127,7 +127,7 @@ def reoptimize_from_validation(
     min_frequency_hz: float = 20.0,
     max_frequency_hz: float = 20000.0,
     max_boost_db: float = 6.0,
-    max_cut_db: float = 12.0,
+    max_cut_db: float = 15.0,
     reference_band_hz: tuple[float, float] = (500.0, 1000.0),
 ) -> AutoEQSolution:
     """Re-fit the complete PEQ bank using the independent validation result.
