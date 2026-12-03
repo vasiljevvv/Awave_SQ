@@ -816,6 +816,7 @@ class Window(QMainWindow):
         )
         self.selected_speaker_id = speaker_id
         self.selected_speaker_name = clean
+        self._apply_level_fit_window()
         self.level_alignment_applied = False
         if hasattr(self, "level_alignment_apply_button"):
             state_for_level = self.speaker_workflows.get(speaker_id)
@@ -1384,6 +1385,21 @@ class Window(QMainWindow):
         self.target_level_mode.currentIndexChanged.connect(self._target_level_mode_changed)
         form.addRow("Режим установки уровня", self.target_level_mode)
         form.addRow("Уровень цели, dB", self.target_level_db)
+        self.level_fit_low = QSpinBox()
+        self.level_fit_low.setRange(10, 20000)
+        self.level_fit_low.setValue(500)
+        self.level_fit_low.setSuffix(" Hz")
+        self.level_fit_high = QSpinBox()
+        self.level_fit_high.setRange(20, 20000)
+        self.level_fit_high.setValue(18000)
+        self.level_fit_high.setSuffix(" Hz")
+        fit_window_row = QHBoxLayout()
+        fit_window_row.addWidget(self.level_fit_low)
+        fit_window_row.addWidget(QLabel("—"))
+        fit_window_row.addWidget(self.level_fit_high)
+        form.addRow("Окно подгонки уровня", fit_window_row)
+        self.level_fit_low.valueChanged.connect(self._level_fit_window_changed)
+        self.level_fit_high.valueChanged.connect(self._level_fit_window_changed)
         self.recommend_level_button = QPushButton("Рассчитать рекомендуемый уровень")
         self.recommend_level_button.setProperty("role", "primary")
         self.recommend_level_button.clicked.connect(self.recommend_target_level)
@@ -1715,6 +1731,40 @@ class Window(QMainWindow):
         state = self.speaker_workflows.get(self.selected_speaker_id)
         return state.driver_type if state is not None else "custom"
 
+    def _default_level_fit_window(self, driver_type):
+        return {
+            "subwoofer": (28, 65),
+            "midbass": (100, 350),
+            "wideband": (500, 18000),
+            "rear": (350, 4500),
+        }.get(str(driver_type), (200, 18000))
+
+    def _apply_level_fit_window(self):
+        if not hasattr(self, "level_fit_low"):
+            return
+        driver_type = self._current_driver_type()
+        saved = (self.target_profiles.get("level_windows", {}) or {}).get(driver_type)
+        low, high = saved or self._default_level_fit_window(driver_type)
+        self.level_fit_low.blockSignals(True)
+        self.level_fit_high.blockSignals(True)
+        try:
+            self.level_fit_low.setValue(int(low))
+            self.level_fit_high.setValue(int(high))
+        finally:
+            self.level_fit_low.blockSignals(False)
+            self.level_fit_high.blockSignals(False)
+
+    def _level_fit_window_changed(self, _value):
+        if not hasattr(self, "level_fit_low"):
+            return
+        low, high = self.level_fit_low.value(), self.level_fit_high.value()
+        if low >= high:
+            self.target_level_status.setText("Ошибка: нижняя частота окна подгонки должна быть меньше верхней.")
+            return
+        self.target_profiles.setdefault("level_windows", {})[self._current_driver_type()] = [low, high]
+        self._persist_speaker_workflows()
+        self._invalidate_eq_stages("Окно автоматической подгонки уровня изменено")
+
     def _active_target_payload(self):
         profiles = getattr(self, "target_profiles", {}) or {}
         driver_profiles = profiles.get("driver_types", {}) or {}
@@ -1975,8 +2025,15 @@ class Window(QMainWindow):
             # Robust level alignment: logarithmic-frequency weighted median,
             # MAD outlier rejection and a robust feasibility interval. This
             # prevents a single narrow peak/null from moving the whole target.
+            fit_low = max(float(self.level_fit_low.value()), low_hz)
+            fit_high = min(float(self.level_fit_high.value()), high_hz)
+            if fit_low >= fit_high:
+                raise ValueError(
+                    f"Окно подгонки {self.level_fit_low.value()}–{self.level_fit_high.value()} Hz "
+                    f"не пересекается с рабочей полосой динамика {low_hz:.0f}–{high_hz:.0f} Hz."
+                )
             recommendation = calculate_target_level(
-                frequencies, measured, target_shape, low_hz, high_hz,
+                frequencies, measured, target_shape, fit_low, fit_high,
                 max_boost_db=float(self.eq_boost.value()),
                 max_cut_db=float(self.eq_cut.value()),
             )
