@@ -2455,7 +2455,6 @@ class Window(QMainWindow):
         self.crossover_solution = None
         self.eq_solution = None
         self.advanced_eq_solution = None
-        self.advanced_eq_solution = None
         current_state = self.speaker_workflows.get(getattr(self, "selected_speaker_id", None))
         if current_state is not None:
             current_state.digital_crossover = None
@@ -2655,6 +2654,25 @@ class Window(QMainWindow):
             state.peq = []
             state.preamp_db = 0.0
             state.validation_history = []
+            state.measured_spl_db = None
+            state.level_alignment_target_spl_db = None
+            state.level_trim_db = 0.0
+        self.level_alignment_applied = False
+        if self.project_data:
+            self.project_data["level_alignment_applied"] = False
+            self._persist_speaker_workflows()
+        if hasattr(self, "level_alignment_apply_button"):
+            self.level_alignment_apply_button.setEnabled(False)
+        if hasattr(self, "level_spl_table"):
+            self._refresh_level_spl_table()
+        if hasattr(self, "level_alignment_status"):
+            self.level_alignment_status.setText(
+                "Параметры AutoEQ изменены. Повторно выполните измерение уровня после настройки."
+            )
+        if hasattr(self, "validation_correct_button"):
+            self.validation_correct_button.setEnabled(False)
+        if hasattr(self, "validation_status"):
+            self.validation_status.setText("Параметры AutoEQ изменены. Контрольное измерение необходимо выполнить заново.")
         if hasattr(self, "peq"):
             self.peq.setRowCount(31)
             for row in range(31):
@@ -2683,6 +2701,7 @@ class Window(QMainWindow):
         self.validation_payload = None
         self.validation_raw_payload = None
         self.eq_solution = None
+        self.advanced_eq_solution = None
         current_state = self.speaker_workflows.get(getattr(self, "selected_speaker_id", None))
         if current_state is not None:
             current_state.peq = []
