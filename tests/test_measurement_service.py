@@ -17,6 +17,7 @@ def test_measurement_service_delegates_to_injected_port():
     assert result == {"args": (4, 7), "kwargs": {"sample_rate": 48000}}
 
 def test_measurement_service_delegates_sweep_persistence():
+    from awavesq.application.measurement_service import MeasurementService
     marker = object()
     class FakePort:
         def save_sweep_analysis(self, *args, **kwargs):
