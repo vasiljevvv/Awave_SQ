@@ -238,3 +238,35 @@ def test_coherent_sum_applies_phase_rotation_separately_from_delay_and_polarity(
             {"a": first, "b": second}, frequency_min_hz=100, frequency_max_hz=1000,
             phase_rotation_deg={"b": 5},
         )
+
+
+def test_timing_marker_correlation_is_normalized_and_gain_independent():
+    rng = np.random.default_rng(20261203)
+    marker = rng.standard_normal(512).astype(np.float32)
+    recording = np.zeros(24000, dtype=np.float32)
+    recording[1200:1712] = marker * 0.25
+    recording[11200:11712] = marker * 0.25
+    result = detect_timing_markers(
+        recording, marker, 10000,
+        max_drift_ppm=100.0,
+        first_search_samples=5000,
+        sample_rate=48000,
+    )
+    assert result.correlation_first == pytest.approx(1.0, abs=1e-6)
+    assert result.correlation_second == pytest.approx(1.0, abs=1e-6)
+    assert 0.0 <= result.correlation_first <= 1.0
+    assert 0.0 <= result.correlation_second <= 1.0
+
+    quieter = recording * 0.01
+    quiet_result = detect_timing_markers(
+        quieter, marker, 10000,
+        max_drift_ppm=100.0,
+        first_search_samples=5000,
+        sample_rate=48000,
+    )
+    assert quiet_result.correlation_first == pytest.approx(
+        result.correlation_first, abs=1e-6
+    )
+    assert quiet_result.correlation_second == pytest.approx(
+        result.correlation_second, abs=1e-6
+    )
