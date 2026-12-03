@@ -92,5 +92,5 @@ def test_package_tsv_uses_real_tab_delimiters_for_acoustic_crossover_rows():
         if "Acoustic crossover" in line
     ]
     assert len(rows) == 5
-    assert all(len(line.split("\\t")) == 9 for line in rows)
+    assert all(len(line.split("\t")) == 9 for line in rows)
     assert all("\\\\t" not in line for line in rows)
