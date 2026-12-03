@@ -28,7 +28,10 @@ from awavesq.speaker_workflow import SpeakerWorkflowState, default_crossover_set
 from awavesq.level_matching import calculate_level_match
 from awavesq.validation import compare_post_eq_response, reoptimize_from_validation
 from awavesq.dsp_copy_assistant import DspPasteWorker
-from awavesq.target_profiles import recommend_target_level as calculate_target_level, target_profile_payload, target_profile_from_payload
+from awavesq.target_profiles import (
+    recommend_target_level as calculate_target_level, target_profile_payload,
+    target_profile_from_payload, resolve_target_profile,
+)
 
 DARK = """
 QMainWindow,QWidget{background:#111820;color:#dce6ef;font-family:'Segoe UI';font-size:9pt}
@@ -1773,9 +1776,10 @@ class Window(QMainWindow):
 
     def _active_target_payload(self):
         profiles = getattr(self, "target_profiles", {}) or {}
-        driver_profiles = profiles.get("driver_types", {}) or {}
-        specific = driver_profiles.get(self._current_driver_type())
-        return specific if specific else profiles.get("global")
+        return resolve_target_profile(
+            profiles.get("global"), profiles.get("driver_types"),
+            self._current_driver_type(),
+        )
 
     def _apply_active_target_profile(self):
         payload = self._active_target_payload()
