@@ -147,6 +147,108 @@ def recommend_target_level(
     )
 
 
+
+@dataclass(frozen=True)
+class TargetCoverageFit:
+    offset_db: float
+    coverage_percent: float
+    required_coverage_percent: float
+    step_count: int
+    reached: bool
+    message: str
+
+
+def fit_target_level_coverage(
+    frequencies_hz: Iterable[float],
+    measured_db: Iterable[float],
+    target_shape_db: Iterable[float],
+    low_hz: float,
+    high_hz: float,
+    start_offset_db: float,
+    *,
+    max_boost_db: float = 6.0,
+    max_cut_db: float = 12.0,
+    required_coverage_percent: float = 85.0,
+    step_db: float = 0.1,
+    minimum_offset_db: float = -60.0,
+    grid_points: int = 1200,
+) -> TargetCoverageFit:
+    """Lower the target in 0.1 dB steps until at least 85% of log-band bins
+    can be reached within the configured PEQ boost/cut limits.
+
+    Coverage is evaluated on a fixed logarithmic grid, not on raw measurement
+    point count, so dense portions of an imported response do not dominate.
+    """
+    f = np.asarray(frequencies_hz, dtype=float).reshape(-1)
+    measured = np.asarray(measured_db, dtype=float).reshape(-1)
+    target = np.asarray(target_shape_db, dtype=float).reshape(-1)
+    if f.shape != measured.shape or f.shape != target.shape:
+        raise ValueError("Частотная ось, измерение и цель должны иметь одинаковую длину.")
+    low, high = float(low_hz), float(high_hz)
+    if not (np.isfinite(low) and np.isfinite(high) and 0 < low < high):
+        raise ValueError("Некорректное частотное окно оценки покрытия.")
+    if max_boost_db <= 0 or max_cut_db <= 0 or step_db <= 0:
+        raise ValueError("Ограничения Gain и шаг снижения должны быть положительными.")
+    if not 0 < required_coverage_percent <= 100:
+        raise ValueError("Требуемое покрытие должно находиться в диапазоне 0–100%.")
+    valid = np.isfinite(f) & np.isfinite(measured) & np.isfinite(target) & (f > 0)
+    f, measured, target = f[valid], measured[valid], target[valid]
+    if f.size < 2:
+        raise ValueError("Недостаточно валидных измерительных точек для оценки покрытия.")
+    order = np.argsort(f)
+    f, measured, target = f[order], measured[order], target[order]
+    unique = np.concatenate(([True], np.diff(f) > 0))
+    f, measured, target = f[unique], measured[unique], target[unique]
+    supported_low = max(low, float(f[0]))
+    supported_high = min(high, float(f[-1]))
+    if supported_low >= supported_high:
+        raise ValueError("Измерение не перекрывает окно оценки покрытия.")
+    grid = np.geomspace(low, high, max(100, int(grid_points)))
+    supported = (grid >= supported_low) & (grid <= supported_high)
+    measured_grid = np.interp(np.log(grid[supported]), np.log(f), measured)
+    target_grid = np.interp(np.log(grid[supported]), np.log(f), target)
+    # Every grid cell has equal width in log-frequency; unsupported portions
+    # remain uncovered and therefore count against the requested percentage.
+    start = min(float(start_offset_db), 12.0)
+    floor = float(minimum_offset_db)
+    if floor > start:
+        floor = start
+    steps = int(np.floor((start - floor) / float(step_db) + 1e-9)) + 1
+    best_coverage = 0.0
+    best_offset = start
+    for index in range(steps):
+        offset = start - index * float(step_db)
+        correction = target_grid + offset - measured_grid
+        covered = (correction >= -float(max_cut_db)) & (correction <= float(max_boost_db))
+        coverage = 100.0 * float(np.count_nonzero(covered)) / float(grid.size)
+        if coverage > best_coverage:
+            best_coverage, best_offset = coverage, offset
+        if coverage + 1e-9 >= required_coverage_percent:
+            return TargetCoverageFit(
+                offset_db=float(offset),
+                coverage_percent=float(coverage),
+                required_coverage_percent=float(required_coverage_percent),
+                step_count=index,
+                reached=True,
+                message=(
+                    f"Покрытие {coverage:.1f}% достигнуто после снижения цели "
+                    f"на {index * float(step_db):.1f} dB."
+                ),
+            )
+    return TargetCoverageFit(
+        offset_db=float(best_offset),
+        coverage_percent=float(best_coverage),
+        required_coverage_percent=float(required_coverage_percent),
+        step_count=max(0, steps - 1),
+        reached=False,
+        message=(
+            f"Покрытие {best_coverage:.1f}% не достигло требуемых "
+            f"{required_coverage_percent:.1f}% даже на минимальном уровне "
+            f"{floor:.1f} dB."
+        ),
+    )
+
+
 def resolve_target_profile(global_profile: dict | None, driver_profiles: dict | None, driver_type: str):
     """Resolve the effective profile: driver-type override, then global fallback."""
     profiles = driver_profiles if isinstance(driver_profiles, dict) else {}
