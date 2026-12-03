@@ -49,6 +49,16 @@ MMM measures the complete active signal path. If the goal is to calculate replac
 - The acoustic transfer includes the playback chain, loudspeaker, cabin and microphone. Use the same playback route and system settings when comparing measurements.
 - Physical validation against REW and repeated in-car measurements is still required before treating the MMM result as a reference-grade measurement.
 
+### Guided automation assistant
+
+The left workflow sidebar includes a rule-based Tuning Assistant. It evaluates project, speaker, microphone/calibration, source MMM, target/crossover, AutoEQ, independent validation, level alignment and Sweep completion. It points to the earliest incomplete stage and surfaces known blockers. Missing information is treated as incomplete rather than successful.
+
+The assistant does not change DSP settings, start audio capture, or infer measurement quality metrics that are not available. The current UI quality gate checks recorded input clipping and audio callback warnings; full SNR estimation, automatic retry orchestration, calibration identity matching, and DSP-state read-back remain future work.
+
+### Crossover-local acoustic summation
+
+Sweep summation is calculated as four independent two-driver pairs: left wideband/midbass, right wideband/midbass, left midbass/subwoofer, and right midbass/subwoofer. Each curve is restricted to one octave centered on its acoustic crossover. Left and right channels and unrelated driver bands are never combined into a single full-range sum. The result remains a prediction based on the captured stationary measurements and is not a substitute for post-adjustment verification.
+
 ### Remaining work and limits
 
 - Full cross-band acoustic summation prediction/optimization and automatic global delay solving across all channels.
