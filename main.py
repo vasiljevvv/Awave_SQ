@@ -3240,6 +3240,26 @@ class Window(QMainWindow):
         progress_layout.addWidget(self.sweep_upcoming)
         layout.addWidget(progress)
 
+        phase_group = QGroupBox("Фазовое согласование на частотах раздела")
+        phase_layout = QVBoxLayout(phase_group)
+        self.sweep_phase_table = QTableWidget(0, 6)
+        self.sweep_phase_table.setHorizontalHeaderLabels([
+            "Пара динамиков", "Fc, Hz", "Δφ, °", "Δarrival, ms",
+            "Рекомендуемая задержка", "Остаток, °",
+        ])
+        self.sweep_phase_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.sweep_phase_table.setMaximumHeight(230)
+        phase_layout.addWidget(self.sweep_phase_table)
+        self.sweep_phase_status = QLabel(
+            "Фазовые рекомендации появятся после измерения соответствующих динамиков."
+        )
+        self.sweep_phase_status.setWordWrap(True)
+        phase_layout.addWidget(self.sweep_phase_status)
+        refresh_phase = QPushButton("Пересчитать фазовые рекомендации")
+        refresh_phase.clicked.connect(self.refresh_sweep_phase_table)
+        phase_layout.addWidget(refresh_phase)
+        layout.addWidget(phase_group)
+
         route = QGroupBox("Маршрутизация аудиоканалов")
         route_layout = QFormLayout(route)
         self.sweep_output = QComboBox()
@@ -3407,6 +3427,75 @@ class Window(QMainWindow):
         self.sweep_start_button.setEnabled(True)
         self.sweep_status.setStyleSheet("padding:10px;border:1px solid #4b9b70;border-radius:7px;background:#172a22;color:#c5ead4")
         self.statusBar().showMessage("Схема текущего этапа сведения проверена.")
+    def refresh_sweep_phase_table(self):
+        if not hasattr(self, "sweep_phase_table"):
+            return
+        analyses = getattr(self, "sweep_analysis_by_speaker", {})
+        pairs = (
+            ("CDT L ↔ CDT R", "wide_r", "wide_l", 400.0, "wide_l", "hpf_frequency_hz"),
+            ("Мидбас L ↔ CDT L", "wide_l", "mid_l", 400.0, "mid_l", "lpf_frequency_hz"),
+            ("Мидбас R ↔ CDT R", "wide_r", "mid_r", 400.0, "mid_r", "lpf_frequency_hz"),
+            ("Сабвуфер ↔ мидбас L", "mid_l", "sub", 70.0, "sub", "lpf_frequency_hz"),
+            ("Сабвуфер ↔ мидбас R", "mid_r", "sub", 70.0, "sub", "lpf_frequency_hz"),
+        )
+        rows = []
+        errors = []
+        for label, reference_id, measured_id, default_fc, boundary_id, boundary_key in pairs:
+            reference = analyses.get(reference_id)
+            measured = analyses.get(measured_id)
+            if reference is None or measured is None:
+                continue
+            frequency = default_fc
+            state = self.speaker_workflows.get(boundary_id)
+            crossover = getattr(state, "acoustic_crossover", None) if state else None
+            if crossover and crossover.get(boundary_key):
+                frequency = float(crossover[boundary_key])
+            try:
+                reference_phase = phase_at_frequency(reference, frequency)
+                measured_phase = phase_at_frequency(measured, frequency)
+                arrival_difference = (
+                    measured.arrival_delay_ms - reference.arrival_delay_ms
+                )
+                alignment = calculate_phase_alignment(
+                    reference_phase, measured_phase, frequency,
+                    arrival_difference_ms=arrival_difference,
+                )
+                delay = alignment.delay_to_add_to_reference_ms
+                if delay >= 0:
+                    recommendation = f"Добавить reference +{delay:.3f} ms"
+                else:
+                    recommendation = f"Добавить measured +{abs(delay):.3f} ms"
+                rows.append((
+                    label, f"{frequency:.1f}",
+                    f"{alignment.phase_difference_deg:+.1f}",
+                    f"{arrival_difference:+.3f}",
+                    recommendation,
+                    f"{alignment.residual_phase_deg:+.2f}",
+                ))
+            except Exception as exc:
+                errors.append(f"{label}: {exc}")
+        self.sweep_phase_table.setRowCount(len(rows))
+        for row_index, values in enumerate(rows):
+            for column, value in enumerate(values):
+                self.sweep_phase_table.setItem(
+                    row_index, column, QTableWidgetItem(str(value))
+                )
+        if rows:
+            self.sweep_phase_status.setText(
+                f"Рассчитано {len(rows)} пар. Задержка выбрана по фазе на Fc с "
+                "развёрткой неоднозначности 2π по измеренной разнице времени прихода. "
+                "Положительное значение задерживает reference; отрицательное — measured. "
+                "Это относительные рекомендации, а не автоматическая запись в DSP."
+            )
+        else:
+            self.sweep_phase_status.setText(
+                "Пока недостаточно парных Sweep-измерений для фазового сравнения."
+            )
+        if errors:
+            self.sweep_phase_status.setText(
+                self.sweep_phase_status.text() + " Ошибки: " + "; ".join(errors)
+            )
+
     def start_sweep_measurement(self, repeat=False):
         if self.sweep_worker is not None:
             return
