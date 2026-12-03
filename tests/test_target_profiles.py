@@ -67,3 +67,48 @@ def test_cleared_global_does_not_remove_individual_profile():
     assert resolve_target_profile(
         None, {"subwoofer": individual}, "subwoofer"
     ) is individual
+
+
+
+def test_target_coverage_fit_lowers_curve_to_reach_85_percent():
+    from awavesq.target_profiles import fit_target_level_coverage
+
+    f = np.geomspace(200, 18000, 400)
+    measured = np.zeros_like(f)
+    target = np.full_like(f, 5.0)
+    result = fit_target_level_coverage(
+        f, measured, target, 200, 18000, 0.0,
+        max_boost_db=3.0, max_cut_db=12.0,
+        required_coverage_percent=85.0, step_db=0.1,
+        minimum_offset_db=-20.0,
+    )
+    assert result.reached
+    assert result.coverage_percent >= 85.0
+    assert result.offset_db == pytest.approx(-2.0, abs=1e-8)
+    assert result.step_count == 20
+
+
+def test_target_coverage_fit_counts_unmeasured_band_as_uncovered():
+    from awavesq.target_profiles import fit_target_level_coverage
+
+    f = np.geomspace(500, 18000, 300)
+    result = fit_target_level_coverage(
+        f, np.zeros_like(f), np.zeros_like(f), 200, 18000, 0.0,
+        required_coverage_percent=85.0,
+    )
+    assert not result.reached
+    assert result.coverage_percent < 85.0
+
+
+def test_target_coverage_fit_stops_at_minimum_level():
+    from awavesq.target_profiles import fit_target_level_coverage
+
+    f = np.geomspace(200, 18000, 300)
+    result = fit_target_level_coverage(
+        f, np.zeros_like(f), np.full_like(f, 30.0), 200, 18000, 0.0,
+        max_boost_db=3.0, max_cut_db=12.0,
+        required_coverage_percent=85.0,
+        minimum_offset_db=-5.0,
+    )
+    assert not result.reached
+    assert result.offset_db == pytest.approx(-5.0)
