@@ -16,10 +16,15 @@ def load_sweep_analysis(directory: str | Path) -> SweepAnalysis:
     metadata = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
     if not isinstance(metadata, dict):
         raise ValueError("Манифест Sweep должен содержать JSON-объект.")
+    version = metadata.get("format_version", 0)
+    if version not in (0, 1):
+        raise ValueError(f"Версия формата Sweep не поддерживается: {version}.")
     archive_name = metadata.get("analysis_file", "sweep_analysis.npz")
     if not isinstance(archive_name, str) or Path(archive_name).name != archive_name:
         raise ValueError("Имя файла анализа Sweep содержит недопустимый путь.")
-    archive_path = folder / archive_name
+    archive_path = (folder / archive_name).resolve()
+    if not archive_path.is_relative_to(folder.resolve()):
+        raise ValueError("Файл анализа Sweep выходит за пределы папки измерения.")
     with np.load(archive_path, allow_pickle=False) as archive:
         frequencies = np.asarray(archive["frequencies_hz"], dtype=float)
         magnitude = np.asarray(archive["magnitude_db"], dtype=float)
@@ -75,6 +80,8 @@ def save_sweep_analysis(
     if not wav_file.is_file():
         raise FileNotFoundError(f"Файл исходной записи Sweep не найден: {wav_file}")
     folder = Path(directory).expanduser().resolve()
+    if not wav_file.is_relative_to(folder):
+        raise ValueError("Исходная WAV-запись должна находиться внутри папки Sweep-измерения.")
     folder.mkdir(parents=True, exist_ok=True)
 
     token = uuid4().hex

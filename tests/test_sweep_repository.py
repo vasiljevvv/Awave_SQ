@@ -63,3 +63,32 @@ def test_sweep_repository_rejects_missing_raw_capture_and_markers(tmp_path):
             tmp_path, "wide_r", "Right wideband", 48000,
             stimulus, tmp_path / "missing.wav", _analysis(),
         )
+
+
+
+def test_sweep_repository_rejects_archive_path_traversal(tmp_path):
+    import json
+
+    (tmp_path / "metadata.json").write_text(json.dumps({
+        "format_version": 1,
+        "analysis_file": "../outside.npz",
+    }), encoding="utf-8")
+    with pytest.raises(ValueError, match="выходит за пределы"):
+        load_sweep_analysis(tmp_path)
+
+
+def test_sweep_repository_requires_raw_capture_inside_measurement_folder(tmp_path):
+    folder = tmp_path / "measurement"
+    folder.mkdir()
+    outside = tmp_path / "outside.wav"
+    outside.write_bytes(b"synthetic capture")
+    stimulus = build_sweep_stimulus(
+        48000, sweep_duration_seconds=0.25, start_frequency_hz=40,
+        end_frequency_hz=18000, marker_duration_seconds=0.02,
+        guard_seconds=0.05, tail_seconds=0.1,
+    )
+    with pytest.raises(ValueError, match="внутри папки"):
+        save_sweep_analysis(
+            folder, "wide_r", "Right wideband", 48000,
+            stimulus, outside, _analysis(),
+        )
