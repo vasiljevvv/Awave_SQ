@@ -8,6 +8,7 @@ from awavesq.core.autoeq import effective_eq_band, optimize_peq
 from awavesq.core.filters import (CrossoverSolution, acoustic_crossover_target, auto_select_acoustic_crossover, synthesize_acoustic_bandpass, synthesize_acoustic_crossover)
 from awavesq.core.level_matching import calculate_common_level_matches
 from awavesq.core.phase_optimizer import rank_phase_candidates
+from awavesq.core.curves import interpolate_response, normalize_response
 from awavesq.core.validation import compare_post_eq_response, reoptimize_from_validation
 from awavesq.core.target_profiles import fit_target_level_coverage, recommend_target_level, resolve_target_profile, target_profile_from_payload, target_profile_payload
 from awavesq.sweep import (build_sweep_stimulus, calculate_phase_alignment, coherent_sum_crossover_pair, phase_at_frequency)
@@ -15,6 +16,14 @@ from awavesq.sweep import (build_sweep_stimulus, calculate_phase_alignment, cohe
 
 class DspCalculationService:
     """Stable application boundary for DSP optimization and validation."""
+
+    @staticmethod
+    def interpolate_response(*args, **kwargs):
+        return interpolate_response(*args, **kwargs)
+
+    @staticmethod
+    def normalize_response(*args, **kwargs):
+        return normalize_response(*args, **kwargs)
 
     @staticmethod
     def effective_eq_band(*args, **kwargs):

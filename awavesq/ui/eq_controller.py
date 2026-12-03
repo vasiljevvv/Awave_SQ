@@ -15,12 +15,12 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from awavesq.curves import interpolate_response, load_frequency_response
 from awavesq.dsp_copy_assistant import DspPasteWorker
 from awavesq.dsp_transfer import (
     build_dsp_transfer_package, export_dsp_transfer_package, format_peq_tsv,
 )
 from awavesq.application.dsp_service import CrossoverSolution, dsp_calculations
+from awavesq.application.measurement_service import measurement_service
 
 
 class EqControllerMixin:
@@ -596,7 +596,7 @@ class EqControllerMixin:
             )
             if not accepted:
                 return
-            frequencies, response = load_frequency_response(path)
+            frequencies, response = measurement_service.load_frequency_response(path)
             source_path = Path(path)
             destination_dir = Path(self.project_data["project_dir"]) / "Measurements" / "REW"
             destination_dir.mkdir(parents=True, exist_ok=True)
@@ -719,7 +719,7 @@ class EqControllerMixin:
         if not path:
             return
         try:
-            frequencies, response = load_frequency_response(path)
+            frequencies, response = measurement_service.load_frequency_response(path)
             payload = dsp_calculations.target_profile_payload(frequencies, response, Path(path).name)
             self.target_profiles.setdefault("driver_types", {})
             if self.target_scope_combo.currentData() == "global":
@@ -780,7 +780,7 @@ class EqControllerMixin:
         if self.eq_target is None:
             target = np.zeros_like(frequencies)
         else:
-            target = interpolate_response(
+            target = dsp_calculations.interpolate_response(
                 self.eq_target[0], self.eq_target[1], frequencies
             )
 
