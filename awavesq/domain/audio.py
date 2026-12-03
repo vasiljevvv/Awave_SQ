@@ -20,3 +20,11 @@ class CaptureReport:
     rms_dbfs: float
     clipped: bool
     frames: int
+
+@dataclass(frozen=True)
+class OutputDevice:
+    index: int
+    name: str
+    host_api: str
+    channels: int
+    default_samplerate: float
