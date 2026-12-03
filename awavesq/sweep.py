@@ -619,7 +619,6 @@ def coherent_sum_crossover_pair(
     *,
     octave_width: float = 1.0,
     points: int = 512,
-    *,
     gains_db: dict[str, float] | None = None,
     delays_ms: dict[str, float] | None = None,
     polarity_inverted: dict[str, bool] | None = None,
