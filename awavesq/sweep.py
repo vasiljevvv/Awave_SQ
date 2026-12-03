@@ -586,8 +586,10 @@ def coherent_sum_responses(
     for component_id, (f, magnitude, phase) in cleaned.items():
         mag = np.interp(np.log(grid), np.log(f), magnitude)
         ph = np.interp(np.log(grid), np.log(f), phase)
-        gain = _finite(gains_db.get(component_id, 0.0), f"{component_id} Gain")
-        delay = _finite(delays_ms.get(component_id, 0.0), f"{component_id} Delay")
+        gain = float(gains_db.get(component_id, 0.0))
+        delay = float(delays_ms.get(component_id, 0.0))
+        if not math.isfinite(gain) or not math.isfinite(delay):
+            raise ValueError(f"{component_id}: Gain и Delay должны быть конечными числами.")
         polarity = -1.0 if bool(polarity_inverted.get(component_id, False)) else 1.0
         transfer = (10.0 ** (mag / 20.0)) * np.exp(1j * ph)
         transfer *= 10.0 ** (gain / 20.0)
