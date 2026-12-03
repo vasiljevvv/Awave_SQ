@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from awavesq.application.dsp_service import dsp_calculationsfrom awavesq.application.dsp_service import dsp_calculations
+from awavesq.application.dsp_service import dsp_calculations
 from awavesq.ui.workers import SweepWorker
 
 
