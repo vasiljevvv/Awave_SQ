@@ -85,3 +85,13 @@ def test_audio_device_and_capture_contracts_reject_invalid_values():
         OutputDevice(0, "Speakers", "WASAPI", 0, 48000.0)
     with pytest.raises(ValueError):
         CaptureReport("capture.wav", 48000, 1, 0.0, -3.0, -20.0, False, 0)
+
+
+
+def test_spectral_domain_models_allow_dc_as_the_first_bin():
+    frequencies = np.array([0.0, 100.0, 200.0])
+    analysis = SweepAnalysis(
+        frequencies, np.zeros(3), np.zeros(3), np.zeros(3),
+        np.array([1.0]), np.array([0.0]), 0.0, 0.0, None,
+    )
+    assert analysis.frequencies_hz[0] == 0.0

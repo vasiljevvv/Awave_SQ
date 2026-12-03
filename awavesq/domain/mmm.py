@@ -35,8 +35,8 @@ class MmmResult:
 
     def __post_init__(self) -> None:
         frequencies = _readonly_vector(self.frequencies_hz, "Частотная ось MMM", 3)
-        if np.any(frequencies <= 0) or np.any(np.diff(frequencies) <= 0):
-            raise ValueError("Частоты MMM должны быть положительными и строго возрастающими.")
+        if np.any(frequencies < 0) or np.any(np.diff(frequencies) <= 0):
+            raise ValueError("Частоты MMM должны быть неотрицательными и строго возрастающими.")
         responses = (
             _readonly_vector(self.raw_response_db, "Исходная АЧХ MMM", 3),
             _readonly_vector(self.calibrated_response_db, "Калиброванная АЧХ MMM", 3),

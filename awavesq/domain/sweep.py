@@ -131,7 +131,7 @@ class SweepAnalysis:
         impulse = _vector(self.impulse_response, "Импульсная характеристика")
         impulse_time = _vector(self.impulse_time_seconds, "Временная ось импульса")
         if (
-            np.any(frequencies <= 0) or np.any(np.diff(frequencies) <= 0)
+            np.any(frequencies < 0) or np.any(np.diff(frequencies) <= 0)
             or any(array.shape != frequencies.shape for array in (magnitude, phase, group_delay))
         ):
             raise ValueError("Частотные массивы Sweep должны совпадать по размеру, быть конечными и возрастающими.")
