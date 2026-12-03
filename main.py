@@ -29,7 +29,7 @@ from awavesq.level_matching import calculate_level_match, calculate_common_level
 from awavesq.validation import compare_post_eq_response, reoptimize_from_validation
 from awavesq.dsp_copy_assistant import DspPasteWorker
 from awavesq.dsp_transfer import build_dsp_transfer_package, export_dsp_transfer_package, format_peq_tsv
-from awavesq.sweep import build_sweep_stimulus, capture_sweep, analyze_sweep_recording
+from awavesq.sweep import (build_sweep_stimulus, capture_sweep, analyze_sweep_recording,\n                           load_sweep_analysis, phase_at_frequency, calculate_phase_alignment)
 from awavesq.target_profiles import (
     recommend_target_level as calculate_target_level, target_profile_payload,
     target_profile_from_payload, resolve_target_profile, fit_target_level_coverage,
@@ -289,6 +289,8 @@ class SweepWorker(QThread):
                 "marker_second_sample": analysis.timing_markers.second_sample,
                 "marker_expected_separation_samples": analysis.timing_markers.expected_separation_samples,
                 "marker_observed_separation_samples": analysis.timing_markers.observed_separation_samples,
+                "marker_correlation_first": analysis.timing_markers.correlation_first,
+                "marker_correlation_second": analysis.timing_markers.correlation_second,
                 "wav_file": str(wav_path),
                 "frequency_response_file": str(frequency_csv),
                 "impulse_response_file": str(impulse_csv),
@@ -3218,6 +3220,7 @@ class Window(QMainWindow):
         self.sweep_step_index = 0
         self.sweep_completed_steps = set()
         self.sweep_results = {}
+        self.sweep_analysis_by_speaker = {}
 
         progress = QGroupBox("Порядок измерений")
         progress_layout = QVBoxLayout(progress)
@@ -3500,6 +3503,8 @@ class Window(QMainWindow):
         except Exception as exc:
             self.statusBar().showMessage(f"Sweep записан, но журнал проекта не обновлён: {exc}")
         analysis = payload["analysis"]
+        self.sweep_analysis_by_speaker[speaker_id] = analysis
+        self.refresh_sweep_phase_table()
         self.sweep_status.setText(
             f"✓ {metadata['step_name']} сохранён. Приход: {analysis.arrival_delay_ms:.3f} ms; "
             f"clock drift: {analysis.clock_drift_ppm:+.0f} ppm. "
