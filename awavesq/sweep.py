@@ -49,6 +49,7 @@ class SweepAnalysis:
     frequencies_hz: np.ndarray
     magnitude_db: np.ndarray
     phase_rad: np.ndarray
+    group_delay_ms: np.ndarray
     impulse_response: np.ndarray
     impulse_time_seconds: np.ndarray
     arrival_delay_ms: float
@@ -335,12 +336,15 @@ def analyze_sweep_recording(
     frequencies = np.fft.rfftfreq(fft_size, 1.0 / stimulus.sample_rate)
     magnitude = 20.0 * np.log10(np.maximum(np.abs(spectrum), 1e-12))
     phase = np.unwrap(np.angle(spectrum))
+    angular_frequency = 2.0 * np.pi * frequencies
+    group_delay_ms = -1000.0 * np.gradient(phase, angular_frequency)
     times = (np.arange(ir.size, dtype=float) - pre_roll_samples) / stimulus.sample_rate
     arrival_ms = 1000.0 * (arrival_samples - pre_roll_samples) / stimulus.sample_rate
     return SweepAnalysis(
         frequencies_hz=frequencies,
         magnitude_db=magnitude,
         phase_rad=phase,
+        group_delay_ms=group_delay_ms,
         impulse_response=ir,
         impulse_time_seconds=times,
         arrival_delay_ms=float(arrival_ms),
@@ -495,6 +499,10 @@ def load_sweep_analysis(directory: str | Path) -> SweepAnalysis:
         frequencies = np.asarray(archive["frequencies_hz"], dtype=float)
         magnitude = np.asarray(archive["magnitude_db"], dtype=float)
         phase = np.asarray(archive["phase_rad"], dtype=float)
+        group_delay = (
+            np.asarray(archive["group_delay_ms"], dtype=float)
+            if "group_delay_ms" in archive else np.zeros_like(phase)
+        )
         impulse = np.asarray(archive["impulse_response"], dtype=float)
         times = np.asarray(archive["impulse_time_seconds"], dtype=float)
     markers = TimingMarkers(
@@ -510,6 +518,7 @@ def load_sweep_analysis(directory: str | Path) -> SweepAnalysis:
         frequencies_hz=frequencies,
         magnitude_db=magnitude,
         phase_rad=phase,
+        group_delay_ms=group_delay,
         impulse_response=impulse,
         impulse_time_seconds=times,
         arrival_delay_ms=float(metadata["arrival_delay_ms"]),
