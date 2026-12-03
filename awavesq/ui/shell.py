@@ -115,6 +115,12 @@ def build_main_shell(window) -> None:
     window.header_project = _label("Проект не выбран", "muted")
     window.header_project.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
     top_layout.addWidget(window.header_project)
+    window.plot_dock_toggle = QPushButton("Скрыть график")
+    window.plot_dock_toggle.setProperty("quiet", "true")
+    window.plot_dock_toggle.setCheckable(True)
+    window.plot_dock_toggle.setChecked(False)
+    window.plot_dock_toggle.setToolTip("Свернуть или вернуть панель графика АЧХ")
+    top_layout.addWidget(window.plot_dock_toggle)
     workspace_layout.addWidget(topbar)
 
     window.tabs = QTabWidget()
@@ -133,6 +139,12 @@ def build_main_shell(window) -> None:
     window.workspace_splitter.setStretchFactor(1, 5)
     window.workspace_splitter.setSizes([650, 540])
     workspace_layout.addWidget(window.workspace_splitter, 1)
+    window.plot_dock_toggle.toggled.connect(
+        lambda hidden: (
+            window.frequency_panel.setVisible(not hidden),
+            window.plot_dock_toggle.setText("Показать график" if hidden else "Скрыть график"),
+        )
+    )
 
     outer.addWidget(workspace, 1)
     window.setCentralWidget(root)

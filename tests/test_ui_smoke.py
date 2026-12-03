@@ -30,8 +30,18 @@ def test_main_window_constructs_and_renders_offscreen(monkeypatch):
         assert window.findChild(QLabel, "pageTitle") is not None
         assert window.tabs.count() == 9
         assert len(window.nav_buttons) == 9
+        assert window.frequency_panel.isVisible() is False  # parent is not shown yet
         window.show()
         app.processEvents()
+        assert window.frequency_panel.isVisible()
+        window.plot_dock_toggle.click()
+        app.processEvents()
+        assert not window.frequency_panel.isVisible()
+        assert window.plot_dock_toggle.text() == "Показать график"
+        window.plot_dock_toggle.click()
+        app.processEvents()
+        assert window.frequency_panel.isVisible()
+        assert window.plot_dock_toggle.text() == "Скрыть график"
         image = window.grab()
         assert not image.isNull()
         assert image.width() >= 640
