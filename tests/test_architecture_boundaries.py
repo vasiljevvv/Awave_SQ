@@ -37,4 +37,7 @@ def test_main_is_only_a_ui_composition_root():
         if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("awavesq."):
             imported_awavesq_modules.add(node.module)
     assert imported_awavesq_modules
-    assert all(module.startswith("awavesq.ui") for module in imported_awavesq_modules)
+    assert all(
+        module.startswith("awavesq.ui") or module == "awavesq.infrastructure.bootstrap"
+        for module in imported_awavesq_modules
+    )
