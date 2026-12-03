@@ -1,0 +1,81 @@
+# ADR-0001: UI-independent MMM analysis contract
+
+- **Status:** Proposed
+- **Date:** 2026-12-03
+- **Scope:** First extraction slice for MMM; no production analysis path is changed by this ADR.
+
+## Context and current implementation
+
+The current code in `awavesq/mmm.py` combines analysis with hardware and persistence responsibilities:
+
+- `list_output_devices()` calls `sounddevice.query_devices()` and `query_hostapis()`.
+- `generate_periodic_pink_noise()` creates the deterministic 65536-sample stimulus.
+- `analyze_mmm_recording()` is the closest existing pure calculation boundary. It consumes paired input/output sample arrays, calculates averaged power spectra, maps them to 1/48-octave centers, applies microphone calibration, and normalizes to the median in a reference band.
+- `capture_mmm()` validates devices, opens a duplex `sounddevice.Stream`, runs callbacks, collects samples, invokes analysis, builds capture diagnostics, and writes WAV/CSV files.
+
+The module imports `sounddevice` at import time, so importing its nominally pure analysis function also imports the hardware library. It also imports `scipy.io.wavfile` and `pathlib` for persistence. The current analysis function returns three NumPy arrays plus a segment count; the capture wrapper then recomputes calibrated response from the raw response.
+
+## Current call graph
+
+- `main.py` imports `capture_mmm`, `list_output_devices`, and `reference_band_for_speaker` from `awavesq.mmm`.
+- `MmmWorker` in `main.py` calls `capture_mmm(...)` from a Qt worker thread.
+- The MMM tab collects record sample limit, averaging count, selected sample rate, stimulus peak level, microphone calibration and speaker-specific normalization band.
+- `start_mmm()` selects calibration and derives the normalization band using `reference_band_for_speaker()`; it stores a capture-context dictionary including calibration source/orientation, FFT length, window, overlap and normalization band.
+- `awavesq/projects.py` persists a JSON manifest with `project_format_version: 1` and a `measurements` list.
+- MMM WAV/CSV exports are separate files. The CSV columns are `Frequency_Hz,Raw_transfer_dB,Calibrated_transfer_dB,Normalized_response_dB`.
+- `awavesq/validation.py` treats MMM as a reference-normalized magnitude response and does not establish absolute SPL.
+
+## Decision
+
+Introduce dependency-free DTOs in `awavesq/core/mmm_contracts.py` as the stable boundary for the first extraction:
+
+- `MmmAnalysisConfig` defines sample rate, segment length, hop length, reference band and optional calibration points.
+- `MmmAnalysisResult` defines frequency and raw/calibrated/normalized magnitude arrays, segment count, sample rate, reference band and the calibrated median level used for normalization.
+- `MmmCaptureRequest` defines device-agnostic input/output identifiers, sample rate, record length, averaging count and stimulus peak level. Device identifiers are opaque to the core.
+
+The contracts use Python scalars and immutable tuples, not Qt, NumPy, SciPy, sounddevice, Matplotlib, filesystem paths or UI widgets. Adapters may convert tuples to NumPy arrays at their boundary. This keeps the contract portable and serializable while allowing efficient NumPy arrays internally.
+
+## Units and semantics
+
+| Field | Unit / meaning |
+|---|---|
+| `sample_rate_hz` | Samples per second (Hz); current MMM minimum is 8000 Hz. |
+| `segment_length_samples`, `hop_length_samples`, `record_samples` | Integer sample counts. |
+| `frequencies_hz`, calibration-point frequency | Hz; positive and strictly increasing for response axes/calibration points. |
+| Raw, calibrated, normalized response | dB magnitude transfer values, not phase or impulse response. |
+| Calibration correction | dB added to raw transfer response; outside calibration coverage the current calibration implementation applies 0 dB correction (no extrapolation). |
+| `stimulus_peak_dbfs` | Digital peak level in dBFS; current allowed range is -30.0 to -0.1 dBFS. |
+| `normalization_band_hz` | Positive increasing frequency interval in Hz. Default 500–1000 Hz; speaker presets may select 150–300 Hz (midbass) or 30–60 Hz (subwoofer). |
+| `normalization_reference_level_db` | Median calibrated response in the selected normalization band. |
+
+Normalization is `calibrated_response_db - median(calibrated_response_db in reference band)`. A normalized MMM response describes spectral shape only; it is not absolute SPL and cannot establish absolute level matching between drivers.
+
+The existing implementation uses a rectangular window, 65536-sample FFT segments, 4096-sample hop (93.75% overlap), power-spectrum ratio, 1/48-octave display centers, and median reference-band normalization. These are compatibility facts, not permission to change them during extraction.
+
+## Adapter boundaries
+
+1. **Audio capture adapter** owns device enumeration, host API compatibility checks, device settings validation, stimulus playback, duplex stream lifecycle, callbacks, cancellation and captured sample buffers. Its output is a capture payload containing paired input and output-reference samples plus capture diagnostics.
+2. **MMM analysis service** accepts captured arrays plus `MmmAnalysisConfig` and returns `MmmAnalysisResult`. It must not import or call audio, UI, plotting or filesystem APIs.
+3. **Project measurement repository** owns directory creation and persistence of WAV, CSV and manifest entries. The application service supplies measurement metadata and result data; the repository retains manifest version 1 and CSV/WAV compatibility.
+4. **Qt worker/UI** owns user interaction and progress presentation only. It constructs application requests and renders result DTOs; it must not contain spectrum math.
+
+Invalid configuration/data should raise domain-level `ValueError`. Hardware and persistence adapters translate their own failures into explicit capture/storage errors. Non-fatal callback warnings and capture diagnostics belong to the capture result, not the pure analysis result.
+
+## Compatibility and migration
+
+- Keep `capture_mmm(...)` callable as a compatibility facade during migration.
+- Preserve the existing `MmmResult` fields, REW export expectations, WAV stereo channel order (output reference first, microphone input second), CSV column names, project manifest version 1 and measurement directory layout.
+- Do not silently reinterpret normalized MMM as absolute SPL.
+- Do not change pink-noise seed/level, FFT size, window, hop, frequency centers, calibration sign/interpolation, reference-band median or smoothing in the extraction PR.
+- The proposed tuple-based result contract can be adapted to/from existing NumPy-based `MmmResult`; this ADR does not require an immediate rewrite of every consumer.
+
+## Consequences
+
+- The first stable public boundary is independent of the current Qt UI and audio backend.
+- The analysis module can be imported and tested without initializing an audio device or importing sounddevice.
+- Existing UI, project and REW export code can migrate incrementally through a compatibility facade.
+- A follow-up implementation PR must prove numerical equivalence with deterministic synthetic fixtures before changing the capture path.
+
+## Verification status
+
+This ADR and its contract DTOs are a proposed architecture slice. They do not yet extract or execute the production MMM algorithm, do not prove compatibility by integration testing, and do not constitute hardware or in-vehicle validation.
