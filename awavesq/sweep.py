@@ -209,7 +209,17 @@ def detect_timing_markers(
     if energy <= 1e-12:
         raise ValueError("Опорный маркер не содержит измерительной энергии.")
     correlation = np.abs(fftconvolve(signal, reference[::-1], mode="valid"))
-    correlation /= max(np.sqrt(energy), 1e-12)
+    # Normalize each matched-filter score by the energy of the corresponding
+    # recording window as well as the reference energy. Without this term the
+    # score scales with signal amplitude and can exceed 1, making downstream
+    # marker-quality thresholds dependent on microphone gain.
+    cumulative_energy = np.concatenate((
+        np.zeros(1, dtype=np.float64),
+        np.cumsum(signal * signal, dtype=np.float64),
+    ))
+    window_energy = cumulative_energy[reference.size:] - cumulative_energy[:-reference.size]
+    correlation /= np.sqrt(np.maximum(energy * window_energy, 1e-24))
+    correlation = np.clip(correlation, 0.0, 1.0)
     first_limit = min(
         correlation.size,
         int(first_search_samples) if first_search_samples is not None
