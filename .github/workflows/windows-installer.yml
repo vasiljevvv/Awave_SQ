@@ -84,10 +84,13 @@ jobs:
 
           [Files]
           Source: "dist\AwaveSQ\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+          Source: "docs\USER_MANUAL_RU.md"; DestDir: "{app}\docs"; DestName: "Руководство пользователя AwaveSQ.md"; Flags: ignoreversion
 
           [Icons]
           Name: "{group}\AwaveSQ"; Filename: "{app}\{#MyAppExeName}"
+          Name: "{group}\Руководство пользователя AwaveSQ"; Filename: "{app}\docs\Руководство пользователя AwaveSQ.md"
           Name: "{autodesktop}\AwaveSQ"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+          Name: "{autodesktop}\Руководство пользователя AwaveSQ"; Filename: "{app}\docs\Руководство пользователя AwaveSQ.md"
 
           [Run]
           Filename: "{app}\{#MyAppExeName}"; Description: "Запустить AwaveSQ"; Flags: postinstall nowait skipifsilent
