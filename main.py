@@ -1022,11 +1022,9 @@ class Window(QMainWindow):
             "Подтверждаю: мастер-громкость системы и цифровой уровень тестового сигнала "
             "не менялись относительно остальных исходных замеров этого проекта."
         )
-        self.mmm_protocol_confirm.setWordWrap(True)
         self.mmm_mute_confirm = QCheckBox(
             "Подтверждаю: активен только выбранный измеряемый динамик; остальные выходы DSP отключены."
         )
-        self.mmm_mute_confirm.setWordWrap(True)
         layout.addWidget(self.mmm_protocol_confirm)
         layout.addWidget(self.mmm_mute_confirm)
         form = QFormLayout()
