@@ -73,7 +73,7 @@ def test_sweep_repository_rejects_archive_path_traversal(tmp_path):
         "format_version": 1,
         "analysis_file": "../outside.npz",
     }), encoding="utf-8")
-    with pytest.raises(ValueError, match="выходит за пределы"):
+    with pytest.raises(ValueError, match="недопустимый путь"):
         load_sweep_analysis(tmp_path)
 
 

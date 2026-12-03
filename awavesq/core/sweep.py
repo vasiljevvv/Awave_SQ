@@ -325,8 +325,13 @@ def analyze_sweep_recording(
     sweep_start = corrected_first + (
         stimulus.sweep_start_sample - stimulus.marker_start_sample
     ) - pre_roll_samples
+    second_marker_start = corrected_first + expected_delta
+    tail_samples = second_marker_start - (sweep_start + stimulus.sweep.size)
+    if tail_samples < 0:
+        raise ValueError("Второй временной маркер начинается до завершения Sweep.")
     ir, arrival_samples = deconvolve_sweep(
-        corrected, stimulus.sweep, stimulus.inverse_sweep, sweep_start
+        corrected, stimulus.sweep, stimulus.inverse_sweep, sweep_start,
+        tail_samples=tail_samples,
     )
     # Keep a flat window around the direct impulse. A Hann window over the
     # entire pre-roll + sweep + tail record would attenuate the direct arrival
@@ -348,7 +353,7 @@ def analyze_sweep_recording(
         window[-fade_out_samples:] = (
             np.sin(np.linspace(0.0, np.pi / 2.0, fade_out_samples))[::-1] ** 2
         )
-    fft_size = 1 << int(np.ceil(np.log2(max(4096, ir.size))))
+    fft_size = 1 << int(np.ceil(np.log2(max(4096, ir.size, stimulus.sweep.size + int(0.5 * stimulus.sample_rate)))))
     spectrum = np.fft.rfft(ir * window, n=fft_size)
     frequencies = np.fft.rfftfreq(fft_size, 1.0 / stimulus.sample_rate)
     angular_frequency = 2.0 * np.pi * frequencies
