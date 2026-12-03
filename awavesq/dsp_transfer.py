@@ -148,7 +148,7 @@ def format_package_tsv(package: dict[str, Any]) -> str:
             ("Crossover family", "family", ""),
         ):
             if key in acoustic:
-                lines.append("\\t".join(map(str, (
+                lines.append("\t".join(map(str, (
                     *base, "Acoustic crossover", parameter, acoustic[key], units,
                     status.get("crossover", "calculated"),
                 ))))
