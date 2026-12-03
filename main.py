@@ -30,7 +30,7 @@ from awavesq.validation import compare_post_eq_response, reoptimize_from_validat
 from awavesq.dsp_copy_assistant import DspPasteWorker
 from awavesq.target_profiles import (
     recommend_target_level as calculate_target_level, target_profile_payload,
-    target_profile_from_payload, resolve_target_profile,
+    target_profile_from_payload, resolve_target_profile, fit_target_level_coverage,
 )
 
 DARK = """
@@ -2079,17 +2079,37 @@ class Window(QMainWindow):
                 max_cut_db=float(self.eq_cut.value()),
             )
             relative_offset = float(self.level_offset_spin.value())
-            level = recommendation.offset_db + relative_offset
+            initial_level = recommendation.offset_db + relative_offset
+            coverage_fit = fit_target_level_coverage(
+                frequencies, measured, target_shape, fit_low, fit_high, initial_level,
+                max_boost_db=float(self.eq_boost.value()),
+                max_cut_db=float(self.eq_cut.value()),
+                required_coverage_percent=85.0,
+                step_db=0.1,
+                minimum_offset_db=-60.0,
+            )
+            if not coverage_fit.reached:
+                self.recommended_target_level = None
+                self.target_level_status.setText(
+                    f"Автоматический подбор остановлен. {coverage_fit.message} "
+                    f"Проверьте измерение, рабочее окно и ограничения PEQ."
+                )
+                self._preview_eq_plot()
+                return
+            level = coverage_fit.offset_db
             self.recommended_target_level = level
             self.target_level_db.setValue(level)
             self.target_level_status.setText(
-                f"Рекомендуемый уровень: {level:.1f} dB "
-                f"(статистическая оценка {recommendation.offset_db:+.1f} dB, "
-                f"относительная поправка {relative_offset:+.1f} dB). "
-                f"Достоверность: {recommendation.confidence}; "
+                f"Рекомендуемый уровень: {level:.1f} dB. "
+                f"Покрытие АЧХ: {coverage_fit.coverage_percent:.1f}% "
+                f"(требуется ≥{coverage_fit.required_coverage_percent:.0f}%). "
+                f"Исходная статистическая оценка: {recommendation.offset_db:+.1f} dB; "
+                f"поправка полосы: {relative_offset:+.1f} dB; "
+                f"автоматическое снижение: {initial_level - level:.1f} dB. "
+                f"Достоверность исходной оценки: {recommendation.confidence}; "
                 f"робастный разброс: {recommendation.robust_spread_db:.2f} dB; "
                 f"точек: {recommendation.inlier_count}/{recommendation.point_count}. "
-                f"{recommendation.message} Проверьте график и подтвердите уровень."
+                f"{coverage_fit.message} Проверьте график и подтвердите уровень."
             )
             self._preview_eq_plot()
         except Exception as exc:
