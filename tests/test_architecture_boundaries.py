@@ -64,7 +64,7 @@ def test_main_is_only_a_ui_composition_root():
             imported_awavesq_modules.add(node.module)
     assert imported_awavesq_modules
     assert all(
-        module.startswith("awavesq.ui") or module in {"awavesq.infrastructure.bootstrap", "awavesq.application.tuning_assistant"}
+        module.startswith("awavesq.ui") or module == "awavesq.infrastructure.bootstrap"
         for module in imported_awavesq_modules
     )
 
@@ -155,3 +155,30 @@ def test_numerical_workflow_controllers_do_not_import_numeric_libraries():
         assert not forbidden, (
             f"{path.relative_to(ROOT)} contains numerical-library dependencies: {sorted(forbidden)}"
         )
+
+
+
+def test_ui_does_not_perform_file_persistence_directly():
+    folder = ROOT / "awavesq" / "ui"
+    forbidden_tokens = (
+        "open(",
+        ".read_text(",
+        ".write_text(",
+        ".read_bytes(",
+        ".write_bytes(",
+        "json.load(",
+        "json.dump(",
+        "np.savetxt(",
+        "np.savez",
+        "np.save(",
+        "np.load(",
+        "shutil.copy",
+        "shutil.move",
+        "write_project_manifest(",
+    )
+    for path in folder.rglob("*.py"):
+        source = path.read_text(encoding="utf-8")
+        for token in forbidden_tokens:
+            assert token not in source, (
+                f"{path.relative_to(ROOT)} performs direct file I/O: {token}"
+            )

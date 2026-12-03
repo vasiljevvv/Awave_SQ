@@ -39,5 +39,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
 
+      - name: Compile application modules
+        run: python -m compileall -q awavesq
+
       - name: Run automated tests
         run: python -m pytest -q
