@@ -47,7 +47,7 @@ Introduce dependency-free DTOs in `awavesq/core/mmm_contracts.py` as the stable 
 
 - `MmmAnalysisConfig` defines sample rate, segment length, hop length, reference band and optional calibration points.
 - `MmmAnalysisResult` defines frequency and raw/calibrated/normalized magnitude arrays, segment count, sample rate, reference band and the calibrated median level used for normalization.
-- `MmmCaptureRequest` defines device-agnostic input/output identifiers, sample rate, record length, averaging count and stimulus peak level. Device identifiers are opaque to the core.
+- `MmmCaptureRequest` defines device-agnostic input/output identifiers, record length, averaging count and stimulus peak level, and carries one `MmmAnalysisConfig` so capture and analysis cannot silently diverge on sample rate, segment length or hop length. Device identifiers are opaque to the core.
 
 The contracts use Python scalars and immutable tuples, not Qt, NumPy, SciPy, sounddevice, Matplotlib, filesystem paths or UI widgets. Adapter ports are declared separately in `awavesq/core/mmm_ports.py`. `MmmCapturedAudio` is generic over the sample-buffer type, allowing a production adapter to supply NumPy arrays and a test adapter to supply synthetic tuples. This keeps the application boundary independent of a particular array library.
 
