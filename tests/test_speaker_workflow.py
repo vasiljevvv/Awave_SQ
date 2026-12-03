@@ -102,3 +102,16 @@ def test_phase_rotation_accepts_only_6_degree_steps_and_invalidates_predictions(
         state.set_phase_rotation(355)
     with pytest.raises(ValueError, match="0…360"):
         state.set_phase_rotation(366)
+
+
+def test_setting_unchanged_phase_rotation_preserves_validation_history_and_status():
+    state = SpeakerWorkflowState("wide_l", "CDT L")
+    state.phase_rotation_deg = 0
+    state.validation_history = [{"passed": True, "created_at": "synthetic"}]
+    state.transfer_status = {"routing": "configured", "phase_rotation": "user_confirmed"}
+    state.set_phase_rotation(0)
+    assert state.validation_history == [{"passed": True, "created_at": "synthetic"}]
+    assert state.transfer_status == {
+        "routing": "configured",
+        "phase_rotation": "user_confirmed",
+    }
