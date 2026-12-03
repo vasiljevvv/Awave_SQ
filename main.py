@@ -3704,7 +3704,6 @@ class Window(QMainWindow):
                 )
             self.sweep_sum_responses = results
             self.sweep_sum_response = None
-            self.sweep_sum_responses = {}
             self.refresh_frequency_plot()
             bands = "; ".join(
                 f"{name}: {item.frequencies_hz[0]:.1f}–{item.frequencies_hz[-1]:.1f} Hz"
@@ -3721,7 +3720,6 @@ class Window(QMainWindow):
         except Exception as exc:
             self.sweep_sum_responses = {}
             self.sweep_sum_response = None
-            self.sweep_sum_responses = {}
             self.refresh_frequency_plot()
             QMessageBox.warning(self, "Ошибка когерентного суммирования", str(exc))
 
