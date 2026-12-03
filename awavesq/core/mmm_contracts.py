@@ -105,25 +105,38 @@ class MmmAnalysisResult:
 class MmmCaptureRequest:
     """Application request passed to an audio-capture adapter.
 
-    Device identifiers are adapter-owned opaque identifiers. The core contract
-    does not enumerate devices, open streams, play signals, or write files.
+    Device identifiers are adapter-owned opaque identifiers. Analysis settings
+    travel as one validated config so capture and analysis cannot silently use
+    different sample rates, segment lengths, or hop lengths.
     """
 
     input_device_id: str
     output_device_id: str
-    sample_rate_hz: int
     record_samples: int
     averages_count: int = 100
     stimulus_peak_dbfs: float = -3.0
+    analysis_config: MmmAnalysisConfig = MmmAnalysisConfig()
 
     def __post_init__(self) -> None:
-        if not self.input_device_id or not self.output_device_id:
-            raise ValueError("Input and output device identifiers are required.")
-        if isinstance(self.sample_rate_hz, bool) or not isinstance(self.sample_rate_hz, int) or self.sample_rate_hz < 8000:
-            raise ValueError("sample_rate_hz must be an integer of at least 8000 Hz.")
-        if isinstance(self.record_samples, bool) or not isinstance(self.record_samples, int) or self.record_samples < self.sample_rate_hz or self.record_samples > self.sample_rate_hz * 600:
-            raise ValueError("record_samples must be an integer representing between 1 and 600 seconds.")
+        if not isinstance(self.input_device_id, str) or not self.input_device_id:
+            raise ValueError("Input device identifier is required.")
+        if not isinstance(self.output_device_id, str) or not self.output_device_id:
+            raise ValueError("Output device identifier is required.")
+        sample_rate = self.analysis_config.sample_rate_hz
+        if isinstance(self.record_samples, bool) or not isinstance(self.record_samples, int):
+            raise ValueError("record_samples must be an integer sample count.")
+        if self.record_samples < sample_rate or self.record_samples > sample_rate * 600:
+            raise ValueError("record_samples must represent between 1 and 600 seconds.")
         if isinstance(self.averages_count, bool) or not isinstance(self.averages_count, int) or not 2 <= self.averages_count <= 500:
             raise ValueError("averages_count must be an integer between 2 and 500.")
+        required_samples = (
+            self.analysis_config.segment_length_samples
+            + (self.averages_count - 1) * self.analysis_config.hop_length_samples
+        )
+        if self.record_samples < required_samples:
+            raise ValueError(
+                f"record_samples is too short for {self.averages_count} MMM averages; "
+                f"at least {required_samples} samples are required."
+            )
         if not (math.isfinite(self.stimulus_peak_dbfs) and -30.0 <= self.stimulus_peak_dbfs <= -0.1):
             raise ValueError("stimulus_peak_dbfs must be between -30 and -0.1 dBFS peak.")
