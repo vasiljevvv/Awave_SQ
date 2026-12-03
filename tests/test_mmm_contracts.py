@@ -83,9 +83,10 @@ def test_analysis_result_rejects_nonfinite_and_misaligned_data():
     "kwargs",
     [
         {"input_device_id": "", "output_device_id": "out"},
-        {"sample_rate_hz": 4000},
+        {"analysis_config": MmmAnalysisConfig(sample_rate_hz=4000)},
         {"record_samples": 100},
         {"averages_count": 1},
+        {"averages_count": 100, "record_samples": 100000},
         {"stimulus_peak_dbfs": -40.0},
         {"stimulus_peak_dbfs": float("nan")},
     ],
@@ -94,8 +95,7 @@ def test_capture_request_rejects_invalid_values(kwargs):
     values = dict(
         input_device_id="mic-1",
         output_device_id="out-1",
-        sample_rate_hz=48000,
-        record_samples=48000,
+        record_samples=1440000,
     )
     values.update(kwargs)
     with pytest.raises(ValueError):
@@ -103,6 +103,7 @@ def test_capture_request_rejects_invalid_values(kwargs):
 
 
 def test_capture_request_accepts_device_agnostic_identifiers():
-    request = MmmCaptureRequest("mic:usb", "out:usb", 48000, 1440000)
+    request = MmmCaptureRequest("mic:usb", "out:usb", 1440000)
+    assert request.analysis_config.sample_rate_hz == 48000
     assert request.averages_count == 100
     assert request.stimulus_peak_dbfs == -3.0
