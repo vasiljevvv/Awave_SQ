@@ -139,3 +139,27 @@ def test_target_coverage_fit_rejects_invalid_gap_threshold():
             f, np.zeros_like(f), np.zeros_like(f), 200, 18000, 0.0,
             max_gap_octaves=0.0,
         )
+
+
+
+def test_target_coverage_fit_reports_sparse_measurement_without_exception():
+    from awavesq.target_profiles import fit_target_level_coverage
+
+    f = np.array([200.0, 18000.0])
+    result = fit_target_level_coverage(
+        f, np.zeros(2), np.zeros(2), 200, 18000, 0.0,
+    )
+    assert not result.reached
+    assert result.coverage_percent == 0.0
+    assert result.measurement_coverage_percent == 0.0
+    assert "Повторите измерение" in result.message
+
+
+def test_target_coverage_fit_rejects_non_finite_level_parameters():
+    from awavesq.target_profiles import fit_target_level_coverage
+
+    f = np.geomspace(200, 18000, 300)
+    with pytest.raises(ValueError, match="конечными"):
+        fit_target_level_coverage(
+            f, np.zeros_like(f), np.zeros_like(f), 200, 18000, float("nan"),
+        )
