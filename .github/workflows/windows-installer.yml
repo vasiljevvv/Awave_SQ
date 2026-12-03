@@ -5,9 +5,12 @@ on:
     branches:
       - main
       - "release/**"
+      - "agent/dsp/**"
   pull_request:
     branches:
       - main
+      - "release/**"
+      - "agent/architecture/**"
   workflow_dispatch:
 
 permissions:

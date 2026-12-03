@@ -1,19 +1,20 @@
 # ADR-0001: UI-independent MMM analysis contract
 
-- **Status:** Proposed
+- **Status:** Partially implemented (MMM numerical analysis extracted; capture and persistence remain in the legacy adapter)
 - **Date:** 2026-12-03
-- **Scope:** First extraction slice for MMM; no production analysis path is changed by this ADR.
+- **Scope:** First production extraction slice for MMM. The numerical analysis path now delegates to a UI- and hardware-independent core module; capture and persistence remain in the legacy adapter.
 
 ## Context and current implementation
 
-The current code in `awavesq/mmm.py` combines analysis with hardware and persistence responsibilities:
+The legacy facade in `awavesq/mmm.py` still combines capture and persistence responsibilities, but its numerical analysis has been extracted to `awavesq/core/mmm_analysis.py`:
 
 - `list_output_devices()` calls `sounddevice.query_devices()` and `query_hostapis()`.
 - `generate_periodic_pink_noise()` creates the deterministic 65536-sample stimulus.
-- `analyze_mmm_recording()` is the closest existing pure calculation boundary. It consumes paired input/output sample arrays, calculates averaged power spectra, maps them to 1/48-octave centers, applies microphone calibration, and normalizes to the median in a reference band.
+- `awavesq/core/mmm_analysis.py:analyze_mmm_samples()` is now the pure calculation boundary. It consumes paired input/output sample arrays and an immutable `MmmAnalysisConfig`, calculates averaged power spectra, maps them to 1/48-octave centers, applies microphone calibration, and normalizes to the median in a reference band.
+- `awavesq/mmm.py:analyze_mmm_recording()` remains as a compatibility wrapper. Its public arguments and four-item return tuple are preserved; it converts the legacy calibration object to config points and delegates to the core.
 - `capture_mmm()` validates devices, opens a duplex `sounddevice.Stream`, runs callbacks, collects samples, invokes analysis, builds capture diagnostics, and writes WAV/CSV files.
 
-The module imports `sounddevice` at import time, so importing its nominally pure analysis function also imports the hardware library. It also imports `scipy.io.wavfile` and `pathlib` for persistence. The current analysis function returns three NumPy arrays plus a segment count; the capture wrapper then recomputes calibrated response from the raw response.
+The legacy module still imports `sounddevice`, `scipy.io.wavfile` and `pathlib` for capture and persistence, so importing the legacy facade still loads hardware dependencies. The extracted core module imports NumPy and the dependency-free DTOs only. It returns a validated `MmmAnalysisResult` including calibrated response and the median reference level. The legacy facade converts that result back to its original three-array-plus-count API.
 
 ## Current call graph
 
@@ -43,13 +44,13 @@ Relevant import evidence: `main.py` directly imports all of the above modules an
 
 ## Decision
 
-Introduce dependency-free DTOs in `awavesq/core/mmm_contracts.py` as the stable boundary for the first extraction:
+Use the dependency-free DTOs in `awavesq/core/mmm_contracts.py` as the stable boundary:
 
 - `MmmAnalysisConfig` defines sample rate, segment length, hop length, reference band and optional calibration points.
 - `MmmAnalysisResult` defines frequency and raw/calibrated/normalized magnitude arrays, segment count, sample rate, reference band and the calibrated median level used for normalization.
 - `MmmCaptureRequest` defines device-agnostic input/output identifiers, record length, averaging count and stimulus peak level, and carries one `MmmAnalysisConfig` so capture and analysis cannot silently diverge on sample rate, segment length or hop length. Device identifiers are opaque to the core.
 
-The contracts use Python scalars and immutable tuples, not Qt, NumPy, SciPy, sounddevice, Matplotlib, filesystem paths or UI widgets. Adapter ports are declared separately in `awavesq/core/mmm_ports.py`. `MmmCapturedAudio` is generic over the sample-buffer type, allowing a production adapter to supply NumPy arrays and a test adapter to supply synthetic tuples. This keeps the application boundary independent of a particular array library.
+The contracts use Python scalars and immutable tuples, not Qt, NumPy, SciPy, sounddevice, Matplotlib, filesystem paths or UI widgets. Adapter ports are declared separately in `awavesq/core/mmm_ports.py`. The numerical engine in `awavesq/core/mmm_analysis.py` is permitted to use NumPy for deterministic array/FFT operations, but does not import UI, audio-device, plotting or persistence modules. `MmmCapturedAudio` is generic over the sample-buffer type, allowing a production adapter to supply NumPy arrays and a test adapter to supply synthetic tuples. This keeps the application boundary independent of a particular array library.
 
 ## Units and semantics
 
@@ -71,7 +72,7 @@ The existing implementation uses a rectangular window, 65536-sample FFT segments
 ## Adapter boundaries
 
 1. **Audio capture adapter** implements `MmmAudioCapturePort.capture(MmmCaptureRequest)`. It owns device enumeration, host API compatibility checks, device settings validation, stimulus playback, duplex stream lifecycle, callbacks, cancellation and captured sample buffers. It returns `MmmCapturedAudio` with paired input/output-reference buffers and capture diagnostics.
-2. **MMM analysis service** accepts captured buffers plus `MmmAnalysisConfig` and returns `MmmAnalysisResult`. It must not import or call audio, UI, plotting or filesystem APIs.
+2. **MMM analysis service** is implemented as `analyze_mmm_samples(input_signal, output_reference, config)`. It accepts captured buffers plus `MmmAnalysisConfig` and returns `MmmAnalysisResult`. It imports NumPy for FFT operations but does not import or call audio, UI, plotting or filesystem APIs.
 3. **Project measurement repository** implements `MmmMeasurementRepository.save_mmm(...)`. It owns directory creation and persistence of WAV, CSV and manifest entries. The application service supplies measurement metadata and result data; the repository retains manifest version 1 and CSV/WAV compatibility.
 4. **Qt worker/UI** owns user interaction and progress presentation only. It constructs application requests and renders result DTOs; it must not contain spectrum math.
 
@@ -87,11 +88,11 @@ Invalid configuration/data should raise domain-level `ValueError`. Hardware and 
 
 ## Consequences
 
-- The first stable public boundary is independent of the current Qt UI and audio backend.
-- The analysis module can be imported and tested without initializing an audio device or importing sounddevice.
+- The stable MMM analysis boundary is independent of the current Qt UI and audio backend.
+- The extracted analysis module can be imported and tested without initializing an audio device or importing sounddevice.
 - Existing UI, project and REW export code can migrate incrementally through a compatibility facade.
 - A follow-up implementation PR must prove numerical equivalence with deterministic synthetic fixtures before changing the capture path.
 
 ## Verification status
 
-This ADR and its contract DTOs are a proposed architecture slice. They do not yet extract or execute the production MMM algorithm, do not prove compatibility by integration testing, and do not constitute hardware or in-vehicle validation.
+The contract DTOs and pure MMM analysis extraction are implemented on the feature branch. Synthetic regression tests cover flat-gain recovery, 1/48-octave spacing, calibration interpolation/no-extrapolation, invalid buffers, legacy API compatibility and import boundaries. CI is the required execution gate; no local run is claimed. Capture lifecycle, persistence and Qt orchestration remain in the legacy module. No audio hardware, DSP or in-vehicle validation is claimed.
