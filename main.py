@@ -1511,6 +1511,25 @@ class Window(QMainWindow):
         self.last_mmm_context = dict(self.pending_mmm_context or {})
         driver_name = self.last_mmm_context.get("driver_type") or self.selected_speaker_name or "Динамик"
         validation_mode = self.last_mmm_context.get("capture_mode") == "validation"
+        if result.callback_warnings:
+            warning_text = "; ".join(result.callback_warnings)
+            if validation_mode:
+                self.validation_status.setText(
+                    "Контрольный MMM не принят: аудиопоток сообщил предупреждения. "
+                    "Повторите измерение после проверки маршрутизации и USB-аудио.\\n"
+                    + warning_text
+                )
+                self.validation_measure_button.setEnabled(True)
+                self.validation_correct_button.setEnabled(False)
+            else:
+                self.mmm_status.setText(
+                    "Запись сохранена для диагностики, но не принята как измерение АЧХ: "
+                    "аудиопоток сообщил предупреждения. Повторите MMM после проверки USB-аудио.\\n"
+                    + warning_text
+                )
+            self.mmm_export.setEnabled(True)
+            self._refresh_navigation()
+            return
         if validation_mode:
             self._process_validation_result(result, wav_path, csv_path)
         else:
