@@ -1,42 +1,41 @@
 """Infrastructure adapter implementing the project persistence port."""
 from awavesq.infrastructure.projects.repository import (
     add_measurement, create_project, get_current_project, import_measurement_file, load_project,
-    safe_folder_name, write_project_manifest,
+    safe_folder_name,
     update_project_manifest_fields, append_validation_history, append_sweep_measurement,
 )
 from awavesq.infrastructure.paths import user_data_dir
 
 
 class ProjectRepositoryAdapter:
-    def add_measurement(self, *args, **kwargs):
-        return add_measurement(*args, **kwargs)
+    def add_measurement(self, project_dir, entry):
+        return add_measurement(project_dir, entry)
 
-    def create_project(self, *args, **kwargs):
-        return create_project(*args, **kwargs)
+    def create_project(self, name, parent_dir):
+        return create_project(name, parent_dir)
 
-    def get_current_project(self, *args, **kwargs):
-        return get_current_project(*args, **kwargs)
+    def get_current_project(self):
+        return get_current_project()
 
-    def load_project(self, *args, **kwargs):
-        return load_project(*args, **kwargs)
+    def load_project(self, project_dir):
+        return load_project(project_dir)
 
-    def safe_folder_name(self, *args, **kwargs):
-        return safe_folder_name(*args, **kwargs)
+    def safe_folder_name(self, name):
+        return safe_folder_name(name)
 
-    def write_project_manifest(self, *args, **kwargs):
-        return write_project_manifest(*args, **kwargs)
+    def update_project_manifest_fields(self, project_dir, updates):
+        return update_project_manifest_fields(project_dir, updates)
 
-    def update_project_manifest_fields(self, *args, **kwargs):
-        return update_project_manifest_fields(*args, **kwargs)
+    def append_validation_history(self, project_dir, speaker_id, item, limit=50):
+        return append_validation_history(project_dir, speaker_id, item, limit)
 
-    def append_validation_history(self, *args, **kwargs):
-        return append_validation_history(*args, **kwargs)
+    def append_sweep_measurement(self, project_dir, speaker_id, metadata, completed_steps, step_index):
+        return append_sweep_measurement(
+            project_dir, speaker_id, metadata, completed_steps, step_index
+        )
 
-    def append_sweep_measurement(self, *args, **kwargs):
-        return append_sweep_measurement(*args, **kwargs)
-
-    def import_measurement_file(self, *args, **kwargs):
-        return import_measurement_file(*args, **kwargs)
+    def import_measurement_file(self, project_dir, source_file, driver):
+        return import_measurement_file(project_dir, source_file, driver)
 
     def user_data_dir(self):
         return user_data_dir()

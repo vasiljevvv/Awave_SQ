@@ -6,35 +6,34 @@ class ProjectService:
     def __init__(self, port: ProjectPort):
         self._port = port
 
-    def add_measurement(self, *args, **kwargs):
-        return self._port.add_measurement(*args, **kwargs)
+    def add_measurement(self, project_dir, entry):
+        return self._port.add_measurement(project_dir, entry)
 
-    def create_project(self, *args, **kwargs):
-        return self._port.create_project(*args, **kwargs)
+    def create_project(self, name, parent_dir):
+        return self._port.create_project(name, parent_dir)
 
-    def get_current_project(self, *args, **kwargs):
-        return self._port.get_current_project(*args, **kwargs)
+    def get_current_project(self):
+        return self._port.get_current_project()
 
-    def load_project(self, *args, **kwargs):
-        return self._port.load_project(*args, **kwargs)
+    def load_project(self, project_dir):
+        return self._port.load_project(project_dir)
 
-    def safe_folder_name(self, *args, **kwargs):
-        return self._port.safe_folder_name(*args, **kwargs)
+    def safe_folder_name(self, name):
+        return self._port.safe_folder_name(name)
 
-    def write_project_manifest(self, *args, **kwargs):
-        return self._port.write_project_manifest(*args, **kwargs)
+    def update_project_manifest_fields(self, project_dir, updates):
+        return self._port.update_project_manifest_fields(project_dir, updates)
 
-    def update_project_manifest_fields(self, *args, **kwargs):
-        return self._port.update_project_manifest_fields(*args, **kwargs)
+    def append_validation_history(self, project_dir, speaker_id, item, limit=50):
+        return self._port.append_validation_history(project_dir, speaker_id, item, limit)
 
-    def append_validation_history(self, *args, **kwargs):
-        return self._port.append_validation_history(*args, **kwargs)
+    def append_sweep_measurement(self, project_dir, speaker_id, metadata, completed_steps, step_index):
+        return self._port.append_sweep_measurement(
+            project_dir, speaker_id, metadata, completed_steps, step_index
+        )
 
-    def append_sweep_measurement(self, *args, **kwargs):
-        return self._port.append_sweep_measurement(*args, **kwargs)
-
-    def import_measurement_file(self, *args, **kwargs):
-        return self._port.import_measurement_file(*args, **kwargs)
+    def import_measurement_file(self, project_dir, source_file, driver):
+        return self._port.import_measurement_file(project_dir, source_file, driver)
 
     def user_data_dir(self):
         return self._port.user_data_dir()

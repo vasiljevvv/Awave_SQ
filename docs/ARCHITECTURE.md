@@ -50,7 +50,7 @@ The historical `awavesq/audio.py`, `awavesq/mmm.py` and `awavesq/sweep.py` modul
 
 ## Project and export boundaries
 
-Project repository operations live in `awavesq/infrastructure/projects/repository.py`; the project adapter implements `ProjectPort`. Project controllers should call `ProjectService` for project reads and writes, including manifest updates after Sweep.
+Project repository operations live in `awavesq/infrastructure/projects/repository.py`; the project adapter implements `ProjectPort`. Project controllers should call `ProjectService` for project reads and writes. Manifest mutations (speaker state, validation history and Sweep progress) are explicit repository transactions exposed through the project port; UI code does not read or write project JSON.
 
 DSP transfer and REW export implementations live under `awavesq/infrastructure/exports`; `FileExportAdapter` implements `ExportPort`. Sweep-sum file writing also belongs to this adapter, not to the UI or numerical core.
 
@@ -60,7 +60,7 @@ Historical `awavesq/projects.py`, `awavesq/dsp_transfer.py` and `awavesq/rew_exp
 
 Qt presentation components live under `awavesq/ui`, including workflow controllers, workers, shell/theme, frequency plotting, vehicle speaker map and DSP paste assistant. Their former top-level modules remain compatibility facades only.
 
-`main.py` is the only composition root. Its allowed infrastructure dependency is `awavesq.infrastructure.bootstrap`; concrete adapters must not leak into UI controllers.
+`main.py` is the composition root and only creates the Qt application, concrete services and the injected UI window. The window lives in `awavesq/ui/window.py` and receives measurement, project, calibration and export services through its constructor. The UI package has no concrete infrastructure imports. The tuning workflow assistant is a pure application-layer policy with a legacy top-level facade.
 
 ## Migration status
 
