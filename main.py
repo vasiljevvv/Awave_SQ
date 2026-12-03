@@ -515,15 +515,17 @@ class Window(QMainWindow):
         self.tabs.addTab(scroll, title)
 
     def _build_navigation(self):
+        # Keep these page indexes synchronized with addtab() order in __init__.
         items = [
             ("01", "Проект", 0),
             ("02", "Автомобиль и динамики", 1),
             ("03", "Микрофон", 2),
-            ("04", "Измерение (MMM / REW)", 3),
-            ("05", "Цель, кроссовер и AutoEQ", 4),
-            ("06", "Контроль после AutoEQ", 5),
-            ("07", "Выравнивание уровня", 6),
-            ("08", "Sweep / временная опора", 7),
+            ("04", "Исходные измерения", 3),
+            ("05", "Целевая кривая и кроссовер", 4),
+            ("06", "AutoEQ и перенос в DSP", 5),
+            ("07", "Контроль после AutoEQ", 6),
+            ("08", "Выравнивание уровня", 7),
+            ("09", "Сведение полос (Sweep)", 8),
         ]
         for number, label, page_index in items:
             button = QPushButton(f"{number}   {label}")
@@ -536,8 +538,8 @@ class Window(QMainWindow):
             self.nav_layout.addWidget(button)
             self.nav_buttons.append((page_index, button, number, label))
         self._refresh_navigation()
-
     def _can_enter_stage(self, index):
+        """Gate each visible workflow page using the actual QTabWidget index."""
         if index == 0:
             return True, ""
         if not self.project_data:
@@ -546,28 +548,34 @@ class Window(QMainWindow):
             return True, ""
         if not self.selected_speaker_id:
             return False, "Сначала выберите динамик на схеме автомобиля."
-        if index == 2:
-            return True, ""
-        if index == 3:
+        if index in (2, 3):
             return True, ""
         if index == 4:
             if self.eq_measurement is None:
-                return False, "Сначала выполните MMM или импортируйте REW-файл на предыдущем этапе."
+                return False, "Сначала выполните MMM или импортируйте REW-файл."
             return True, ""
         if index == 5:
-            if self.eq_solution is None:
-                return False, "Сначала выполните AutoEQ для выбранного динамика."
+            if not self.target_level_confirmed or self.crossover_solution is None:
+                return False, "Сначала подтвердите уровень целевой кривой и рассчитайте акустический кроссовер."
             return True, ""
         if index == 6:
-            if self.eq_solution is None or self.validation_report is None or not self.validation_report.passed or not self.validation_repeatable:
-                return False, "Сначала подтвердите соответствие АЧХ и повторяемость контрольных MMM-измерений."
+            if self.eq_solution is None:
+                return False, "Сначала выполните AutoEQ и подготовьте полный набор PEQ."
             return True, ""
         if index == 7:
-            if self.eq_solution is None:
-                return False, "Сначала завершите AutoEQ."
+            if (
+                self.eq_solution is None
+                or self.validation_report is None
+                or not self.validation_report.passed
+                or not self.validation_repeatable
+            ):
+                return False, "Сначала подтвердите соответствие АЧХ и повторяемость контрольных MMM-измерений."
+            return True, ""
+        if index == 8:
+            if self.eq_solution is None or not self.level_alignment_applied:
+                return False, "Сначала завершите контроль AutoEQ и примените согласование уровней динамиков."
             return True, ""
         return False, "Этот этап пока недоступен."
-
     def _refresh_navigation(self):
         if not getattr(self, "nav_buttons", None):
             return
@@ -576,10 +584,11 @@ class Window(QMainWindow):
             1: bool(self.selected_speaker_id),
             2: self.mic.currentData() is not None if hasattr(self, "mic") else False,
             3: bool(self.eq_measurement),
-            4: bool(self.target_level_confirmed and self.crossover_solution is not None and self.eq_solution is not None),
-            5: bool(self.validation_report is not None and self.validation_report.passed and self.validation_repeatable),
-            6: bool(self.eq_solution is not None and getattr(self, 'level_alignment_applied', False)),
-            7: False,
+            4: bool(self.target_level_confirmed and self.crossover_solution is not None),
+            5: bool(self.eq_solution is not None),
+            6: bool(self.validation_report is not None and self.validation_report.passed and self.validation_repeatable),
+            7: bool(self.eq_solution is not None and getattr(self, "level_alignment_applied", False)),
+            8: False,
         }
         for index, button, number, label in self.nav_buttons:
             allowed, reason = self._can_enter_stage(index)
@@ -596,13 +605,6 @@ class Window(QMainWindow):
                 if self._can_enter_stage(index)[0]:
                     self.tabs.setCurrentIndex(index)
                     break
-
-    def _set_capture_lock(self, locked):
-        self.capture_lock_active = bool(locked)
-        if hasattr(self, "car_speaker_map"):
-            self.car_speaker_map.setEnabled(not locked)
-        self._refresh_navigation()
-
     def _sync_navigation_selection(self, index):
         for page_index, button, _number, _label in self.nav_buttons:
             button.setChecked(page_index == index)
@@ -1328,8 +1330,8 @@ class Window(QMainWindow):
         title.setStyleSheet("font-size:14pt;font-weight:600")
         layout.addWidget(title)
         layout.addWidget(QLabel(
-            "Измерение уже выбрано на предыдущем этапе. Теперь выберите целевую кривую, "
-            "подтвердите её уровень и настройте акустический кроссовер. AutoEQ доступен после расчёта кроссовера."
+            "Этап выполняется в строгом порядке: выберите и подтвердите целевую кривую, "
+            "подберите её уровень, затем рассчитайте акустический кроссовер. После этого откроется отдельная страница AutoEQ."
         ))
         source_row = QHBoxLayout()
         self.target_scope_combo = QComboBox()
@@ -2101,8 +2103,9 @@ class Window(QMainWindow):
             self.target_level_db.setValue(level)
             self.target_level_status.setText(
                 f"Рекомендуемый уровень: {level:.1f} dB. "
-                f"Покрытие АЧХ: {coverage_fit.coverage_percent:.1f}% "
-                f"(требуется ≥{coverage_fit.required_coverage_percent:.0f}%). "
+                f"Покрытие коррекцией: {coverage_fit.coverage_percent:.1f}% "
+                f"(требуется ≥{coverage_fit.required_coverage_percent:.0f}%); "
+                f"достоверное покрытие измерением: {coverage_fit.measurement_coverage_percent:.1f}%. "
                 f"Исходная статистическая оценка: {recommendation.offset_db:+.1f} dB; "
                 f"поправка полосы: {relative_offset:+.1f} dB; "
                 f"автоматическое снижение: {initial_level - level:.1f} dB. "
