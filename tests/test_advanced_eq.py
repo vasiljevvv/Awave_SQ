@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+import pytest
 
 from awavesq.advanced_eq import optimize_shelves_then_peq, phase_candidate_bank
 from awavesq.filters import design_biquad
@@ -50,3 +51,31 @@ def test_shelf_assisted_eq_returns_explicit_shelves_and_peq_bank():
     assert solution.high_shelf is not None
     assert solution.peq is not None
     assert np.all(np.isfinite(solution.predicted_db))
+
+
+@pytest.mark.parametrize("low_hz,high_hz", [(20.0, 70.0), (70.0, 400.0), (400.0, 20000.0)])
+def test_shelf_assisted_eq_accepts_realistic_driver_passbands(low_hz, high_hz):
+    frequencies = np.geomspace(low_hz, high_hz, 160)
+    measured = np.zeros_like(frequencies)
+    target = np.zeros_like(frequencies)
+    solution = optimize_shelves_then_peq(
+        frequencies, measured, target, 48000,
+        min_frequency_hz=low_hz,
+        max_frequency_hz=high_hz,
+        max_peq_filters=2,
+    )
+    assert solution.success
+    assert solution.error_rms_db < 0.1
+
+
+def test_shelf_assisted_eq_allows_fixed_slope_bounds():
+    frequencies = np.geomspace(400.0, 20000.0, 160)
+    solution = optimize_shelves_then_peq(
+        frequencies, np.zeros_like(frequencies), np.zeros_like(frequencies), 48000,
+        min_frequency_hz=400.0,
+        max_frequency_hz=20000.0,
+        shelf_slope_min=0.7,
+        shelf_slope_max=0.7,
+        max_peq_filters=2,
+    )
+    assert solution.success
