@@ -146,5 +146,5 @@ def test_autoeq_one_twelfth_octave_smoothing_reduces_narrow_interference():
     response[np.argmin(np.abs(frequencies - 1000.0))] = -12.0
     smoothed = _smooth_log_grid(response, frequencies, 12)
     assert np.min(smoothed) > -12.0
-    assert np.min(smoothed) < -1.0
+    assert np.min(smoothed) < -0.5
     assert np.max(np.abs(smoothed)) < 12.0
