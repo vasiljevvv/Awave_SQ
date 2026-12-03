@@ -4,7 +4,7 @@ Windows desktop application for automotive audio measurement and tuning.
 
 ## Current development build: 0.9.2-alpha
 
-This development build includes the per-speaker measurement and AutoEQ workflow, independent post-EQ MMM validation, and corrective PEQ re-optimization. Acoustic phase/time integration and direct DSP communication remain separate, unfinished stages; the validation workflow checks relative response shape and does not replace absolute SPL calibration.
+This development build includes per-speaker measurement and AutoEQ, independent post-EQ MMM validation, corrective PEQ re-optimization, two-marker dual-channel Sweep capture, reference-relative impulse/phase/group-delay analysis, crossover-phase delay recommendations, and an AEC-independent export package for the stock Awave DSP PC Tool. Physical validation in the vehicle and direct DSP protocol/AEC decoding remain outstanding; normalized MMM still does not replace absolute SPL calibration.
 
 ### Implemented
 
@@ -23,7 +23,7 @@ This development build includes the per-speaker measurement and AutoEQ workflow,
 - Use a compact left-side workflow navigator with nine page-aligned stages: project, vehicle/speakers, microphone, source measurements, target/crossover, AutoEQ/DSP transfer, post-EQ validation, level alignment, and sweep summation. Navigation gates follow the actual QTabWidget page order and unlock only after prerequisites are met.
 - Select one of the configured loudspeakers directly on a detailed, scalable top-view passenger-car illustration. The vehicle has a tapered body silhouette, bonnet, windscreen, cabin glazing, seats, console, wheels, mirrors, lights and rear section. Seven independent speaker hotspots support hover highlighting, click selection and visible selected state: left/right A-pillar widebands, left/right front-door midbass drivers, provisional left/right rear-door positions (rear models not specified), and the trunk subwoofer.
 - Associate each MMM or imported REW response with the selected speaker and prevent accidental reuse of a response or stale MMM export after switching speakers or projects.
-- Experimental AutoEQ with up to 31 RBJ peaking filters, custom target-curve import, joint boost/cut fitting, a hard +6 dB maximum per PEQ boost and conservative preamp attenuation based on the complete cascade peak. Default input-peak assumption is 0 dBFS with 1 dB clipping margin.
+- Experimental AutoEQ with up to 31 RBJ peaking filters, 1/12-octave smoothing before fitting, frequency-dependent Q ceilings (6 below 80 Hz, 5 from 80–200 Hz, 4 from 200–2000 Hz, 3 above 2 kHz), joint boost/cut fitting, per-filter limits of +6/−15 dB and conservative preamp attenuation based on the complete cascade peak. Default input-peak assumption is 0 dBFS with 1 dB clipping margin.
 - Independent post-EQ validation stage: capture a new physical MMM after transferring the complete crossover and PEQ set to the DSP; compare the measured response with the locked target using 1/12-octave smoothing and band tolerances (20–200 Hz ±1.5 dB, 200 Hz–10 kHz ±1 dB, 10–20 kHz ±1.5 dB). Acceptance uses the 95th percentile of absolute residual error in each covered band, not isolated narrow peaks. If the first control fails, a second MMM is required; the P95 difference between repeated measurements must be ≤1 dB before corrective PEQ is enabled. Unstable repeat measurements block correction.
 - If validation fails, reconstruct the estimated pre-PEQ response from the independent measurement and currently applied PEQ cascade, then re-optimize the complete PEQ bank (up to 31 filters) as a replacement set. The user must transfer the new full set to the DSP and repeat the physical validation; no automatic pass is declared from the predicted curve.
 - Validation MMM records are stored in the project measurement log and per-speaker validation history. A clipped input or missing microphone calibration blocks acceptance. Because MMM is normalized to a fixed speaker reference band, this stage validates relative frequency-response shape only; it does not certify absolute SPL or a constant overall level offset, which remain separate SPL/gain-matching tasks.
@@ -36,7 +36,7 @@ MMM measures the complete active signal path. If the goal is to calculate replac
 
 - Measurement traces, target curves and crossover settings are stored separately for each selected speaker in the project manifest. Switching speakers restores that speaker's own measurement and target; derived crossover and PEQ results must be recalculated after switching.
 - Initial crossover settings are speaker-specific: CDT ES-02A HPF 400 Hz with LPF disabled; front midbass 70–400 Hz; subwoofer 20–70 Hz. Rear-fill 300 Hz–5 kHz is a provisional starting point only.
-- Level matching requires an absolute SPL reading entered from a calibrated SPL meter or an absolutely calibrated measurement chain. Normalized MMM response cannot establish absolute SPL and is not used to invent a level trim.
+- Common level matching requires absolute SPL readings for all five primary components (right/left CDT, right/left midbass and subwoofer) measured with the same master volume, test signal and microphone position. The quietest component defines the attainable common target; the other channels are attenuated only, never boosted. Normalized MMM is not used to infer absolute SPL.
 
 ### MMM limitations in this alpha
 
@@ -49,14 +49,20 @@ MMM measures the complete active signal path. If the goal is to calculate replac
 - The acoustic transfer includes the playback chain, loudspeaker, cabin and microphone. Use the same playback route and system settings when comparing measurements.
 - Physical validation against REW and repeated in-car measurements is still required before treating the MMM result as a reference-grade measurement.
 
-### Not implemented yet
+### Remaining work and limits
 
-- Logarithmic sweep and acoustic timing-reference detection.
-- Impulse response, phase, group delay and delay alignment.
-- Persistent measurement-history browser, project/session editing and full cross-band acoustic summation analysis.
-- Awave A10D export and AEC diagnostics UI.
+- Full cross-band acoustic summation prediction/optimization and automatic global delay solving across all channels.
+- Persistent measurement-history browser and advanced project/session editing.
+- Direct DSP communication protocol and verified decode/encode of the proprietary `UserPreset.aec` container. The independent parameter export and clipboard/keyboard fallback do not depend on AEC reverse-engineering.
+- Physical validation of the sweep timing and phase results with the Awave A10D, EM-01 and the installed loudspeakers.
 
-The planned sweep timing reference is the right CDT ES-02A, using an REW-style acoustic reference signal before each measurement sweep.
+### Sweep, acoustic timing reference and phase analysis
+
+The Sweep engine uses the fixed seven-step order: right CDT ES-02A, left CDT ES-02A, front midbass L→R, rear speakers L→R, then subwoofer. The right CDT remains the acoustic reference on output R. The measured sweep is sent on L for steps 2–7; for the first right-CDT measurement both sweep and markers use R. Before advancing, the UI requires confirmation that previously measured L-channel speakers are muted. Repeats are allowed; steps cannot be skipped.
+
+Two identical acoustic markers are placed before and after each sweep. Their separation estimates playback/capture clock drift; the recording is resampled to the output timebase before deconvolution. The project stores the input WAV, frequency response, impulse response, phase, group delay, arrival delay relative to the right CDT and drift estimate. If the two markers cannot be detected within the configured tolerance, the measurement is rejected rather than reported as fully time-corrected.
+
+Phase recommendations compare the measured drivers at their crossover frequencies: wideband/midbass around 400 Hz and subwoofer/midbass around 70 Hz by default. The phase-cycle solution is selected using the measured arrival-time difference. Recommendations are relative (delay reference or measured channel); they are not automatically written to the DSP.
 
 ### First MMM test
 
@@ -116,8 +122,8 @@ The first calculation engine is now present and connected to the interface:
 
 Important limits of this first iteration:
 
-- Crossover synthesis currently optimizes magnitude only. It does not claim correct phase, group delay, acoustic polarity or multi-way summation. Those require the planned sweep/impulse-response engine and valid timing reference.
-- Automatic candidate search currently covers Linkwitz–Riley, Butterworth and Bessel. Other alignments are not implemented yet. The optimizer is magnitude-only; it does not calculate phase alignment or acoustic summation.
+- Acoustic crossover synthesis itself still optimizes magnitude only. The separate Sweep engine now measures phase, group delay and arrival relative to the acoustic reference; phase-based delay recommendations are calculated at crossover points, but full multi-way summation optimization is not implemented.
+- Automatic candidate search currently covers Linkwitz–Riley, Butterworth and Bessel. Other alignments are not implemented. Phase alignment is evaluated by the Sweep stage, not by the magnitude-only crossover optimizer.
 - Null rejection based on multi-position repeatability, advanced regularization, optimizer confidence scoring and direct DSP A10D export remain future work.
 - The optimizer is experimental and requires matched REW comparisons and physical validation in the vehicle before relying on its filters for final tuning.
 
