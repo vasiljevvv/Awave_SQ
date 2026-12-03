@@ -45,6 +45,8 @@ class SpeakerWorkflowState:
     peq: list[dict[str, Any]] = field(default_factory=list)
     preamp_db: float = 0.0
     level_trim_db: float = 0.0
+    measured_spl_db: float | None = None
+    level_alignment_target_spl_db: float | None = None
     rear_profile: str = "off"
     geometric_delay_ms: float = 0.0
     rear_fill_delay_ms: float = 0.0
@@ -55,6 +57,9 @@ class SpeakerWorkflowState:
         self.digital_crossover = None
         self.peq = []
         self.preamp_db = 0.0
+        self.level_trim_db = 0.0
+        self.measured_spl_db = None
+        self.level_alignment_target_spl_db = None
 
     def set_acoustic_crossover(self, crossover: dict[str, Any]) -> None:
         self.acoustic_crossover = dict(crossover)
