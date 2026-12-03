@@ -458,7 +458,9 @@ class EqControllerMixin:
         self.save_dsp_channel_settings()
         try:
             package = self.export_service.build_dsp_transfer_package(self.speaker_workflows)
-            export_dir = Path(self.project_data["project_dir"]) / "Exports" / "Awave_DSP_Transfer"
+            export_dir = self.project_service.storage_directory(
+                self.project_data["project_dir"], "Exports", "Awave_DSP_Transfer"
+            )
             files = self.export_service.export_dsp_transfer_package(package, export_dir)
             self.dsp_package_status.setText(
                 f"Экспортировано каналов: {package['channel_count']}. "
@@ -570,7 +572,9 @@ class EqControllerMixin:
             QMessageBox.warning(self, "Нет активного проекта", "Сначала создайте или откройте проект на вкладке «Проект».")
             self.tabs.setCurrentIndex(0)
             return
-        initial_dir = Path(self.project_data["project_dir"]) / "Measurements" / "REW"
+        initial_dir = self.project_service.storage_directory(
+            self.project_data["project_dir"], "Measurements/REW"
+        )
         path, _ = QFileDialog.getOpenFileName(
             self, "Загрузить измеренную АЧХ", str(initial_dir),
             "Частотные характеристики (*.frd *.txt *.csv);;Все файлы (*.*)"

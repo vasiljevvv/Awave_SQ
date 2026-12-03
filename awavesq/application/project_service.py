@@ -35,5 +35,8 @@ class ProjectService:
     def import_measurement_file(self, project_dir, source_file, driver):
         return self._port.import_measurement_file(project_dir, source_file, driver)
 
+    def storage_directory(self, project_dir, area, *segments):
+        return self._port.storage_directory(project_dir, area, *segments)
+
     def user_data_dir(self):
         return self._port.user_data_dir()

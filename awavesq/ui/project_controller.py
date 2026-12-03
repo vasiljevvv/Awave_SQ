@@ -172,7 +172,6 @@ class ProjectControllerMixin:
         try:
             manifest = self.project_service.create_project(name, parent)
             self.project_data = dict(manifest)
-            self.project_data["project_dir"] = str(parent / manifest["folder_name"])
             self._reset_project_workflow()
             self.refresh_project_display()
             self.statusBar().showMessage(f"Создан проект: {self.project_data['project_dir']}")
@@ -381,7 +380,8 @@ class ProjectControllerMixin:
             self.test_button.setText("Запись выполняется…")
             self.statusBar().showMessage("Запись входного сигнала, 3 секунды…")
             QApplication.processEvents()
-            output_dir = (Path(self.project_data["project_dir"]) / "Diagnostics") if self.project_data else (self.project_service.user_data_dir() / "Diagnostics")
+            project_dir = self.project_data["project_dir"] if self.project_data else None
+            output_dir = self.project_service.storage_directory(project_dir, "Diagnostics")
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             output = output_dir / f"input_test_{stamp}.wav"
             report = self.measurement_service.capture_input_test(

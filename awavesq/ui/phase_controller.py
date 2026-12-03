@@ -467,7 +467,9 @@ class PhaseControllerMixin:
             )
             return
         results = {}
-        export_dir = Path(self.project_data["project_dir"]) / "Exports" / "Sweep_Summation"
+        export_dir = self.project_service.storage_directory(
+            self.project_data["project_dir"], "Exports", "Sweep_Summation"
+        )
         try:
             for label, first_id, second_id, boundary_id, boundary_key, default_fc in pairs:
                 frequency = default_fc
@@ -545,9 +547,9 @@ class PhaseControllerMixin:
                 sweep_channel=1 if step["channel"] == "R" else 0,
             )
             timestamp = datetime.now().astimezone().strftime("%Y%m%d_%H%M%S_%f")
-            output_dir = (
-                Path(self.project_data["project_dir"]) / "Measurements" / "Sweep"
-                / step["speaker_id"] / timestamp
+            output_dir = self.project_service.storage_directory(
+                self.project_data["project_dir"], "Measurements/Sweep",
+                step["speaker_id"], timestamp,
             )
             self.sweep_worker = SweepWorker(
                 input_device, output.index, sample_rate, stimulus,

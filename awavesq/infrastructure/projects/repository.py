@@ -28,6 +28,34 @@ def safe_folder_name(name: str) -> str:
     return cleaned[:80]
 
 
+
+
+def storage_directory(
+    project_dir: str | Path | None, area: str, *segments: str
+) -> Path:
+    """Resolve and create a project storage directory without exposing layout to UI."""
+    allowed_areas = {
+        "Measurements/MMM", "Measurements/REW", "Measurements/Sweep",
+        "Exports", "Diagnostics", "Targets", "Calibration", "Reports",
+    }
+    if area not in allowed_areas:
+        raise ValueError(f"Недопустимый раздел хранилища проекта: {area}")
+    if project_dir is None:
+        if area != "Diagnostics":
+            raise ValueError("Без проекта доступна только папка диагностики.")
+        root = user_data_dir().resolve()
+    else:
+        root = Path(project_dir).expanduser().resolve()
+        if not project_manifest_path(root).is_file():
+            raise FileNotFoundError("Не найден манифест проекта AwaveSQ.")
+    safe_segments = [safe_folder_name(segment) for segment in segments]
+    base = root.joinpath(*area.split("/"))
+    target = base.joinpath(*safe_segments).resolve()
+    if not target.is_relative_to(root):
+        raise ValueError("Путь хранилища выходит за пределы корневой папки.")
+    target.mkdir(parents=True, exist_ok=True)
+    return target
+
 def project_manifest_path(project_dir: str | Path) -> Path:
     return Path(project_dir) / PROJECT_MANIFEST
 
@@ -62,6 +90,7 @@ def create_project(name: str, parent_dir: str | Path) -> dict[str, Any]:
         }
         write_project_manifest(project_dir, manifest)
         set_current_project(project_dir)
+        manifest["project_dir"] = str(project_dir.resolve())
         return manifest
     except Exception:
         if created and project_dir.exists():

@@ -1,7 +1,7 @@
 """Infrastructure adapter implementing the project persistence port."""
 from awavesq.infrastructure.projects.repository import (
     add_measurement, create_project, get_current_project, import_measurement_file, load_project,
-    safe_folder_name,
+    safe_folder_name, storage_directory,
     update_project_manifest_fields, append_validation_history, append_sweep_measurement,
 )
 from awavesq.infrastructure.paths import user_data_dir
@@ -36,6 +36,9 @@ class ProjectRepositoryAdapter:
 
     def import_measurement_file(self, project_dir, source_file, driver):
         return import_measurement_file(project_dir, source_file, driver)
+
+    def storage_directory(self, project_dir, area, *segments):
+        return storage_directory(project_dir, area, *segments)
 
     def user_data_dir(self):
         return user_data_dir()

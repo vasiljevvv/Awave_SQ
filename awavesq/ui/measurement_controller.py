@@ -348,7 +348,9 @@ class MeasurementControllerMixin:
             "не меняйте громкость и не переключайте устройства."
         )
         driver_folder = self.project_service.safe_folder_name(self.mmm_driver_type.currentText().strip()).replace(" ", "_")
-        measurement_dir = Path(self.project_data["project_dir"]) / "Measurements" / "MMM" / driver_folder
+        measurement_dir = self.project_service.storage_directory(
+            self.project_data["project_dir"], "Measurements/MMM", driver_folder
+        )
         self.mmm_worker = MmmWorker(
             device.index, int(output_device), int(self.rate.currentText()),
             int(self.mmm_record_samples.value()), int(self.mmm_averages.value()),
@@ -446,9 +448,11 @@ class MeasurementControllerMixin:
             return
         result, _wav_path, _csv_path = self.last_mmm_payload
         default_name = f"AwaveSQ_MMM_REW_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+        export_project = (self.last_mmm_context or {}).get("project_dir") or self.project_data["project_dir"]
+        export_dir = self.project_service.storage_directory(export_project, "Exports")
         destination, _ = QFileDialog.getSaveFileName(
             self, "Экспорт измерения для REW",
-            str(Path((self.last_mmm_context or {}).get("project_dir") or self.project_data["project_dir"]) / "Exports" / default_name),
+            str(export_dir / default_name),
             "Архив REW comparison (*.zip)",
         )
         if not destination:

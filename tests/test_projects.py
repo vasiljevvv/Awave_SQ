@@ -139,3 +139,22 @@ def test_append_sweep_measurement_updates_progress_atomically(tmp_path, monkeypa
     assert updated["sweep_measurements"]["wide_r"] == [{"step_name": "Wide R"}]
     assert updated["sweep_completed_steps"] == [0, 2]
     assert updated["sweep_step_index"] == 2
+
+
+
+def test_storage_directory_owns_layout_and_rejects_unknown_areas(tmp_path, monkeypatch):
+    from awavesq.infrastructure.projects.repository import storage_directory
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    parent = tmp_path / "projects"
+    parent.mkdir()
+    manifest = create_project("Storage test", parent)
+    project_dir = parent / manifest["folder_name"]
+
+    mmm_dir = storage_directory(project_dir, "Measurements/MMM", "Wideband R")
+    assert mmm_dir == project_dir / "Measurements" / "MMM" / "Wideband R"
+    assert mmm_dir.is_dir()
+    with pytest.raises(ValueError, match="Недопустимый"):
+        storage_directory(project_dir, "../outside")
+    with pytest.raises(ValueError, match="Без проекта"):
+        storage_directory(None, "Exports")
