@@ -18,7 +18,7 @@ def test_audio_capture_port_is_structurally_implementable_without_hardware():
     from awavesq.core.mmm_contracts import MmmCaptureRequest
 
     adapter: MmmAudioCapturePort[tuple[float, ...]] = SyntheticCapture()
-    request = MmmCaptureRequest("synthetic-mic", "synthetic-output", 48000, 48000)
+    request = MmmCaptureRequest("synthetic-mic", "synthetic-output", 1440000)
     captured = adapter.capture(request)
     assert captured.sample_rate_hz == 48000
     assert len(captured.input_samples) == len(captured.output_reference_samples)
