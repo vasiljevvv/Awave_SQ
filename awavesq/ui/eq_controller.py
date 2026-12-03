@@ -788,7 +788,7 @@ class EqControllerMixin:
         # currently selected crossover. If the normalization band followed
         # HPF/LPF settings, changing a crossover would silently move the
         # confirmed target level even when its numeric value stayed unchanged.
-        low_hz, high_hz = self._dsp_calculations.effective_eq_band(sample_rate)
+        low_hz, high_hz = self._effective_eq_band(sample_rate)
         if self.eq_target is not None:
             target_frequencies = np.asarray(self.eq_target[0], dtype=float)
             if low_hz < target_frequencies[0] or high_hz > target_frequencies[-1]:
@@ -815,7 +815,7 @@ class EqControllerMixin:
         target = target - float(np.median(target[reference_mask]))
         return frequencies, measured, target, sample_rate, source_name
 
-    def _dsp_calculations.effective_eq_band(self, sample_rate: int) -> tuple[float, float]:
+    def _effective_eq_band(self, sample_rate: int) -> tuple[float, float]:
         """Return AutoEQ limits clipped to the selected driver's active crossover band."""
         return dsp_calculations.effective_eq_band(
             self.low.value(), self.high.value(), sample_rate,
@@ -857,7 +857,7 @@ class EqControllerMixin:
             low = max(float(frequencies[0]), cutoff * 0.15)
             high = cutoff * 0.45
         else:
-            low, high = self._dsp_calculations.effective_eq_band(int(self.rate.currentText()))
+            low, high = self._effective_eq_band(int(self.rate.currentText()))
         return (frequencies >= low) & (frequencies <= high)
 
     def _target_level_mode_changed(self, _index):
@@ -975,7 +975,7 @@ class EqControllerMixin:
     def recommend_target_level(self):
         try:
             frequencies, measured, target_shape, sample_rate, _ = self._eq_data()
-            low_hz, high_hz = self._dsp_calculations.effective_eq_band(sample_rate)
+            low_hz, high_hz = self._effective_eq_band(sample_rate)
             band = (frequencies >= low_hz) & (frequencies <= high_hz)
             if np.count_nonzero(band) < 8:
                 raise ValueError("Недостаточно измерительных точек в диапазоне AutoEQ.")
@@ -1149,7 +1149,7 @@ class EqControllerMixin:
 
             # PEQ is fitted only after the user has confirmed target level and
             # completed the acoustic crossover stage.
-            low_hz, high_hz = self._dsp_calculations.effective_eq_band(sample_rate)
+            low_hz, high_hz = self._effective_eq_band(sample_rate)
             fit_band = (frequencies >= low_hz) & (frequencies <= high_hz)
             if np.count_nonzero(fit_band) < 48:
                 raise ValueError("Недостаточно точек в выбранной полосе AutoEQ.")
