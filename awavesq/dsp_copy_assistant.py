@@ -118,8 +118,59 @@ class DspPasteWorker(QThread):
         user32.keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
 
     @staticmethod
+    def _set_clipboard_text(value):
+        """Set CF_UNICODETEXT through Win32 so worker-thread paste is deterministic."""
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        kernel32.GlobalAlloc.argtypes = (wintypes.UINT, ctypes.c_size_t)
+        kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+        kernel32.GlobalLock.argtypes = (wintypes.HGLOBAL,)
+        kernel32.GlobalLock.restype = ctypes.c_void_p
+        kernel32.GlobalUnlock.argtypes = (wintypes.HGLOBAL,)
+        kernel32.GlobalUnlock.restype = wintypes.BOOL
+        kernel32.GlobalFree.argtypes = (wintypes.HGLOBAL,)
+        kernel32.GlobalFree.restype = wintypes.HGLOBAL
+        user32.OpenClipboard.argtypes = (wintypes.HWND,)
+        user32.OpenClipboard.restype = wintypes.BOOL
+        user32.EmptyClipboard.restype = wintypes.BOOL
+        user32.SetClipboardData.argtypes = (wintypes.UINT, wintypes.HANDLE)
+        user32.SetClipboardData.restype = wintypes.HANDLE
+        user32.CloseClipboard.restype = wintypes.BOOL
+
+        text = ctypes.create_unicode_buffer(str(value))
+        handle = kernel32.GlobalAlloc(0x0002, ctypes.sizeof(text))  # GMEM_MOVEABLE
+        if not handle:
+            raise RuntimeError("Не удалось выделить память для буфера обмена.")
+        pointer = kernel32.GlobalLock(handle)
+        if not pointer:
+            kernel32.GlobalFree(handle)
+            raise RuntimeError("Не удалось заблокировать память буфера обмена.")
+        ctypes.memmove(pointer, ctypes.addressof(text), ctypes.sizeof(text))
+        kernel32.GlobalUnlock(handle)
+
+        opened = False
+        for _attempt in range(10):
+            if user32.OpenClipboard(None):
+                opened = True
+                break
+            time.sleep(0.05)
+        if not opened:
+            kernel32.GlobalFree(handle)
+            raise RuntimeError("Не удалось открыть буфер обмена Windows.")
+        try:
+            if not user32.EmptyClipboard():
+                raise RuntimeError("Не удалось очистить буфер обмена Windows.")
+            if not user32.SetClipboardData(13, handle):  # CF_UNICODETEXT
+                raise RuntimeError("Не удалось записать текст в буфер обмена Windows.")
+            handle = None  # Ownership transfers to the clipboard.
+        finally:
+            user32.CloseClipboard()
+            if handle:
+                kernel32.GlobalFree(handle)
+
+    @staticmethod
     def _paste_text(user32, value):
-        KEYEVENTF_UNICODE = 0x0004
+        DspPasteWorker._set_clipboard_text(value)
         KEYEVENTF_KEYUP = 0x0002
         VK_CONTROL = 0x11
         VK_V = 0x56
@@ -128,21 +179,12 @@ class DspPasteWorker(QThread):
         user32.keybd_event(VK_V, 0, KEYEVENTF_KEYUP, 0)
         user32.keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
 
-    @staticmethod
-    def _type_unicode(user32, value):
-        KEYEVENTF_UNICODE = 0x0004
-        KEYEVENTF_KEYUP = 0x0002
-        for char in str(value):
-            code = ord(char)
-            user32.keybd_event(0, code, KEYEVENTF_UNICODE, 0)
-            user32.keybd_event(0, code, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, 0)
-
     def _set_field(self, user32, x, y, value):
         self._move(user32, x, y)
         self._click(user32)
         time.sleep(self.field_delay_ms / 1000.0)
         self._ctrl_a(user32)
-        self._type_unicode(user32, value)
+        self._paste_text(user32, value)
         time.sleep(self.field_delay_ms / 1000.0)
 
     def run(self):
