@@ -2065,6 +2065,14 @@ class Window(QMainWindow):
         self.level_alignment_applied = False
         if hasattr(self, "level_alignment_apply_button"):
             self.level_alignment_apply_button.setEnabled(False)
+        if hasattr(self, "level_alignment_measured_spl"):
+            self.level_alignment_measured_spl.blockSignals(True)
+            self.level_alignment_measured_spl.clear()
+            self.level_alignment_measured_spl.blockSignals(False)
+        if hasattr(self, "level_alignment_status"):
+            self.level_alignment_status.setText(
+                "После изменения измерения, цели или фильтров требуется повторно измерить абсолютный SPL."
+            )
         self.validation_report = None
         self.validation_payload = None
         self.validation_raw_payload = None
