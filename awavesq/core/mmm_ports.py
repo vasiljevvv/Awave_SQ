@@ -46,6 +46,6 @@ class MmmMeasurementRepository(Protocol[SampleBuffer]):
         captured_audio: MmmCapturedAudio[SampleBuffer],
         analysis: MmmAnalysisResult,
         metadata: Mapping[str, object],
-    ) -> None:
+    ) -> object:
         """Persist a completed MMM result and its source capture."""
         ...
