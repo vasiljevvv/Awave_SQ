@@ -3315,9 +3315,16 @@ class Window(QMainWindow):
         self.sweep_gate_confirm = QCheckBox(
             "Noise Gate, автоотключение и другие алгоритмы, способные прерывать сигнал, выключены"
         )
+        self.sweep_volume_confirm = QCheckBox(
+            "Мастер-громкость, DSP Gain и уровень воспроизведения неизменны на всех семи этапах"
+        )
+        self.sweep_position_confirm = QCheckBox(
+            "Микрофон закреплён в одной точке и с одной ориентацией на всех этапах Sweep"
+        )
         for control in (
             self.sweep_route_confirm, self.sweep_mute_confirm,
-            self.sweep_previous_mute_confirm, self.sweep_gate_confirm
+            self.sweep_previous_mute_confirm, self.sweep_gate_confirm,
+            self.sweep_volume_confirm, self.sweep_position_confirm
         ):
             rules_layout.addWidget(control)
         layout.addWidget(rules)
@@ -3405,7 +3412,10 @@ class Window(QMainWindow):
             )
             self.sweep_previous_mute_confirm.setVisible(True)
             self.sweep_previous_mute_confirm.setChecked(False)
-        for control in (self.sweep_route_confirm, self.sweep_mute_confirm, self.sweep_gate_confirm):
+        for control in (
+            self.sweep_route_confirm, self.sweep_mute_confirm, self.sweep_gate_confirm,
+            self.sweep_volume_confirm, self.sweep_position_confirm,
+        ):
             control.setChecked(False)
         self.sweep_start_button.setEnabled(False)
         self.sweep_repeat_button.setEnabled(self.sweep_step_index in self.sweep_completed_steps)
@@ -3438,6 +3448,10 @@ class Window(QMainWindow):
             problems.append("не подтверждено отключение ранее измеренных динамиков на L")
         if not self.sweep_gate_confirm.isChecked():
             problems.append("не подтверждено отключение Noise Gate и автоотключения сигнала")
+        if not self.sweep_volume_confirm.isChecked():
+            problems.append("не подтверждена неизменность мастер-громкости и DSP Gain")
+        if not self.sweep_position_confirm.isChecked():
+            problems.append("не подтверждено неизменное положение микрофона")
         if problems:
             self.sweep_status.setText("Подготовка не подтверждена:\n• " + "\n• ".join(problems))
             self.sweep_status.setStyleSheet("padding:10px;border:1px solid #bd5b5b;border-radius:7px;background:#301d22;color:#f2c6cb")
@@ -3589,6 +3603,8 @@ class Window(QMainWindow):
             self.sweep_mute_confirm.isChecked(),
             self.sweep_previous_mute_confirm.isChecked(),
             self.sweep_gate_confirm.isChecked(),
+            self.sweep_volume_confirm.isChecked(),
+            self.sweep_position_confirm.isChecked(),
         )):
             QMessageBox.warning(self, "Подготовка не подтверждена", "Повторно проверьте маршрутизацию и Mute.")
             return
