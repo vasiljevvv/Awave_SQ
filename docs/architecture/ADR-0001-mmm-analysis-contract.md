@@ -25,6 +25,22 @@ The module imports `sounddevice` at import time, so importing its nominally pure
 - MMM WAV/CSV exports are separate files. The CSV columns are `Frequency_Hz,Raw_transfer_dB,Calibrated_transfer_dB,Normalized_response_dB`.
 - `awavesq/validation.py` treats MMM as a reference-normalized magnitude response and does not establish absolute SPL.
 
+## Dependency map for the measurement and DSP workflows
+
+The current composition root is `main.py`. It imports the Qt UI, Matplotlib canvas, audio modules, project persistence and the calculation modules directly. This is the present call/dependency map (not the proposed target architecture):
+
+| Workflow | Current entry/call path | Mixed responsibilities / boundary to extract |
+|---|---|---|
+| MMM | `main.py:MmmWorker` → `awavesq.mmm:capture_mmm` → `analyze_mmm_recording`; calibration via `awavesq.calibration:CalibrationCurve`; export via `awavesq.rew_export:export_mmm_rew`; manifest via `awavesq.projects:add_measurement` | `mmm.py` combines device discovery, playback/capture, numerical analysis and WAV/CSV persistence. The pure analysis function is currently inaccessible without importing `sounddevice` because the import is module-level. |
+| Sweep | `main.py:SweepWorker` → `awavesq.sweep:capture_sweep` and `analyze_sweep_recording`; later phase/coherent-sum helpers from `sweep.py` | `sweep.py` combines stimulus construction, deconvolution/analysis, device capture, WAV/NPZ/JSON persistence and coherent-sum calculations. Split pure stimulus/analysis/phase math from capture and storage; preserve sweep timing/reference semantics. |
+| AutoEQ | `main.py` calls `awavesq.autoeq:optimize_peq`; optimizer uses `awavesq.filters:Biquad`, `design_biquad` and `cascade_response` | Primarily numerical, but NumPy/SciPy-backed. Keep optimizer input/output models independent of UI; isolate DSP serialization/quantization at the application or adapter boundary. |
+| Crossover | `main.py` calls `awavesq.filters:acoustic_crossover_target`, `synthesize_acoustic_crossover`, `synthesize_acoustic_bandpass` and `auto_select_acoustic_crossover` | Numerical synthesis and optimization currently live together in `filters.py`. The UI should pass explicit driver/crossover constraints and render returned solutions; no crossover formula changes are part of this contract task. |
+| Post-EQ validation | `main.py` calls `awavesq.validation:compare_post_eq_response` and `reoptimize_from_validation`; the latter calls `autoeq.optimize_peq` | Validation currently depends directly on AutoEQ. Keep comparison/report DTOs independent and treat the measured response as reference-normalized MMM, not absolute SPL. |
+| Calibration / response import | `awavesq.calibration:load_calibration` / `CalibrationCurve.correction_at`; `awavesq.curves:load_frequency_response`, `normalize_response`, `interpolate_response` | File parsing belongs at an import adapter; interpolation and correction are deterministic numerical operations. Preserve current log-frequency interpolation and zero correction outside calibration coverage unless a separately reviewed behavior change is approved. |
+| Project persistence | `awavesq.projects:create_project`, `load_project`, `write_project_manifest`, `add_measurement` | Filesystem and JSON manifest operations belong behind a repository adapter. Current manifest format is version 1 and must remain compatible. |
+
+Relevant import evidence: `main.py` directly imports all of the above modules and also imports PySide6 and Matplotlib. `sweep.py` imports NumPy, SciPy signal processing, WAV I/O, threading and filesystem modules. `filters.py` and `autoeq.py` use NumPy/SciPy optimization. `validation.py` imports AutoEQ. This confirms that the present code is not yet a layered application/core architecture.
+
 ## Decision
 
 Introduce dependency-free DTOs in `awavesq/core/mmm_contracts.py` as the stable boundary for the first extraction:
