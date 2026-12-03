@@ -30,7 +30,7 @@ from awavesq.validation import compare_post_eq_response, reoptimize_from_validat
 from awavesq.dsp_copy_assistant import DspPasteWorker
 from awavesq.dsp_transfer import build_dsp_transfer_package, export_dsp_transfer_package, format_peq_tsv
 from awavesq.sweep import (build_sweep_stimulus, capture_sweep, analyze_sweep_recording,
-                           load_sweep_analysis, phase_at_frequency, calculate_phase_alignment, coherent_sum_responses)
+                           load_sweep_analysis, phase_at_frequency, calculate_phase_alignment, coherent_sum_responses, coherent_sum_crossover_pair)
 from awavesq.tuning_assistant import evaluate_tuning_workflow
 from awavesq.target_profiles import (
     recommend_target_level as calculate_target_level, target_profile_payload,
@@ -3681,13 +3681,9 @@ class Window(QMainWindow):
                     frequency = float(crossover[boundary_key])
                 if not np.isfinite(frequency) or frequency <= 0:
                     raise ValueError(f"{label}: некорректная частота раздела.")
-                low = frequency / np.sqrt(2.0)
-                high = frequency * np.sqrt(2.0)
-                result = coherent_sum_responses(
-                    {first_id: analyses[first_id], second_id: analyses[second_id]},
-                    frequency_min_hz=low,
-                    frequency_max_hz=high,
-                    points=512,
+                result = coherent_sum_crossover_pair(
+                    analyses, first_id, second_id, frequency,
+                    octave_width=1.0, points=512,
                 )
                 pair_key = label
                 results[pair_key] = result
