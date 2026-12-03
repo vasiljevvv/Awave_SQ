@@ -127,6 +127,7 @@ def test_phase_interpolation_uses_log_frequency_axis():
         frequencies_hz=frequencies,
         magnitude_db=np.zeros_like(frequencies),
         phase_rad=phase,
+        group_delay_ms=np.zeros_like(frequencies),
         impulse_response=np.array([1.0]),
         impulse_time_seconds=np.array([0.0]),
         arrival_delay_ms=0.0,
