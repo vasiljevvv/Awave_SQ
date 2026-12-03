@@ -83,7 +83,6 @@ def test_analysis_result_rejects_nonfinite_and_misaligned_data():
     "kwargs",
     [
         {"input_device_id": "", "output_device_id": "out"},
-        {"analysis_config": MmmAnalysisConfig(sample_rate_hz=4000)},
         {"record_samples": 100},
         {"averages_count": 1},
         {"averages_count": 100, "record_samples": 100000},
@@ -107,3 +106,8 @@ def test_capture_request_accepts_device_agnostic_identifiers():
     assert request.analysis_config.sample_rate_hz == 48000
     assert request.averages_count == 100
     assert request.stimulus_peak_dbfs == -3.0
+
+
+def test_capture_request_rejects_invalid_sample_rate_in_analysis_config():
+    with pytest.raises(ValueError):
+        MmmAnalysisConfig(sample_rate_hz=4000)
