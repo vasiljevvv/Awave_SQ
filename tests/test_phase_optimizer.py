@@ -38,6 +38,11 @@ def test_phase_optimizer_keeps_polarity_as_separate_discrete_choice():
     best = result.candidates[0]
     assert best.rotation_deg == 0
     assert best.polarity == -1
+    equivalent = next(
+        item for item in result.candidates
+        if item.rotation_deg == 180 and item.polarity == 1
+    )
+    assert equivalent.mean_coherence == pytest.approx(best.mean_coherence, abs=1e-8)
 
 
 def test_phase_optimizer_rejects_bad_marker_quality_and_clock_drift():
