@@ -63,7 +63,7 @@ def optimize_peq(
     min_q: float = 0.3,
     max_q: float = 15.0,
     max_boost_db: float = 6.0,
-    max_cut_db: float = 12.0,
+    max_cut_db: float = 15.0,
     improvement_threshold_db: float = 0.035,
     joint_refine: bool = True,
     digital_input_peak_dbfs: float = 0.0,
