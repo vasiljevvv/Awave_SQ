@@ -304,3 +304,62 @@ def test_capture_sweep_fails_fast_if_stream_stops_before_all_samples(monkeypatch
     )
     with pytest.raises(RuntimeError, match="остановился преждевременно"):
         capture_sweep(0, 1, stimulus)
+
+
+
+def _record_sweep_with_system(stimulus, reference_delay, measured_delay, room_ir):
+    recording = np.zeros(stimulus.audio.shape[0] + 2048, dtype=np.float32)
+    marker = stimulus.reference_marker
+    for start in (stimulus.marker_start_sample, stimulus.marker_end_sample):
+        position = start + reference_delay
+        recording[position:position + marker.size] += marker
+    recorded_sweep = fftconvolve(stimulus.sweep, room_ir, mode="full")
+    position = stimulus.sweep_start_sample + measured_delay
+    recording[position:position + recorded_sweep.size] += recorded_sweep
+    return recording
+
+
+def test_sweep_phase_is_independent_of_pre_roll_window_length():
+    common = dict(
+        sample_rate=8000, sweep_duration_seconds=1.0,
+        start_frequency_hz=100, end_frequency_hz=3000,
+        marker_duration_seconds=0.02, marker_start_hz=500,
+        marker_end_hz=3000, tail_seconds=0.1, sweep_channel=0,
+    )
+    short_guard = build_sweep_stimulus(**common, guard_seconds=0.05)
+    long_guard = build_sweep_stimulus(**common, guard_seconds=0.20)
+    room_ir = np.zeros(96, dtype=np.float32)
+    room_ir[0] = 1.0
+    room_ir[32] = 0.4
+    reference_delay = 40
+    measured_delay = reference_delay + 24
+    first = analyze_sweep_recording(
+        _record_sweep_with_system(short_guard, reference_delay, measured_delay, room_ir),
+        short_guard,
+    )
+    second = analyze_sweep_recording(
+        _record_sweep_with_system(long_guard, reference_delay, measured_delay, room_ir),
+        long_guard,
+    )
+    assert first.arrival_delay_ms == pytest.approx(3.0, abs=0.15)
+    assert second.arrival_delay_ms == pytest.approx(3.0, abs=0.15)
+    phase_first = phase_at_frequency(first, 997.0)
+    phase_second = phase_at_frequency(second, 997.0)
+    wrapped_difference = (phase_first - phase_second + np.pi) % (2 * np.pi) - np.pi
+    assert wrapped_difference == pytest.approx(0.0, abs=0.12)
+
+
+
+def test_timing_marker_detection_rejects_weak_correlation_and_invalid_limits():
+    marker = np.random.default_rng(7).standard_normal(256).astype(np.float32)
+    silence = np.zeros(12000, dtype=np.float32)
+    with pytest.raises(ValueError, match="Надёжность временных маркеров"):
+        detect_timing_markers(
+            silence, marker, 5000, sample_rate=48000,
+            first_search_samples=4000,
+        )
+    with pytest.raises(ValueError, match="Предел clock drift"):
+        detect_timing_markers(
+            silence, marker, 5000, max_drift_ppm=float("nan"),
+            sample_rate=48000,
+        )

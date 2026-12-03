@@ -1,0 +1,83 @@
+"""Application ports describing external capabilities used by workflows."""
+from __future__ import annotations
+
+import threading
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any, Protocol
+
+import numpy as np
+
+from awavesq.domain.audio import CaptureReport, InputDevice, OutputDevice
+from awavesq.domain.calibration import CalibrationCurve
+from awavesq.domain.mmm import MmmResult
+from awavesq.domain.sweep import SweepAnalysis, SweepStimulus, SweepSumResponse
+
+
+class MeasurementPort(Protocol):
+    def capture_input_test(
+        self, device_index: int, sample_rate: int, channels: int,
+        duration_seconds: float, output_path: str | Path,
+    ) -> CaptureReport: ...
+    def list_input_devices(self) -> list[InputDevice]: ...
+    def capture_mmm(
+        self, input_device: int, output_device: int, sample_rate: int,
+        record_samples: int, averages_count: int = 100, level_dbfs: float = -3.0,
+        calibration: CalibrationCurve | None = None,
+        output_directory: str | Path | None = None,
+        cancel_event: threading.Event | None = None,
+        normalization_band_hz: tuple[float, float] = (500.0, 1000.0),
+    ) -> tuple[MmmResult, Path, Path]: ...
+    def list_output_devices(self) -> list[OutputDevice]: ...
+    def reference_band_for_speaker(self, speaker_id: str | None) -> tuple[float, float]: ...
+    def capture_sweep(
+        self, input_device: int, output_device: int, stimulus: SweepStimulus, *,
+        cancel_event: threading.Event | None = None,
+        output_directory: str | Path | None = None,
+    ) -> tuple[np.ndarray, Path | None]: ...
+    def analyze_sweep_recording(
+        self, recording: np.ndarray, stimulus: SweepStimulus, *,
+        max_drift_ppm: float = 5000.0,
+    ) -> SweepAnalysis: ...
+    def load_sweep_analysis(self, directory: str | Path) -> SweepAnalysis: ...
+    def load_frequency_response(self, path: str | Path) -> tuple[np.ndarray, np.ndarray]: ...
+    def save_sweep_analysis(
+        self, directory: str | Path, speaker_id: str, step_name: str,
+        sample_rate: int, stimulus: SweepStimulus, wav_path: str | Path,
+        analysis: SweepAnalysis,
+    ) -> dict[str, Any]: ...
+
+
+class ProjectPort(Protocol):
+    def add_measurement(self, project_dir: str | Path, entry: dict[str, Any]) -> Path: ...
+    def create_project(self, name: str, parent_dir: str | Path) -> dict[str, Any]: ...
+    def get_current_project(self) -> dict[str, Any] | None: ...
+    def load_project(self, project_dir: str | Path) -> dict[str, Any]: ...
+    def update_project_manifest_fields(self, project_dir: str | Path, updates: dict[str, Any]) -> dict[str, Any]: ...
+    def append_validation_history(self, project_dir: str | Path, speaker_id: str, item: dict[str, Any], limit: int = 50) -> dict[str, Any]: ...
+    def append_sweep_measurement(self, project_dir: str | Path, speaker_id: str, metadata: dict[str, Any], completed_steps: list[int], step_index: int) -> dict[str, Any]: ...
+    def import_measurement_file(self, project_dir: str | Path, source_file: str | Path, driver: str) -> Path: ...
+    def storage_directory(self, project_dir: str | Path | None, area: str, *segments: str) -> Path: ...
+
+class CalibrationPort(Protocol):
+    def load_calibration(self, path: str | Path) -> CalibrationCurve: ...
+
+
+class ExportPort(Protocol):
+    def build_dsp_transfer_package(
+        self, speaker_states: Mapping[str, Any], *, dsp_model: str = "Awave A10D"
+    ) -> dict[str, Any]: ...
+    def export_dsp_transfer_package(
+        self, package: dict[str, Any], directory: str | Path
+    ) -> dict[str, Path]: ...
+    def format_peq_tsv(
+        self, filters: list[dict[str, Any]], total_bands: int = 31
+    ) -> str: ...
+    def export_mmm_rew(
+        self, result: MmmResult, destination: str | Path,
+        metadata: dict[str, Any] | None = None,
+        calibration_file: str | Path | None = None,
+    ) -> Path: ...
+    def export_sweep_sum(
+        self, result: SweepSumResponse, destination_prefix: str | Path
+    ) -> dict[str, Path]: ...

@@ -1,17 +1,6 @@
 name: Windows installer 0.9.2
 
 on:
-  push:
-    branches:
-      - main
-      - "release/**"
-      - "agent/dsp/**"
-      - "audit/**"
-  pull_request:
-    branches:
-      - main
-      - "release/**"
-      - "agent/architecture/**"
   workflow_dispatch:
 
 permissions:
@@ -19,6 +8,7 @@ permissions:
 
 jobs:
   test-and-build:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

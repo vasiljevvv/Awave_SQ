@@ -37,3 +37,29 @@ def test_rew_export_contains_synchronized_float_wav_and_magnitude_files(tmp_path
         assert meta["sample_rate_hz"] == 48000
         response_text = archive.read("response/response_raw_20Hz-20kHz.txt").decode()
         assert "Frequency_Hz" in response_text and "Phase" not in response_text
+
+
+def test_rew_export_uses_actual_normalization_band_and_preserves_existing_file_on_error(tmp_path):
+    import json
+    import zipfile
+    import pytest
+
+    result = make_result()
+    result = MmmResult(
+        result.frequencies_hz, result.raw_response_db,
+        result.calibrated_response_db, result.normalized_response_db,
+        result.input_recording, result.output_reference,
+        result.sample_rate, result.duration_seconds, result.segments_averaged,
+        result.output_peak, result.input_peak, result.input_rms,
+        result.callback_warnings, (150.0, 300.0),
+    )
+    destination = tmp_path / "existing.zip"
+    export_mmm_rew(result, destination)
+    with zipfile.ZipFile(destination) as archive:
+        metadata = json.loads(archive.read("metadata.json"))
+    assert "150-300 Hz" in metadata["response"]["normalized_response"]
+
+    original = destination.read_bytes()
+    with pytest.raises(TypeError):
+        export_mmm_rew(result, destination, metadata={"invalid": object()})
+    assert destination.read_bytes() == original
