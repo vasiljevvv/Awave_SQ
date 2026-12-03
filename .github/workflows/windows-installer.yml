@@ -6,6 +6,7 @@ on:
       - main
       - "release/**"
       - "agent/dsp/**"
+      - "audit/**"
   pull_request:
     branches:
       - main
