@@ -986,7 +986,6 @@ class Window(QMainWindow):
             self.dsp_delay_ms.setValue(float(state.geometric_delay_ms))
             self.dsp_polarity_check.setChecked(bool(state.polarity_inverted))
             self.dsp_phase_rotation.setValue(int(state.phase_rotation_deg))
-            self.dsp_phase_rotation.setValue(int(state.phase_rotation_deg))
         self.last_mmm_payload = None
         self.last_mmm_context = None
         if hasattr(self, "mmm_export"):
@@ -1966,6 +1965,7 @@ class Window(QMainWindow):
             "routing": "configured" if state.dsp_input_channel and state.dsp_output_channel else "missing",
             "delay": "entered" if state.geometric_delay_ms > 0 else "not_set",
             "polarity": "user_confirmed",
+            "phase_rotation": "user_confirmed",
             "crossover": "calculated" if state.digital_crossover else "not_calculated",
             "peq": "calculated" if state.peq else "not_calculated",
             "gain": "measured" if state.measured_spl_db is not None else "not_measured",
