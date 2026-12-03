@@ -189,11 +189,17 @@ def fit_target_level_coverage(
     low, high = float(low_hz), float(high_hz)
     if not (np.isfinite(low) and np.isfinite(high) and 0 < low < high):
         raise ValueError("Некорректное частотное окно оценки покрытия.")
+    numeric_limits = (
+        max_boost_db, max_cut_db, required_coverage_percent, step_db,
+        start_offset_db, minimum_offset_db, max_gap_octaves,
+    )
+    if not all(np.isfinite(value) for value in numeric_limits):
+        raise ValueError("Параметры подбора уровня должны быть конечными числами.")
     if max_boost_db <= 0 or max_cut_db <= 0 or step_db <= 0:
         raise ValueError("Ограничения Gain и шаг снижения должны быть положительными.")
     if not 0 < required_coverage_percent <= 100:
         raise ValueError("Требуемое покрытие должно находиться в диапазоне 0–100%.")
-    if not np.isfinite(max_gap_octaves) or max_gap_octaves <= 0:
+    if max_gap_octaves <= 0:
         raise ValueError("Максимальный разрыв измерений должен быть положительным числом.")
     valid = np.isfinite(f) & np.isfinite(measured) & np.isfinite(target) & (f > 0)
     f, measured, target = f[valid], measured[valid], target[valid]
@@ -206,6 +212,8 @@ def fit_target_level_coverage(
     if f.size < 2:
         raise ValueError("После удаления повторяющихся частот осталось менее двух точек.")
 
+    start = float(np.clip(start_offset_db, -60.0, 12.0))
+    floor = max(-60.0, min(float(minimum_offset_db), start))
     grid = np.geomspace(low, high, max(100, int(grid_points)))
     log_f = np.log(f)
     log_grid = np.log(grid)
@@ -218,15 +226,22 @@ def fit_target_level_coverage(
 
     measured_coverage = 100.0 * float(np.count_nonzero(supported)) / float(grid.size)
     if not np.any(supported):
-        raise ValueError(
-            "Измерение не содержит непрерывных участков с допустимым шагом точек "
-            f"(не более {max_gap_octaves:.3f} октавы)."
+        return TargetCoverageFit(
+            offset_db=start,
+            coverage_percent=0.0,
+            measurement_coverage_percent=0.0,
+            required_coverage_percent=float(required_coverage_percent),
+            step_count=0,
+            reached=False,
+            message=(
+                "Нет непрерывных участков с допустимым шагом измерительных точек "
+                f"(не более {max_gap_octaves:.3f} октавы). Повторите измерение "
+                "или проверьте импортированный файл."
+            ),
         )
     measured_grid = np.interp(log_grid[supported], log_f, measured)
     target_grid = np.interp(log_grid[supported], log_f, target)
 
-    start = min(float(start_offset_db), 12.0)
-    floor = min(float(minimum_offset_db), start)
     steps = int(np.floor((start - floor) / float(step_db) + 1e-9)) + 1
     best_coverage = 0.0
     best_offset = start
