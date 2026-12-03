@@ -1191,6 +1191,7 @@ class Window(QMainWindow):
         self.channels.addItems(["1"])
         self.orientation = QComboBox()
         self.orientation.addItems(["0°", "90°"])
+        self.orientation.currentIndexChanged.connect(self._refresh_navigation)
         form.addRow("Устройство ввода", self.mic)
         form.addRow("Частота дискретизации", self.rate)
         form.addRow("Входной каналов", self.channels)
@@ -4182,6 +4183,7 @@ class Window(QMainWindow):
             self.calibrations[key] = curve
             low, high = curve.frequency_range
             self.update_calibration_status()
+            self._refresh_navigation()
             QMessageBox.information(
                 self,
                 "Калибровка проверена",
