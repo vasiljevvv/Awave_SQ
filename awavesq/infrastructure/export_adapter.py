@@ -1,8 +1,9 @@
 """Filesystem export adapter implementing the application export port."""
-from awavesq.dsp_transfer import (
+from awavesq.infrastructure.exports.dsp_transfer import (
     build_dsp_transfer_package, export_dsp_transfer_package, format_peq_tsv,
 )
-from awavesq.rew_export import export_mmm_rew
+from awavesq.infrastructure.exports.rew_export import export_mmm_rew
+
 
 class FileExportAdapter:
     def build_dsp_transfer_package(self, *args, **kwargs):
