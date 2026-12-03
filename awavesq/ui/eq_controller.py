@@ -16,11 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from awavesq.dsp_copy_assistant import DspPasteWorker
-from awavesq.dsp_transfer import (
-    build_dsp_transfer_package, export_dsp_transfer_package, format_peq_tsv,
-)
 from awavesq.application.dsp_service import CrossoverSolution, dsp_calculations
-from awavesq.application.measurement_service import measurement_service
 
 
 class EqControllerMixin:
@@ -719,7 +715,7 @@ class EqControllerMixin:
         if not path:
             return
         try:
-            frequencies, response = measurement_service.load_frequency_response(path)
+            frequencies, response = self.measurement_service.load_frequency_response(path)
             payload = dsp_calculations.target_profile_payload(frequencies, response, Path(path).name)
             self.target_profiles.setdefault("driver_types", {})
             if self.target_scope_combo.currentData() == "global":

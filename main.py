@@ -35,7 +35,8 @@ class Window(ValidationControllerMixin, EqControllerMixin, MeasurementController
         super().__init__()
         self.measurement_service = build_measurement_service()
         self.project_service = build_project_service()
-        self.calibration_service = build_calibration_service()\n        self.export_service = build_export_service()
+        self.calibration_service = build_calibration_service()
+        self.export_service = build_export_service()
         self.setWindowTitle("AwaveSQ — настройка автомобильной аудиосистемы")
         self.resize(1180, 760)
         # ThinkPad T14 and high-DPI Windows layouts: permit a smaller logical

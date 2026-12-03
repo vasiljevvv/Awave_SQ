@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from awavesq.rew_export import export_mmm_rew
 from awavesq.ui.workers import MmmWorker
 
 
