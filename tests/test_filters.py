@@ -5,6 +5,8 @@ from awavesq.filters import (
     acoustic_crossover_target,
     cascade_response,
     design_biquad,
+    biquad_response,
+    phase_rotation_response,
     synthesize_acoustic_crossover,
     synthesize_acoustic_bandpass,
     auto_select_acoustic_crossover,
@@ -316,3 +318,34 @@ def test_bessel_target_is_magnitude_normalized_and_uses_canonical_sections():
     assert solution.success
     assert len(solution.filters) == 2
     assert sorted(round(section.q, 3) for section in solution.filters) == [0.52, 0.81]
+
+def test_allpass_has_unity_magnitude_and_frequency_dependent_phase():
+    fs = 48000
+    f = np.geomspace(20, 20000, 1200)
+    response = biquad_response(design_biquad("allpass", fs, 1000, q=0.707), f, fs)
+    np.testing.assert_allclose(np.abs(response), 1.0, atol=1e-10)
+    assert np.ptp(np.unwrap(np.angle(response))) > 1.0
+
+
+@pytest.mark.parametrize("kind", ["lowshelf", "highshelf"])
+def test_shelf_filter_has_expected_low_and_high_frequency_gains(kind):
+    fs = 48000
+    f = np.array([10.0, 20000.0])
+    response = biquad_response(design_biquad(kind, fs, 1000, gain_db=6.0), f, fs)
+    db = 20 * np.log10(np.abs(response))
+    if kind == "lowshelf":
+        assert db[0] == pytest.approx(6.0, abs=0.02)
+        assert abs(db[1]) < 0.02
+    else:
+        assert abs(db[0]) < 0.02
+        assert db[1] == pytest.approx(6.0, abs=0.02)
+
+
+def test_phase_rotation_is_0_to_360_in_six_degree_steps():
+    f = np.array([70.0, 400.0, 1000.0])
+    response = phase_rotation_response(f, 126)
+    np.testing.assert_allclose(np.angle(response, deg=True), 126.0, atol=1e-10)
+    with pytest.raises(ValueError, match="шагом 6"):
+        phase_rotation_response(f, 5)
+    with pytest.raises(ValueError, match="0…360"):
+        phase_rotation_response(f, 366)
