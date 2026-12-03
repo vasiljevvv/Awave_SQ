@@ -66,6 +66,7 @@ def build_dsp_transfer_package(
         transfer_status.setdefault("gain", "measured" if get("measured_spl_db", None) is not None else "not_measured")
         transfer_status.setdefault("delay", "entered" if float(get("geometric_delay_ms", 0.0)) > 0 else "not_set")
         transfer_status.setdefault("polarity", "not_confirmed")
+        transfer_status.setdefault("phase_rotation", "not_confirmed")
         rotation = int(get("phase_rotation_deg", 0) or 0)
         if rotation < 0 or rotation > 360 or rotation % 6:
             raise ValueError(f"{speaker_id}: Phase Rotation должен быть 0…360° с шагом 6°.")
