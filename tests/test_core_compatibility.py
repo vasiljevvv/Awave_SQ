@@ -19,3 +19,9 @@ def test_sweep_value_objects_are_domain_contracts():
     assert LegacyAnalysis is SweepAnalysis
     assert SweepStimulus.__module__ == "awavesq.domain.sweep"
     assert TimingMarkers.__module__ == "awavesq.domain.sweep"
+
+
+def test_mmm_result_is_a_domain_contract():
+    from awavesq.domain.mmm import MmmResult as DomainMmmResult
+    from awavesq.mmm import MmmResult as CompatibilityMmmResult
+    assert CompatibilityMmmResult is DomainMmmResult

@@ -4,7 +4,8 @@ from awavesq.core.sweep import analyze_sweep_recording
 from awavesq.infrastructure.audio.sweep_capture import capture_sweep
 from awavesq.infrastructure.projects.sweep_repository import load_sweep_analysis
 from awavesq.infrastructure.response_files import load_frequency_response
-from awavesq.mmm import capture_mmm, list_output_devices, reference_band_for_speaker
+from awavesq.domain.mmm import reference_band_for_speaker
+from awavesq.mmm import capture_mmm, list_output_devices
 
 
 class AudioMeasurementAdapter:
