@@ -1,3 +1,5 @@
+import pytest
+
 from awavesq.speaker_workflow import SpeakerWorkflowState, default_crossover_settings
 
 
@@ -77,3 +79,26 @@ def test_rear_fill_crossover_is_explicitly_a_provisional_starting_point():
     rear = default_crossover_settings("rear_l")
     assert rear["hpf_frequency_hz"] == 300
     assert rear["lpf_frequency_hz"] == 5000
+
+
+def test_speaker_state_persists_absolute_spl_and_common_target():
+    state = SpeakerWorkflowState("wide_l", "Широкополосник L")
+    state.measured_spl_db = 78.4
+    state.level_alignment_target_spl_db = 78.4
+    state.level_trim_db = 0.0
+    restored = SpeakerWorkflowState.from_dict(state.to_dict())
+    assert restored.measured_spl_db == 78.4
+    assert restored.level_alignment_target_spl_db == 78.4
+    assert restored.level_trim_db == 0.0
+
+
+def test_phase_rotation_accepts_only_6_degree_steps_and_invalidates_predictions():
+    state = SpeakerWorkflowState("wide_l", "CDT L")
+    state.transfer_status = {"phase_rotation": "calculated"}
+    state.set_phase_rotation(354)
+    assert state.phase_rotation_deg == 354
+    assert state.transfer_status == {}
+    with pytest.raises(ValueError, match="шагом 6"):
+        state.set_phase_rotation(355)
+    with pytest.raises(ValueError, match="0…360"):
+        state.set_phase_rotation(366)

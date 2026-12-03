@@ -45,9 +45,31 @@ class SpeakerWorkflowState:
     peq: list[dict[str, Any]] = field(default_factory=list)
     preamp_db: float = 0.0
     level_trim_db: float = 0.0
+    measured_spl_db: float | None = None
+    level_alignment_target_spl_db: float | None = None
+    target_level_db: float | None = None
+    validation_history: list[dict[str, Any]] = field(default_factory=list)
+    dsp_input_channel: str = ""
+    dsp_output_channel: str = ""
+    polarity_inverted: bool = False
+    phase_rotation_deg: int = 0
+    transfer_status: dict[str, str] = field(default_factory=dict)
     rear_profile: str = "off"
     geometric_delay_ms: float = 0.0
     rear_fill_delay_ms: float = 0.0
+
+    def set_phase_rotation(self, degrees: int) -> None:
+        value = int(degrees)
+        if value < 0 or value > 360 or value % 6:
+            raise ValueError("Phase Rotation должен быть 0…360° с шагом 6°.")
+        self.phase_rotation_deg = value
+        self.validation_history = []
+        self.transfer_status = {}
+
+    def _clear_level_match(self) -> None:
+        self.level_trim_db = 0.0
+        self.measured_spl_db = None
+        self.level_alignment_target_spl_db = None
 
     def set_measurement(self, measurement: dict[str, Any]) -> None:
         self.measurement = dict(measurement)
@@ -55,30 +77,50 @@ class SpeakerWorkflowState:
         self.digital_crossover = None
         self.peq = []
         self.preamp_db = 0.0
+        self._clear_level_match()
+        self.target_level_db = None
+        self.validation_history = []
+        self.transfer_status = {}
 
     def set_acoustic_crossover(self, crossover: dict[str, Any]) -> None:
         self.acoustic_crossover = dict(crossover)
         self.digital_crossover = None
         self.peq = []
         self.preamp_db = 0.0
+        self._clear_level_match()
+        self.validation_history = []
+        self.transfer_status = {}
 
     def set_target(self, target: dict[str, Any]) -> None:
         self.target = dict(target)
+        self.digital_crossover = None
         self.peq = []
         self.preamp_db = 0.0
+        self.target_level_db = None
+        self._clear_level_match()
+        self.validation_history = []
+        self.transfer_status = {}
 
     def set_digital_crossover(self, crossover: dict[str, Any]) -> None:
         self.digital_crossover = dict(crossover)
         self.peq = []
         self.preamp_db = 0.0
+        self._clear_level_match()
+        self.validation_history = []
+        self.transfer_status = {}
 
     def set_equalization(self, filters: list[dict[str, Any]], preamp_db: float) -> None:
         if self.digital_crossover is None:
             raise ValueError("Сначала необходимо рассчитать цифровой кроссовер.")
         if any(float(item.get("gain_db", 0.0)) > 6.000001 for item in filters):
             raise ValueError("Усиление отдельного PEQ-фильтра не может превышать +6 дБ.")
+        if any(float(item.get("gain_db", 0.0)) < -15.000001 for item in filters):
+            raise ValueError("Срез отдельного PEQ-фильтра не может превышать −15 дБ.")
         self.peq = [dict(item) for item in filters]
         self.preamp_db = min(0.0, float(preamp_db))
+        self._clear_level_match()
+        self.validation_history = []
+        self.transfer_status = {}
 
     def invalidate_from(self, stage: str) -> None:
         order = ("measurement", "acoustic_crossover", "target", "digital_crossover", "peq")

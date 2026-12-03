@@ -151,6 +151,22 @@ AutoEQ must optimize the complete filter set jointly rather than greedily fittin
 - Preserve a backup of the previous DSP configuration where the interface permits it.
 - Read-back and compare settings after transfer where technically supported; never claim successful application without confirmation.
 
+## 9.1 Tuning Assistant decision engine
+
+The default workflow exposes a persistent assistant in the navigation sidebar. It consumes an explicit project snapshot and returns one next action, its page, blockers, warnings, status, and confidence. The decision engine is pure and deterministic so it can be tested independently of Qt.
+
+- Missing project, speaker, microphone, calibration, measurement, crossover/target, AutoEQ, validation, repeatability, level alignment, or Sweep prerequisites are surfaced in workflow order.
+- Known invalid MMM conditions (clipping, invalid routing, inadequate calibration coverage, low SNR when measured, or poor repeatability when measured) block downstream AutoEQ.
+- Normalized MMM is explicitly labelled as insufficient for absolute SPL.
+- The assistant navigates to the required page but does not silently start playback, alter DSP, or confirm a physical action.
+- A recommendation must never be treated as evidence that the underlying measurement or DSP change has succeeded.
+
+Initial UI integration is intentionally conservative. Automatic retries, USB reconnection orchestration, automatic device/calibration matching, live SNR estimation, and hardware read-back are not claimed as implemented until separately tested.
+
+## 9.2 Crossover-local summation
+
+Do not sum all loudspeakers into one full-range complex response. Calculate adjacent two-driver pairs independently around each actual crossover: left/right wideband-to-midbass and left/right midbass-to-subwoofer. Restrict each displayed prediction to the local one-octave crossover region and require measurements from the same microphone position, level, DSP state, sample rate, and acoustic timing reference. The predicted sum is invalidated after any relevant DSP change and must be re-measured after applying a delay/polarity/crossover adjustment.
+
 ## 10. Automation levels
 
 - **Guided (default):** automatic checks, method selection, capture sequence, quality control, averaging, AutoEQ, preview, and export, with clear prompts only when user action is required.
@@ -208,3 +224,8 @@ This report feature is intended to make future reverse-engineering sessions repr
 7. DSP export, read-back, and one-click reporting.
 
 Do not sacrifice measurement validity for a superficially one-click workflow. Automation must stop and explain when the input data are not trustworthy.
+
+
+### Phase/polarity optimization
+
+The phase candidate stage is a separate complex-domain operation after Sweep capture. It ranks the four same-side crossover pairs independently and applies quality gates for marker correlation, clock drift, common measured bandwidth, and deep-null exclusion. It does not derive phase from MMM magnitude traces. The search enumerates the A10D's user-confirmed 0–360° Phase Rotation range in 6° steps and evaluates polarity separately. Delay and All Pass remain outside this optimizer. The current constant-phase model has an unavoidable 180° Rotation/polarity equivalence; the UI warns about this. No DSP write or hardware-validated claim is made.

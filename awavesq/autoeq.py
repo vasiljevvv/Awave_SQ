@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.ndimage import gaussian_filter1d
 
 from .filters import Biquad, cascade_response, design_biquad, quantize_a10d_biquad
 
@@ -50,6 +51,31 @@ class AutoEQSolution:
     estimated_output_peak_dbfs: float
     success: bool
     message: str
+    smoothing_fraction_octaves: int = 12
+
+
+def _frequency_q_cap(frequency_hz: float) -> float:
+    """Conservative bandwidth limits by frequency region."""
+    frequency = float(frequency_hz)
+    if frequency < 80.0:
+        return 6.0
+    if frequency < 200.0:
+        return 5.0
+    if frequency < 2000.0:
+        return 4.0
+    return 3.0
+
+
+def _smooth_log_grid(values: np.ndarray, frequencies_hz: np.ndarray, fraction: int) -> np.ndarray:
+    """Apply Gaussian 1/N-octave smoothing to a uniformly log-spaced grid."""
+    if int(fraction) < 1:
+        raise ValueError("Дробность октавного сглаживания должна быть положительной.")
+    log_f = np.log2(np.asarray(frequencies_hz, dtype=float))
+    samples_per_octave = (log_f.size - 1) / max(float(log_f[-1] - log_f[0]), 1e-12)
+    sigma = samples_per_octave / (int(fraction) * 2.354820045)
+    return gaussian_filter1d(
+        np.asarray(values, dtype=float), sigma=max(float(sigma), 0.5), mode="nearest"
+    )
 
 
 def optimize_peq(
@@ -63,11 +89,12 @@ def optimize_peq(
     min_q: float = 0.3,
     max_q: float = 15.0,
     max_boost_db: float = 6.0,
-    max_cut_db: float = 12.0,
+    max_cut_db: float = 15.0,
     improvement_threshold_db: float = 0.035,
     joint_refine: bool = True,
     digital_input_peak_dbfs: float = 0.0,
     clip_margin_db: float = 1.0,
+    smoothing_fraction_octaves: int = 12,
 ) -> AutoEQSolution:
     """Fit up to 31 RBJ peaking filters to a measured/target magnitude response.
 
@@ -121,8 +148,14 @@ def optimize_peq(
     # Work on an evenly spaced logarithmic grid so that every octave has
     # approximately equal influence, independent of the source FFT spacing.
     grid_f = np.geomspace(fit_f[0], fit_f[-1], min(768, max(256, fit_f.size)))
-    grid_measured = np.interp(np.log(grid_f), np.log(fit_f), fit_measured)
-    grid_target = np.interp(np.log(grid_f), np.log(fit_f), fit_target)
+    grid_measured_raw = np.interp(np.log(grid_f), np.log(fit_f), fit_measured)
+    grid_target_raw = np.interp(np.log(grid_f), np.log(fit_f), fit_target)
+    grid_measured = _smooth_log_grid(
+        grid_measured_raw, grid_f, smoothing_fraction_octaves
+    )
+    grid_target = _smooth_log_grid(
+        grid_target_raw, grid_f, smoothing_fraction_octaves
+    )
     residual = grid_target - grid_measured
     log_spacing = np.gradient(np.log(grid_f))
     weights = np.sqrt(log_spacing / np.mean(log_spacing))
@@ -130,7 +163,6 @@ def optimize_peq(
     correction = np.zeros_like(grid_f)
     q_initial = float(np.sqrt(min_q * max_q))
     lower_single = [np.log(min_frequency_hz), np.log(min_q), -max_cut_db]
-    upper_single = [np.log(max_frequency_hz), np.log(max_q), max_boost_db]
 
     for _ in range(max_filters):
         current_error = residual - correction
@@ -138,8 +170,10 @@ def optimize_peq(
         if abs(current_error[peak_index]) < improvement_threshold_db:
             break
         center = float(grid_f[peak_index])
+        candidate_q_max = min(max_q, _frequency_q_cap(center))
+        upper_single = [np.log(max_frequency_hz), np.log(candidate_q_max), max_boost_db]
         initial_gain = float(np.clip(current_error[peak_index], -max_cut_db, max_boost_db))
-        initial = [np.log(center), np.log(q_initial), initial_gain]
+        initial = [np.log(center), np.log(min(q_initial, candidate_q_max)), initial_gain]
 
         def make_one(parameters: np.ndarray) -> Biquad:
             return design_biquad(
@@ -174,9 +208,16 @@ def optimize_peq(
         lower = []
         upper = []
         for section in sections:
-            initial.extend([np.log(section.frequency_hz), np.log(section.q), section.gain_db])
+            section_q_max = min(max_q, _frequency_q_cap(section.frequency_hz))
+            initial.extend([
+                np.log(section.frequency_hz),
+                np.log(min(section.q, section_q_max)),
+                section.gain_db,
+            ])
             lower.extend(lower_single)
-            upper.extend(upper_single)
+            upper.extend([
+                np.log(max_frequency_hz), np.log(section_q_max), max_boost_db
+            ])
 
         def build(parameters: np.ndarray) -> tuple[Biquad, ...]:
             return tuple(
@@ -201,6 +242,14 @@ def optimize_peq(
             max_nfev=100, ftol=1e-6, xtol=1e-6, gtol=1e-6,
         )
         sections = list(build(refined.x))
+        sections = [
+            design_biquad(
+                "peaking", sample_rate, section.frequency_hz,
+                min(section.q, _frequency_q_cap(section.frequency_hz), max_q),
+                section.gain_db,
+            )
+            for section in sections
+        ]
         success = bool(refined.success)
         message = str(refined.message)
     else:
@@ -246,4 +295,5 @@ def optimize_peq(
         estimated_output_peak_dbfs=estimated_output_peak + recommended_preamp,
         success=success,
         message=message,
+        smoothing_fraction_octaves=int(smoothing_fraction_octaves),
     )

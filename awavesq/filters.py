@@ -11,8 +11,9 @@ from typing import Literal, Sequence
 
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.signal import besselap
 
-FilterKind = Literal["peaking", "lowpass", "highpass"]
+FilterKind = Literal["peaking", "lowpass", "highpass", "lowshelf", "highshelf", "allpass"]
 Alignment = Literal["lowpass", "highpass"]
 
 
@@ -29,6 +30,7 @@ class Biquad:
     frequency_hz: float
     q: float
     gain_db: float = 0.0
+    slope: float = 1.0
 
     @property
     def normalized(self) -> tuple[np.ndarray, np.ndarray]:
@@ -51,6 +53,8 @@ class CrossoverSolution:
     error_rms_db: float
     success: bool
     message: str
+    highpass_order: int | None = None
+    lowpass_order: int | None = None
 
 
 def _validate_design(sample_rate: int, frequency_hz: float, q: float) -> None:
@@ -68,13 +72,16 @@ def design_biquad(
     frequency_hz: float,
     q: float = 1 / np.sqrt(2),
     gain_db: float = 0.0,
+    slope: float = 1.0,
 ) -> Biquad:
-    """Design an RBJ cookbook lowpass, highpass or peaking-EQ biquad."""
+    """Design RBJ low/high-pass, peaking, shelf or all-pass biquads."""
     _validate_design(sample_rate, frequency_hz, q)
-    if kind not in ("peaking", "lowpass", "highpass"):
+    if kind not in ("peaking", "lowpass", "highpass", "lowshelf", "highshelf", "allpass"):
         raise ValueError(f"Неподдерживаемый тип biquad: {kind}")
     if not np.isfinite(gain_db) or not -24 <= gain_db <= 24:
         raise ValueError("Gain должен находиться в диапазоне от -24 до +24 дБ.")
+    if not np.isfinite(slope) or not 0.1 <= slope <= 2.0:
+        raise ValueError("Shelf slope S должен находиться в диапазоне 0,1…2,0.")
 
     omega = 2.0 * np.pi * frequency_hz / sample_rate
     cosine = np.cos(omega)
@@ -94,7 +101,7 @@ def design_biquad(
         a0 = 1.0 + alpha
         a1 = -2.0 * cosine
         a2 = 1.0 - alpha
-    else:
+    elif kind == "peaking":
         amplitude = 10.0 ** (gain_db / 40.0)
         b0 = 1.0 + alpha * amplitude
         b1 = -2.0 * cosine
@@ -102,10 +109,33 @@ def design_biquad(
         a0 = 1.0 + alpha / amplitude
         a1 = -2.0 * cosine
         a2 = 1.0 - alpha / amplitude
+    elif kind == "allpass":
+        b0, b1, b2 = 1.0 - alpha, -2.0 * cosine, 1.0 + alpha
+        a0, a1, a2 = 1.0 + alpha, -2.0 * cosine, 1.0 - alpha
+    else:
+        amplitude = 10.0 ** (gain_db / 40.0)
+        shelf_alpha = (np.sin(omega) / 2.0) * np.sqrt(
+            (amplitude + 1.0 / amplitude) * (1.0 / slope - 1.0) + 2.0
+        )
+        beta = 2.0 * np.sqrt(amplitude) * shelf_alpha
+        if kind == "lowshelf":
+            b0 = amplitude * ((amplitude + 1.0) - (amplitude - 1.0) * cosine + beta)
+            b1 = 2.0 * amplitude * ((amplitude - 1.0) - (amplitude + 1.0) * cosine)
+            b2 = amplitude * ((amplitude + 1.0) - (amplitude - 1.0) * cosine - beta)
+            a0 = (amplitude + 1.0) + (amplitude - 1.0) * cosine + beta
+            a1 = -2.0 * ((amplitude - 1.0) + (amplitude + 1.0) * cosine)
+            a2 = (amplitude + 1.0) + (amplitude - 1.0) * cosine - beta
+        else:
+            b0 = amplitude * ((amplitude + 1.0) + (amplitude - 1.0) * cosine + beta)
+            b1 = -2.0 * amplitude * ((amplitude - 1.0) + (amplitude + 1.0) * cosine)
+            b2 = amplitude * ((amplitude + 1.0) + (amplitude - 1.0) * cosine - beta)
+            a0 = (amplitude + 1.0) - (amplitude - 1.0) * cosine + beta
+            a1 = 2.0 * ((amplitude - 1.0) - (amplitude + 1.0) * cosine)
+            a2 = (amplitude + 1.0) - (amplitude - 1.0) * cosine - beta
 
     return Biquad(
         float(b0), float(b1), float(b2), float(a0), float(a1), float(a2),
-        kind, float(frequency_hz), float(q), float(gain_db),
+        kind, float(frequency_hz), float(q), float(gain_db), float(slope),
     )
 
 
@@ -116,7 +146,7 @@ def quantize_a10d_biquad(section: Biquad, sample_rate: int) -> Biquad:
     q = float(np.clip(np.rint(section.q * 100.0) / 100.0, 0.30, 15.0))
     return design_biquad(
         section.kind, sample_rate,
-        frequency, q, gain
+        frequency, q, gain, section.slope
     )
 
 
@@ -146,6 +176,24 @@ def cascade_response(
     return response
 
 
+
+def phase_rotation_response(frequencies_hz: np.ndarray, rotation_deg: float) -> np.ndarray:
+    """Return the A10D channel phase-rotation control as a complex response.
+
+    The user-confirmed hardware range is 0…360 degrees in 6-degree steps.
+    It is not a delay (frequency-proportional phase) or polarity inversion.
+    """
+    frequencies = np.asarray(frequencies_hz, dtype=float)
+    if np.any(~np.isfinite(frequencies)) or np.any(frequencies < 0):
+        raise ValueError("Частоты должны быть конечными и неотрицательными.")
+    angle = float(rotation_deg)
+    if not np.isfinite(angle) or not 0.0 <= angle <= 360.0:
+        raise ValueError("Phase Rotation должен быть в диапазоне 0…360°.")
+    if not np.isclose(angle / 6.0, round(angle / 6.0), atol=1e-8):
+        raise ValueError("Phase Rotation задаётся с шагом 6°.")
+    return np.full(frequencies.shape, np.exp(1j * np.deg2rad(angle)), dtype=np.complex128)
+
+
 def acoustic_crossover_target(
     frequencies_hz: np.ndarray,
     frequency_hz: float,
@@ -168,24 +216,59 @@ def acoustic_crossover_target(
     ratio = np.maximum(frequencies / frequency_hz, 1e-30)
     family_key = family.strip().lower().replace("-", "").replace(" ", "")
     if family_key in ("linkwitzriley", "lr"):
-        # Linkwitz-Riley Nth order is N/2 cascaded second-order
-        # Butterworth sections. Each section has |H|=1/sqrt(1+r^4).
-        # Therefore the cascade magnitude is (1+r^4)^(-N/4).
-        denominator = (1.0 + ratio ** 4) ** (order / 4.0)
+        # Canonical LR magnitude targets: LR2 is a second-order Butterworth;
+        # LR4 is two second-order Butterworth sections; LR6 is two third-order
+        # Butterworth sections; LR8 is two fourth-order Butterworth sections.
+        exponent = {2: 4, 4: 4, 6: 6, 8: 8}[order]
+        power = {2: 0.5, 4: 1.0, 6: 1.0, 8: 1.0}[order]
+        denominator = (1.0 + ratio ** exponent) ** power
         if alignment == "lowpass":
             magnitude = 1.0 / denominator
         else:
             magnitude = ratio ** order / denominator
+    elif family_key == "bessel":
+        # SciPy's magnitude-normalized Bessel prototype is -3 dB at ratio=1.
+        _zeros, poles, gain = besselap(order, norm="mag")
+        evaluation_ratio = ratio if alignment == "lowpass" else 1.0 / ratio
+        polynomial = np.poly(poles)
+        response = gain / np.polyval(polynomial, 1j * evaluation_ratio)
+        magnitude = np.abs(response)
     elif family_key == "butterworth":
         denominator = np.sqrt(1.0 + ratio ** (2 * order))
         magnitude = 1.0 / denominator if alignment == "lowpass" else ratio ** order / denominator
     else:
-        raise ValueError("Пока поддерживаются акустические цели Linkwitz-Riley и Butterworth.")
+        raise ValueError("Поддерживаются акустические цели Linkwitz-Riley, Butterworth и Bessel.")
     if alignment == "lowpass":
         magnitude[frequencies == 0] = 1.0
     else:
         magnitude[frequencies == 0] = 0.0
     return magnitude
+
+
+
+def _linkwitz_riley_section_qs(order: int) -> tuple[float, ...]:
+    """Canonical second-order-section Q values for realizable LR orders."""
+    values = {
+        2: (1.0 / np.sqrt(2.0),),
+        4: (1.0 / np.sqrt(2.0), 1.0 / np.sqrt(2.0)),
+        6: (0.5, 1.0, 1.0),
+        8: (0.541196100146197, 1.306562964876377, 0.541196100146197, 1.306562964876377),
+    }
+    return values[order]
+
+
+
+
+
+def _bessel_section_qs(order: int) -> tuple[float, ...]:
+    """Second-order-section Q values of the magnitude-normalized Bessel prototype."""
+    _zeros, poles, _gain = besselap(order, norm="mag")
+    values = [
+        float(abs(pole) / (-2.0 * pole.real))
+        for pole in poles
+        if pole.imag > 1e-9
+    ]
+    return tuple(sorted(values, reverse=True))
 
 
 def _target_section_count(order: int) -> int:
@@ -250,9 +333,14 @@ def synthesize_acoustic_crossover(
     normalized_measured = measured - float(np.median(measured[reference]))
 
     fit_low, fit_high = fit_band_hz or (float(frequencies[0]), float(frequencies[-1]))
-    # Match the transition locally: one octave below to one octave above Fc.
-    local_low = max(10.0, acoustic_frequency_hz / 2.0, float(fit_low))
-    local_high = min(sample_rate * 0.45, acoustic_frequency_hz * 2.0, float(fit_high))
+    # Fit one octave of the actual transition slope, not two octaves and
+    # never the full AutoEQ band. For HPF this is Fc/2..Fc; for LPF Fc..2Fc.
+    if alignment == "highpass":
+        local_low = max(10.0, acoustic_frequency_hz / 2.0, float(fit_low))
+        local_high = min(sample_rate * 0.45, acoustic_frequency_hz, float(fit_high))
+    else:
+        local_low = max(10.0, acoustic_frequency_hz, float(fit_low))
+        local_high = min(sample_rate * 0.45, acoustic_frequency_hz * 2.0, float(fit_high))
     fit_mask = (frequencies >= local_low) & (frequencies <= local_high)
     fit_f = frequencies[fit_mask]
     fit_measured = normalized_measured[fit_mask]
@@ -276,40 +364,60 @@ def synthesize_acoustic_crossover(
         return tuple(result)
 
     family_key = family.strip().lower().replace("-", "").replace(" ", "")
-    if family_key in ("linkwitzriley", "lr"):
-        # A Linkwitz-Riley crossover is a defined filter, not an arbitrary
-        # collection of independently optimized biquads. Each second-order
-        # Butterworth section has fixed Q=1/sqrt(2), all share one Fc, and the
-        # section count is dictated by the requested acoustic order.
-        section_count = _target_section_count(acoustic_order)
-        fixed_q = 1.0 / np.sqrt(2.0)
-
-        def build_lr(parameters: np.ndarray) -> tuple[Biquad, ...]:
-            fc = float(np.exp(parameters[0]))
-            return tuple(
-                design_biquad(digital_kind, sample_rate, fc, fixed_q)
-                for _ in range(section_count)
-            )
-
-        def residual_lr(parameters: np.ndarray) -> np.ndarray:
-            response = cascade_response(build_lr(parameters), fit_f, sample_rate)
-            predicted = fit_measured + 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
-            return (predicted - fit_target) * weights
-
-        result = least_squares(
-            residual_lr,
-            np.asarray([np.log(acoustic_frequency_hz)]),
-            bounds=(
-                np.asarray([np.log(max(10.0, acoustic_frequency_hz / 4.0))]),
-                np.asarray([np.log(min(sample_rate * 0.45, acoustic_frequency_hz * 4.0))]),
-            ),
-            method="trf", max_nfev=1200, ftol=1e-10, xtol=1e-10, gtol=1e-10,
+    if family_key in ("linkwitzriley", "lr", "bessel"):
+        # The acoustic target has a canonical prototype topology. The digital
+        # correction may use only the subset of canonical sections needed after
+        # accounting for the driver's natural acoustic roll-off.
+        from itertools import combinations
+        q_values = (
+            _bessel_section_qs(acoustic_order)
+            if family_key == "bessel"
+            else _linkwitz_riley_section_qs(acoustic_order)
         )
-        filters = build_lr(result.x)
-        fit_success = bool(result.success)
+        candidates = []
+        fc_lower = np.log(max(10.0, acoustic_frequency_hz / 4.0))
+        fc_upper = np.log(min(sample_rate * 0.45, acoustic_frequency_hz * 4.0))
+
+        for count in range(len(q_values) + 1):
+            for selected_q in combinations(q_values, count):
+                def build_lr(parameters: np.ndarray) -> tuple[Biquad, ...]:
+                    fc = float(np.exp(parameters[0]))
+                    return tuple(
+                        design_biquad(digital_kind, sample_rate, fc, q)
+                        for q in selected_q
+                    )
+
+                def residual_lr(parameters: np.ndarray) -> np.ndarray:
+                    response = cascade_response(build_lr(parameters), fit_f, sample_rate)
+                    predicted = fit_measured + 20.0 * np.log10(np.maximum(np.abs(response), 1e-12))
+                    return (predicted - fit_target) * weights
+
+                if selected_q:
+                    result = least_squares(
+                        residual_lr,
+                        np.asarray([np.log(acoustic_frequency_hz)]),
+                        bounds=(np.asarray([fc_lower]), np.asarray([fc_upper])),
+                        method="trf", max_nfev=800,
+                        ftol=1e-9, xtol=1e-9, gtol=1e-9,
+                    )
+                    candidate_filters = build_lr(result.x)
+                    success = bool(result.success)
+                    message = str(result.message)
+                else:
+                    candidate_filters = tuple()
+                    residual = (fit_measured - fit_target) * weights
+                    success = True
+                    message = "Natural acoustic response already matches the target."
+                residual = residual_lr(result.x) if selected_q else (fit_measured - fit_target) * weights
+                rms = float(np.sqrt(np.mean(residual ** 2)))
+                candidates.append((rms + 0.03 * count, rms, candidate_filters, success, message, selected_q))
+
+        _score, _rms, filters, fit_success, fit_message, selected_q = min(
+            candidates, key=lambda item: item[0]
+        )
         fit_message = (
-            f"Linkwitz-Riley: {section_count} fixed-Q biquad section(s), "
-            f"Q={fixed_q:.6f}; shared Fc optimized locally. {result.message}"
+            f"{family} target; digital correction uses canonical Q "
+            f"{tuple(round(q, 6) for q in selected_q)} with a shared Fc. {fit_message}"
         )
     else:
         # Butterworth sections use their established pole Q values; retain
@@ -365,6 +473,8 @@ def synthesize_acoustic_crossover(
         error_rms_db=rms,
         success=fit_success,
         message=fit_message,
+        highpass_order=acoustic_order if alignment == "highpass" else None,
+        lowpass_order=acoustic_order if alignment == "lowpass" else None,
     )
 
 
@@ -430,11 +540,11 @@ def synthesize_acoustic_bandpass(
     normalized_measured = measured - float(np.median(measured[reference]))
 
     fit_low, fit_high = fit_band_hz or (float(frequencies[0]), float(frequencies[-1]))
-    # Fit only the local transition windows around HPF and LPF, not the whole
-    # loudspeaker response. Keep the two edge regions independent.
+    # Each edge receives exactly one octave of fitting data on its slope side.
+    # The broad EQ range is only a hard availability boundary, not the fit window.
     hp_low = max(10.0, highpass_frequency_hz / 2.0, float(fit_low))
-    hp_high = min(sample_rate * 0.45, highpass_frequency_hz * 2.0, float(fit_high))
-    lp_low = max(10.0, lowpass_frequency_hz / 2.0, float(fit_low))
+    hp_high = min(sample_rate * 0.45, highpass_frequency_hz, float(fit_high))
+    lp_low = max(10.0, lowpass_frequency_hz, float(fit_low))
     lp_high = min(sample_rate * 0.45, lowpass_frequency_hz * 2.0, float(fit_high))
     fit_mask = ((frequencies >= hp_low) & (frequencies <= hp_high)) | ((frequencies >= lp_low) & (frequencies <= lp_high))
     fit_f = frequencies[fit_mask]
@@ -463,20 +573,22 @@ def synthesize_acoustic_bandpass(
         return tuple(result)
 
     family_key = family.strip().lower().replace("-", "").replace(" ", "")
-    if family_key in ("linkwitzriley", "lr"):
-        # Keep each requested edge as one logical LR filter. Internally it is
-        # implemented by the exact number of fixed-Q Butterworth biquads.
-        hp_count = max_hp_sections
-        lp_count = max_lp_sections
-        fixed_q = 1.0 / np.sqrt(2.0)
+    if family_key in ("linkwitzriley", "lr", "bessel"):
+        # Keep each requested edge as one logical filter with canonical
+        # prototype section Q values and a shared cutoff per edge.
+        q_builder = _bessel_section_qs if family_key == "bessel" else _linkwitz_riley_section_qs
+        hp_q_values = q_builder(highpass_order)
+        lp_q_values = q_builder(lowpass_order)
+        hp_count = len(hp_q_values)
+        lp_count = len(lp_q_values)
 
         def build_lr(parameters: np.ndarray) -> tuple[Biquad, ...]:
             hp_fc, lp_fc = np.exp(parameters)
             return tuple(
-                [design_biquad("highpass", sample_rate, float(hp_fc), fixed_q)
-                 for _ in range(hp_count)]
-                + [design_biquad("lowpass", sample_rate, float(lp_fc), fixed_q)
-                   for _ in range(lp_count)]
+                [design_biquad("highpass", sample_rate, float(hp_fc), q)
+                 for q in hp_q_values]
+                + [design_biquad("lowpass", sample_rate, float(lp_fc), q)
+                   for q in lp_q_values]
             )
 
         def residual_lr(parameters: np.ndarray) -> np.ndarray:
@@ -498,8 +610,9 @@ def synthesize_acoustic_bandpass(
         filters = build_lr(result.x)
         fit_success = bool(result.success)
         fit_message = (
-            f"Linkwitz-Riley: HPF {hp_count} and LPF {lp_count} fixed-Q section(s), "
-            f"Q={fixed_q:.6f}; each edge has one shared Fc. {result.message}"
+            f"{family} canonical sections: HPF Q={tuple(round(q, 6) for q in hp_q_values)}, "
+            f"LPF Q={tuple(round(q, 6) for q in lp_q_values)}; each edge has one shared Fc. "
+            f"{result.message}"
         )
     else:
         candidates = []
@@ -559,4 +672,136 @@ def synthesize_acoustic_bandpass(
         error_rms_db=rms,
         success=fit_success,
         message=fit_message,
+        highpass_order=highpass_order,
+        lowpass_order=lowpass_order,
+    )
+
+
+def auto_select_acoustic_crossover(
+    frequencies_hz: np.ndarray,
+    measured_response_db: np.ndarray,
+    sample_rate: int,
+    *,
+    hpf_enabled: bool,
+    hpf_frequency_hint_hz: float = 400.0,
+    lpf_enabled: bool = False,
+    lpf_frequency_hint_hz: float = 18000.0,
+    fit_band_hz: tuple[float, float] | None = None,
+    reference_band_hz: tuple[float, float] | None = None,
+) -> CrossoverSolution:
+    """Search supported crossover families, slopes and cutoff frequencies.
+
+    The supplied frequencies are search anchors, not locked filter values.
+    Each candidate's cutoff is optimized by the synthesis routine using only
+    the one-octave transition window. Candidate complexity is penalized
+    slightly so an unnecessarily steep/multi-section solution does not win
+    on a negligible RMS improvement. Only supported, realizable families are
+    considered; phase and multi-way summation are outside this magnitude-only
+    routine.
+    """
+    if not hpf_enabled and not lpf_enabled:
+        raise ValueError("Автоматический подбор невозможен: HPF и LPF выключены.")
+    families = ("Linkwitz-Riley", "Butterworth", "Bessel")
+    orders = (2, 4, 6, 8)
+    candidates: list[tuple[float, CrossoverSolution, int, int, float, float]] = []
+    failures: list[str] = []
+
+    def add_candidate(family: str, hp_order: int, lp_order: int):
+        try:
+            if hpf_enabled and lpf_enabled:
+                solution = synthesize_acoustic_bandpass(
+                    frequencies_hz, measured_response_db, sample_rate,
+                    float(hpf_frequency_hint_hz), hp_order,
+                    float(lpf_frequency_hint_hz), lp_order,
+                    family=family, fit_band_hz=fit_band_hz,
+                    reference_band_hz=reference_band_hz,
+                )
+            else:
+                alignment = "highpass" if hpf_enabled else "lowpass"
+                order = hp_order if hpf_enabled else lp_order
+                hint = hpf_frequency_hint_hz if hpf_enabled else lpf_frequency_hint_hz
+                solution = synthesize_acoustic_crossover(
+                    frequencies_hz, measured_response_db, sample_rate,
+                    float(hint), order, alignment, family=family,
+                    fit_band_hz=fit_band_hz,
+                    reference_band_hz=reference_band_hz,
+                )
+            if not solution.success or not np.isfinite(solution.error_rms_db):
+                failures.append(f"{family}/{hp_order}/{lp_order}: расчёт не сошёлся")
+                return
+            hp_sections = sum(section.kind == "highpass" for section in solution.filters)
+            lp_sections = sum(section.kind == "lowpass" for section in solution.filters)
+            section_count = hp_sections + lp_sections
+            # A modest regularizer prefers the simpler solution when fit quality
+            # is effectively identical; it cannot outweigh a meaningful RMS gain.
+            score = float(solution.error_rms_db + 0.035 * section_count)
+            hp_fc = float(np.mean([s.frequency_hz for s in solution.filters if s.kind == "highpass"])) if hp_sections else 0.0
+            lp_fc = float(np.mean([s.frequency_hz for s in solution.filters if s.kind == "lowpass"])) if lp_sections else 0.0
+            candidates.append((score, solution, hp_order, lp_order, hp_fc, lp_fc))
+        except (ValueError, RuntimeError, FloatingPointError) as exc:
+            failures.append(f"{family}/{hp_order}/{lp_order}: {exc}")
+
+    for family in families:
+        hp_orders = orders if hpf_enabled else (0,)
+        lp_orders = orders if lpf_enabled else (0,)
+        for hp_order in hp_orders:
+            for lp_order in lp_orders:
+                # The current RBJ implementation represents all even-order
+                # sections. LR is retained for conventional 12/24/36/48 dB
+                # targets; the final response validation below rejects poor fits.
+                add_candidate(family, hp_order or 2, lp_order or 2)
+
+    if not candidates:
+        detail = "; ".join(failures[:4])
+        raise RuntimeError("Не найден реализуемый вариант кроссовера. " + detail)
+
+    candidates.sort(key=lambda item: item[0])
+    _score, best, hp_order, lp_order, hp_fc, lp_fc = candidates[0]
+    # Do not silently bless a poor approximation. A high RMS error means the
+    # measured driver cannot be brought to the requested target by this design.
+    if best.error_rms_db > 3.0:
+        return CrossoverSolution(
+            alignment=best.alignment,
+            acoustic_family=best.acoustic_family,
+            acoustic_order=best.acoustic_order,
+            acoustic_frequency_hz=best.acoustic_frequency_hz,
+            filters=best.filters,
+            frequencies_hz=best.frequencies_hz,
+            target_db=best.target_db,
+            predicted_db=best.predicted_db,
+            error_rms_db=best.error_rms_db,
+            success=False,
+            message=(
+                f"Лучший вариант {best.acoustic_family}, HPF {hp_order or '—'} / "
+                f"LPF {lp_order or '—'} имеет ошибку {best.error_rms_db:.2f} dB "
+                "на локальной октаве. Это выше допустимого порога 3 dB; "
+                "автоматически принимать фильтр нельзя."
+            ),
+            highpass_order=best.highpass_order,
+            lowpass_order=best.lowpass_order,
+        )
+    family_summary = best.acoustic_family
+    if hpf_enabled and lpf_enabled:
+        summary = (
+            f"Автоподбор: {family_summary}; HPF {hp_order * 6} dB/oct @ {hp_fc:.0f} Hz; "
+            f"LPF {lp_order * 6} dB/oct @ {lp_fc:.0f} Hz."
+        )
+    elif hpf_enabled:
+        summary = f"Автоподбор: {family_summary}; HPF {hp_order * 6} dB/oct @ {hp_fc:.0f} Hz."
+    else:
+        summary = f"Автоподбор: {family_summary}; LPF {lp_order * 6} dB/oct @ {lp_fc:.0f} Hz."
+    return CrossoverSolution(
+        alignment=best.alignment,
+        acoustic_family=best.acoustic_family,
+        acoustic_order=best.acoustic_order,
+        acoustic_frequency_hz=best.acoustic_frequency_hz,
+        filters=best.filters,
+        frequencies_hz=best.frequencies_hz,
+        target_db=best.target_db,
+        predicted_db=best.predicted_db,
+        error_rms_db=best.error_rms_db,
+        success=True,
+        message=summary + f" Локальная ошибка RMS: {best.error_rms_db:.2f} dB.",
+        highpass_order=best.highpass_order,
+        lowpass_order=best.lowpass_order,
     )
