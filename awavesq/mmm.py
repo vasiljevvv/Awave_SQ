@@ -121,9 +121,9 @@ def analyze_mmm_recording(
             )
         )
     config = MmmAnalysisConfig(
-        sample_rate_hz=int(sample_rate),
-        segment_length_samples=int(segment_length),
-        hop_length_samples=int(hop_length),
+        sample_rate_hz=sample_rate,
+        segment_length_samples=segment_length,
+        hop_length_samples=hop_length,
         reference_band_hz=tuple(map(float, reference_band_hz)),
         calibration_points=calibration_points,
     )
