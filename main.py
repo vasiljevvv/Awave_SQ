@@ -28,6 +28,7 @@ from awavesq.speaker_workflow import SpeakerWorkflowState, default_crossover_set
 from awavesq.level_matching import calculate_level_match, calculate_common_level_matches
 from awavesq.validation import compare_post_eq_response, reoptimize_from_validation
 from awavesq.dsp_copy_assistant import DspPasteWorker
+from awavesq.dsp_transfer import build_dsp_transfer_package, export_dsp_transfer_package, format_peq_tsv
 from awavesq.sweep import build_sweep_stimulus, capture_sweep, analyze_sweep_recording
 from awavesq.target_profiles import (
     recommend_target_level as calculate_target_level, target_profile_payload,
@@ -1760,8 +1761,120 @@ class Window(QMainWindow):
         transfer_layout.addWidget(self.dsp_transfer_status)
         pl.addWidget(transfer)
 
+        independent_export = QGroupBox("Независимый экспорт параметров в штатное ПО Awave")
+        export_layout = QVBoxLayout(independent_export)
+        export_layout.addWidget(QLabel(
+            "Этот пакет не зависит от декодирования UserPreset.aec. Он сохраняет параметры "
+            "по каждому каналу отдельно: HPF/LPF, 31 PEQ, Gain, preamp, Delay, polarity и routing. "
+            "TSV можно вставить целой таблицей, если штатный редактор поддерживает пакетную вставку; "
+            "иначе используйте последовательный перенос PEQ выше."
+        ))
+        export_form = QFormLayout()
+        self.dsp_input_channel_edit = QLineEdit()
+        self.dsp_input_channel_edit.setPlaceholderText("Укажите фактический вход DSP")
+        self.dsp_output_channel_edit = QLineEdit()
+        self.dsp_output_channel_edit.setPlaceholderText("Укажите фактический выход DSP")
+        self.dsp_delay_ms = QDoubleSpinBox()
+        self.dsp_delay_ms.setRange(0.0, 15.0)
+        self.dsp_delay_ms.setDecimals(3)
+        self.dsp_delay_ms.setSingleStep(0.025)
+        self.dsp_delay_ms.setSuffix(" ms")
+        self.dsp_polarity_check = QCheckBox("Инвертировать полярность канала")
+        export_form.addRow("DSP input", self.dsp_input_channel_edit)
+        export_form.addRow("DSP output", self.dsp_output_channel_edit)
+        export_form.addRow("Delay", self.dsp_delay_ms)
+        export_form.addRow("Polarity", self.dsp_polarity_check)
+        export_layout.addLayout(export_form)
+        self.dsp_save_channel_button = QPushButton("Сохранить параметры текущего канала")
+        self.dsp_save_channel_button.clicked.connect(self.save_dsp_channel_settings)
+        export_layout.addWidget(self.dsp_save_channel_button)
+        export_buttons = QHBoxLayout()
+        self.dsp_export_package_button = QPushButton("Экспортировать все каналы")
+        self.dsp_export_package_button.setProperty("role", "primary")
+        self.dsp_export_package_button.clicked.connect(self.export_dsp_transfer)
+        self.dsp_copy_peq_tsv_button = QPushButton("Копировать PEQ TSV — 31 полоса")
+        self.dsp_copy_peq_tsv_button.clicked.connect(self.copy_current_peq_tsv)
+        export_buttons.addWidget(self.dsp_export_package_button)
+        export_buttons.addWidget(self.dsp_copy_peq_tsv_button)
+        export_layout.addLayout(export_buttons)
+        self.dsp_package_status = QLabel(
+            "Маршрутизацию и задержку нужно указать по фактической конфигурации DSP. "
+            "Неизвестные каналы автоматически не назначаются."
+        )
+        self.dsp_package_status.setWordWrap(True)
+        export_layout.addWidget(self.dsp_package_status)
+        pl.addWidget(independent_export)
+
         self.addtab("06 AutoEQ и PEQ", p)
 
+
+    def save_dsp_channel_settings(self):
+        if not self.selected_speaker_id:
+            QMessageBox.warning(self, "Динамик не выбран", "Выберите динамик на схеме автомобиля.")
+            return
+        state = self.speaker_workflows.get(self.selected_speaker_id)
+        if state is None:
+            QMessageBox.warning(self, "Нет состояния динамика", "Сначала создайте состояние выбранного динамика.")
+            return
+        state.dsp_input_channel = self.dsp_input_channel_edit.text().strip()
+        state.dsp_output_channel = self.dsp_output_channel_edit.text().strip()
+        state.geometric_delay_ms = float(self.dsp_delay_ms.value())
+        state.polarity_inverted = self.dsp_polarity_check.isChecked()
+        state.transfer_status = {
+            "routing": "configured" if state.dsp_input_channel and state.dsp_output_channel else "missing",
+            "delay": "entered" if state.geometric_delay_ms > 0 else "not_set",
+            "polarity": "user_confirmed",
+            "crossover": "calculated" if state.digital_crossover else "not_calculated",
+            "peq": "calculated" if state.peq else "not_calculated",
+            "gain": "measured" if state.measured_spl_db is not None else "not_measured",
+        }
+        self._persist_speaker_workflows()
+        self.dsp_package_status.setText(
+            f"Параметры канала «{state.display_name}» сохранены. "
+            f"Routing: {state.dsp_input_channel or 'не задан'} → "
+            f"{state.dsp_output_channel or 'не задан'}; Delay {state.geometric_delay_ms:.3f} ms."
+        )
+
+    def export_dsp_transfer(self):
+        if not self.project_data:
+            QMessageBox.warning(self, "Нет проекта", "Сначала создайте или откройте проект.")
+            return
+        self.save_dsp_channel_settings()
+        try:
+            package = build_dsp_transfer_package(self.speaker_workflows)
+            export_dir = Path(self.project_data["project_dir"]) / "Exports" / "Awave_DSP_Transfer"
+            files = export_dsp_transfer_package(package, export_dir)
+            self.dsp_package_status.setText(
+                f"Экспортировано каналов: {package['channel_count']}. "
+                f"JSON, CSV, TSV и HTML сохранены в {export_dir}."
+            )
+            self.statusBar().showMessage("Пакет параметров для штатного ПО Awave сохранён.")
+            QMessageBox.information(
+                self, "Экспорт завершён",
+                "Созданы файлы независимого пакета переноса:\n"
+                + "\n".join(str(path) for path in files.values())
+            )
+        except Exception as exc:
+            QMessageBox.critical(self, "Ошибка экспорта DSP", str(exc))
+
+    def copy_current_peq_tsv(self):
+        filters = []
+        if self.eq_solution is not None:
+            filters = [
+                {"frequency_hz": item.frequency_hz, "gain_db": item.gain_db, "q": item.q}
+                for item in self.eq_solution.filters
+            ]
+        elif self.selected_speaker_id in self.speaker_workflows:
+            filters = self.speaker_workflows[self.selected_speaker_id].peq
+        try:
+            text = format_peq_tsv(filters, 31)
+            QApplication.clipboard().setText(text)
+            self.dsp_package_status.setText(
+                "Таблица PEQ из 31 строки скопирована в буфер обмена. "
+                "Если штатный редактор не принимает вставку таблицей, используйте последовательный перенос."
+            )
+        except Exception as exc:
+            QMessageBox.warning(self, "Не удалось скопировать PEQ", str(exc))
 
     def start_dsp_transfer(self):
         if self.eq_solution is None or not getattr(self.eq_solution, "filters", None):
