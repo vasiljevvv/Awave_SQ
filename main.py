@@ -1858,7 +1858,7 @@ class Window(QMainWindow):
             files = export_dsp_transfer_package(package, export_dir)
             self.dsp_package_status.setText(
                 f"Экспортировано каналов: {package['channel_count']}. "
-                f"JSON, CSV, TSV и HTML сохранены в {export_dir}."
+                f"JSON, CSV, TSV, XLSX, HTML и PDF сохранены в {export_dir}."
             )
             self.statusBar().showMessage("Пакет параметров для штатного ПО Awave сохранён.")
             QMessageBox.information(
