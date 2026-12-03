@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from awavesq.dsp_transfer import (
-    build_dsp_transfer_package, export_dsp_transfer_package, format_peq_tsv,
+    build_dsp_transfer_package, export_dsp_transfer_package, format_peq_tsv, format_package_tsv,
 )
 from awavesq.speaker_workflow import SpeakerWorkflowState
 
@@ -75,3 +75,22 @@ def test_transfer_package_rejects_non_quantized_phase_rotation():
     state.phase_rotation_deg = 125
     with pytest.raises(ValueError, match="шагом 6"):
         build_dsp_transfer_package({"wide_r": state})
+
+
+def test_package_tsv_uses_real_tab_delimiters_for_acoustic_crossover_rows():
+    state = SpeakerWorkflowState("sub", "Сабвуфер")
+    state.acoustic_crossover = {
+        "hpf_enabled": True,
+        "hpf_frequency_hz": 25,
+        "hpf_order": 4,
+        "lpf_enabled": False,
+        "family": "Linkwitz-Riley",
+    }
+    package = build_dsp_transfer_package({"sub": state})
+    rows = [
+        line for line in format_package_tsv(package).splitlines()
+        if "Acoustic crossover" in line
+    ]
+    assert len(rows) == 5
+    assert all(len(line.split("\\t")) == 9 for line in rows)
+    assert all("\\\\t" not in line for line in rows)
