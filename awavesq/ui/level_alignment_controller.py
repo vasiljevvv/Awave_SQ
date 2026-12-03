@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from awavesq.application.dsp_service import dsp_calculations
-from awavesq.speaker_workflow import SpeakerWorkflowState
+from awavesq.domain.speaker_workflow import SpeakerWorkflowState
 
 
 class LevelAlignmentControllerMixin:

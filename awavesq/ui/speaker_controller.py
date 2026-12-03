@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
 )
 
 from awavesq.car_map import CarSpeakerMap
-from awavesq.speaker_workflow import SpeakerWorkflowState, default_crossover_settings
+from awavesq.domain.speaker_workflow import SpeakerWorkflowState, default_crossover_settings
 
 
 class SpeakerControllerMixin:

@@ -17,7 +17,7 @@ from awavesq.application.measurement_service import measurement_service
 from awavesq.calibration import load_calibration
 from awavesq.paths import user_data_dir
 from awavesq.application.project_service import project_service
-from awavesq.speaker_workflow import SpeakerWorkflowState
+from awavesq.domain.speaker_workflow import SpeakerWorkflowState
 
 
 class ProjectControllerMixin:
