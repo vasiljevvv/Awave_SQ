@@ -1516,7 +1516,7 @@ class Window(QMainWindow):
             if validation_mode:
                 self.validation_status.setText(
                     "Контрольный MMM не принят: аудиопоток сообщил предупреждения. "
-                    "Повторите измерение после проверки маршрутизации и USB-аудио.\\n"
+                    "Повторите измерение после проверки маршрутизации и USB-аудио.\n"
                     + warning_text
                 )
                 self.validation_measure_button.setEnabled(True)
@@ -1524,7 +1524,7 @@ class Window(QMainWindow):
             else:
                 self.mmm_status.setText(
                     "Запись сохранена для диагностики, но не принята как измерение АЧХ: "
-                    "аудиопоток сообщил предупреждения. Повторите MMM после проверки USB-аудио.\\n"
+                    "аудиопоток сообщил предупреждения. Повторите MMM после проверки USB-аудио.\n"
                     + warning_text
                 )
             self.mmm_export.setEnabled(True)
