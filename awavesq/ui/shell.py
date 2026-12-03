@@ -1,6 +1,6 @@
 """Modern dark application shell. Workflow logic remains in the application window."""
 
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy,
     QSplitter, QTabWidget, QVBoxLayout, QWidget, QStatusBar,
@@ -53,14 +53,14 @@ def build_main_shell(window) -> None:
     side_layout.addLayout(brand_row)
 
     side_layout.addSpacing(9)
-    side_layout.addWidget(_label("WORKSPACE", "eyebrow"))
+    side_layout.addWidget(_label("РАЗДЕЛЫ", "eyebrow"))
     window.nav_layout = QVBoxLayout()
     window.nav_layout.setContentsMargins(0, 2, 0, 0)
     window.nav_layout.setSpacing(4)
     side_layout.addLayout(window.nav_layout)
 
     side_layout.addSpacing(8)
-    side_layout.addWidget(_label("SMART ASSISTANT", "eyebrow"))
+    side_layout.addWidget(_label("ПОМОЩНИК", "eyebrow"))
     assistant = QFrame()
     assistant.setObjectName("workspaceCard")
     assistant_layout = QVBoxLayout(assistant)
@@ -81,12 +81,12 @@ def build_main_shell(window) -> None:
     project_layout = QVBoxLayout(project_card)
     project_layout.setContentsMargins(10, 10, 10, 10)
     project_layout.setSpacing(5)
-    project_layout.addWidget(_label("ACTIVE PROJECT", "eyebrow"))
+    project_layout.addWidget(_label("ТЕКУЩИЙ ПРОЕКТ", "eyebrow"))
     window.project_brief = _label("Проект не выбран", "muted")
     window.project_brief.setWordWrap(True)
     project_layout.addWidget(window.project_brief)
     side_layout.addWidget(project_card)
-    side_layout.addWidget(_label("AWAVESQ  •  0.9.2", "muted"))
+    side_layout.addWidget(_label("AWAVESQ  •  ВЕРСИЯ 0.9.2", "muted"))
 
     side_scroll = QScrollArea()
     side_scroll.setWidgetResizable(True)
@@ -109,7 +109,7 @@ def build_main_shell(window) -> None:
     top_layout.setContentsMargins(16, 11, 16, 11)
     title_stack = QVBoxLayout()
     title_stack.setSpacing(2)
-    title_stack.addWidget(_label("CAR AUDIO MEASUREMENT & TUNING", "eyebrow"))
+    title_stack.addWidget(_label("ИЗМЕРЕНИЕ И НАСТРОЙКА АВТОЗВУКА", "eyebrow"))
     title_stack.addWidget(_label("Рабочее пространство", "pageTitle"))
     top_layout.addLayout(title_stack, 1)
     window.header_project = _label("Проект не выбран", "muted")
