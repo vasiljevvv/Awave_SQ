@@ -315,7 +315,15 @@ def analyze_sweep_recording(
     # Start deconvolution 100 ms before the expected sweep arrival. This
     # preserves negative relative arrivals when the measured driver is closer
     # to the microphone than the right-CDT timing-reference speaker.
-    pre_roll_samples = int(round(0.100 * stimulus.sample_rate))
+    guard_samples = (
+        stimulus.sweep_start_sample
+        - stimulus.marker_start_sample
+        - stimulus.reference_marker.size
+    )
+    pre_roll_samples = min(
+        int(round(0.100 * stimulus.sample_rate)),
+        max(1, guard_samples // 2),
+    )
     sweep_start = corrected_first + (
         stimulus.sweep_start_sample - stimulus.marker_start_sample
     ) - pre_roll_samples
