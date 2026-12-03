@@ -7,8 +7,8 @@ from typing import Mapping
 import numpy as np
 from scipy.io import wavfile
 
-from ..core.mmm_analysis import MmmAnalysisResult
-from ..core.mmm_ports import MmmCapturedAudio
+from ...core.mmm_analysis import MmmAnalysisResult
+from ...core.mmm_ports import MmmCapturedAudio
 
 
 class CsvWavMmmRepository:
