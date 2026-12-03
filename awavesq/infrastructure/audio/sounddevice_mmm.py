@@ -6,6 +6,7 @@ the numerical analysis core.
 from __future__ import annotations
 
 import threading
+import time
 import numpy as np
 import sounddevice as sd
 
@@ -116,6 +117,8 @@ class SoundDeviceMmmCaptureAdapter:
                 outdata[max(0, required_samples - (completed - frames)):, 0] = 0
                 raise sd.CallbackStop
 
+        capture_timeout = max(10.0, 3.0 * required_samples / sample_rate + 5.0)
+        deadline = time.monotonic() + capture_timeout
         with sd.Stream(
             device=(input_device, output_device),
             samplerate=sample_rate,
@@ -123,16 +126,23 @@ class SoundDeviceMmmCaptureAdapter:
             dtype="float32",
             blocksize=1024,
             callback=callback,
-        ):
-            while True:
+        ) as stream:
+            while stream.active and completed < required_samples:
                 if self._cancel_event is not None and self._cancel_event.is_set():
                     break
-                if completed >= required_samples:
-                    break
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(
+                        f"Дуплексный аудиопоток MMM не завершил запись за {capture_timeout:.1f} с."
+                    )
                 sd.sleep(50)
 
         if self._cancel_event is not None and self._cancel_event.is_set():
             raise InterruptedError("Измерение MMM остановлено пользователем.")
+        if completed < required_samples:
+            raise RuntimeError(
+                f"Аудиопоток MMM остановился преждевременно: получено {completed} "
+                f"из {required_samples} сэмплов."
+            )
         if not captured_in or not captured_out:
             raise RuntimeError("Аудиоустройство не вернуло измерительную запись.")
 
