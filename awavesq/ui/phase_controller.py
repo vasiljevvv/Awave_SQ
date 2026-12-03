@@ -564,7 +564,7 @@ class PhaseControllerMixin:
             )
             self.sweep_worker = SweepWorker(
                 input_device, output.index, sample_rate, stimulus,
-                output_dir, step["speaker_id"], step["name"],
+                output_dir, step["speaker_id"], step["name"], self.measurement_service,
             )
             self.sweep_worker.result_ready.connect(self.on_sweep_result)
             self.sweep_worker.failed.connect(self.on_sweep_failed)

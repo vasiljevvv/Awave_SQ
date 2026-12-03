@@ -10,23 +10,23 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtCore import QThread, Signal
 
-from awavesq.application.measurement_service import measurement_service
 
 
 class MmmWorker(QThread):
     result_ready = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, input_device, output_device, sample_rate, record_samples, averages_count, level_dbfs, calibration, output_dir, normalization_band_hz):
+    def __init__(self, input_device, output_device, sample_rate, record_samples, averages_count, level_dbfs, calibration, output_dir, normalization_band_hz, measurement_service):
         super().__init__()
         import threading
         self.cancel_event = threading.Event()
+        self.measurement_service = measurement_service
         self.args = (input_device, output_device, sample_rate, record_samples, averages_count, level_dbfs,
                      calibration, output_dir, self.cancel_event, normalization_band_hz)
 
     def run(self):
         try:
-            self.result_ready.emit(measurement_service.capture_mmm(*self.args))
+            self.result_ready.emit(self.measurement_service.capture_mmm(*self.args))
         except Exception as exc:
             self.failed.emit(str(exc))
 
@@ -36,10 +36,11 @@ class SweepWorker(QThread):
     failed = Signal(str)
 
     def __init__(self, input_device, output_device, sample_rate, stimulus,
-                 output_directory, speaker_id, step_name):
+                 output_directory, speaker_id, step_name, measurement_service):
         super().__init__()
         import threading
         self.cancel_event = threading.Event()
+        self.measurement_service = measurement_service
         self.input_device = int(input_device)
         self.output_device = int(output_device)
         self.sample_rate = int(sample_rate)
@@ -55,12 +56,12 @@ class SweepWorker(QThread):
         try:
             import json
             self.output_directory.mkdir(parents=True, exist_ok=True)
-            recording, wav_path = measurement_service.capture_sweep(
+            recording, wav_path = self.measurement_service.capture_sweep(
                 self.input_device, self.output_device, self.stimulus,
                 cancel_event=self.cancel_event,
                 output_directory=self.output_directory,
             )
-            analysis = measurement_service.analyze_sweep_recording(recording, self.stimulus)
+            analysis = self.measurement_service.analyze_sweep_recording(recording, self.stimulus)
             frequency_csv = self.output_directory / "frequency_response.csv"
             impulse_csv = self.output_directory / "impulse_response.csv"
             np.savetxt(

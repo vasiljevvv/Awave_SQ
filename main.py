@@ -18,6 +18,7 @@ from matplotlib.figure import Figure
 matplotlib.rcParams["font.family"] = "DejaVu Sans"
 matplotlib.rcParams["axes.unicode_minus"] = False
 
+from awavesq.infrastructure.bootstrap import build_measurement_service
 from awavesq.ui.shell import build_main_shell
 from awavesq.ui.frequency_plot import configure_frequency_plot
 from awavesq.ui.project_controller import ProjectControllerMixin
@@ -32,6 +33,7 @@ from awavesq.ui.validation_controller import ValidationControllerMixin
 class Window(ValidationControllerMixin, EqControllerMixin, MeasurementControllerMixin, PhaseControllerMixin, LevelAlignmentControllerMixin, SpeakerControllerMixin, ProjectControllerMixin, QMainWindow):
     def __init__(self):
         super().__init__()
+        self.measurement_service = build_measurement_service()
         self.setWindowTitle("AwaveSQ — настройка автомобильной аудиосистемы")
         self.resize(1180, 760)
         # ThinkPad T14 and high-DPI Windows layouts: permit a smaller logical
