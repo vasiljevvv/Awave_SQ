@@ -310,9 +310,13 @@ def analyze_sweep_recording(
         markers.first_sample * markers.expected_separation_samples
         / float(markers.observed_separation_samples)
     ))
+    # Start deconvolution 100 ms before the expected sweep arrival. This
+    # preserves negative relative arrivals when the measured driver is closer
+    # to the microphone than the right-CDT timing-reference speaker.
+    pre_roll_samples = int(round(0.100 * stimulus.sample_rate))
     sweep_start = corrected_first + (
         stimulus.sweep_start_sample - stimulus.marker_start_sample
-    )
+    ) - pre_roll_samples
     ir, arrival_samples = deconvolve_sweep(
         corrected, stimulus.sweep, stimulus.inverse_sweep, sweep_start
     )
@@ -321,8 +325,8 @@ def analyze_sweep_recording(
     frequencies = np.fft.rfftfreq(fft_size, 1.0 / stimulus.sample_rate)
     magnitude = 20.0 * np.log10(np.maximum(np.abs(spectrum), 1e-12))
     phase = np.unwrap(np.angle(spectrum))
-    times = np.arange(ir.size, dtype=float) / stimulus.sample_rate
-    arrival_ms = 1000.0 * arrival_samples / stimulus.sample_rate
+    times = (np.arange(ir.size, dtype=float) - pre_roll_samples) / stimulus.sample_rate
+    arrival_ms = 1000.0 * (arrival_samples - pre_roll_samples) / stimulus.sample_rate
     return SweepAnalysis(
         frequencies_hz=frequencies,
         magnitude_db=magnitude,
