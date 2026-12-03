@@ -321,7 +321,7 @@ def _record_sweep_with_system(stimulus, reference_delay, measured_delay, room_ir
 
 def test_sweep_phase_is_independent_of_pre_roll_window_length():
     common = dict(
-        sample_rate=8000, sweep_duration_seconds=0.25,
+        sample_rate=8000, sweep_duration_seconds=1.0,
         start_frequency_hz=100, end_frequency_hz=3000,
         marker_duration_seconds=0.02, marker_start_hz=500,
         marker_end_hz=3000, tail_seconds=0.1, sweep_channel=0,
