@@ -3744,6 +3744,7 @@ class Window(QMainWindow):
             ]
             self.sweep_step_index = incomplete[0] if incomplete else len(self.sweep_steps) - 1
             self.update_sweep_route_preview()
+            self.refresh_sweep_phase_table()
         if hasattr(self, "mmm_export"):
             self.mmm_export.setEnabled(False)
         for axes_name, canvas_name in (
