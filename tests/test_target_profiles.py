@@ -112,3 +112,30 @@ def test_target_coverage_fit_stops_at_minimum_level():
     )
     assert not result.reached
     assert result.offset_db == pytest.approx(-5.0)
+
+
+
+def test_target_coverage_fit_does_not_interpolate_across_internal_gap():
+    from awavesq.target_profiles import fit_target_level_coverage
+
+    low_band = np.geomspace(200, 1000, 100)
+    high_band = np.geomspace(5000, 18000, 100)
+    f = np.concatenate((low_band, high_band))
+    result = fit_target_level_coverage(
+        f, np.zeros_like(f), np.zeros_like(f), 200, 18000, 0.0,
+        required_coverage_percent=85.0,
+    )
+    assert not result.reached
+    assert result.measurement_coverage_percent < 85.0
+    assert result.coverage_percent <= result.measurement_coverage_percent
+
+
+def test_target_coverage_fit_rejects_invalid_gap_threshold():
+    from awavesq.target_profiles import fit_target_level_coverage
+
+    f = np.geomspace(200, 18000, 300)
+    with pytest.raises(ValueError, match="разрыв"):
+        fit_target_level_coverage(
+            f, np.zeros_like(f), np.zeros_like(f), 200, 18000, 0.0,
+            max_gap_octaves=0.0,
+        )
