@@ -7,6 +7,7 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from awavesq.infrastructure.paths import user_data_dir
 
@@ -45,9 +46,7 @@ def storage_directory(
             raise ValueError("Без проекта доступна только папка диагностики.")
         root = user_data_dir().resolve()
     else:
-        root = Path(project_dir).expanduser().resolve()
-        if not project_manifest_path(root).is_file():
-            raise FileNotFoundError("Не найден манифест проекта AwaveSQ.")
+        root, _manifest_path, _manifest = _read_valid_project_manifest(project_dir)
     safe_segments = [safe_folder_name(segment) for segment in segments]
     base = root.joinpath(*area.split("/"))
     target = base.joinpath(*safe_segments).resolve()
@@ -98,36 +97,66 @@ def create_project(name: str, parent_dir: str | Path) -> dict[str, Any]:
         raise
 
 
-def load_project(project_dir: str | Path) -> dict[str, Any]:
-    project_dir = Path(project_dir).expanduser().resolve()
-    manifest_path = project_manifest_path(project_dir)
-    if not manifest_path.is_file():
-        raise ValueError("В выбранной папке нет файла проекта AwaveSQ.")
-    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+def _read_valid_project_manifest(
+    project_dir: str | Path,
+) -> tuple[Path, Path, dict[str, Any]]:
+    """Read and validate a project manifest at every repository boundary."""
+    project = Path(project_dir).expanduser().resolve()
+    if not project.is_dir():
+        raise FileNotFoundError(f"Папка проекта не найдена: {project}")
+    path = project_manifest_path(project)
+    if not path.is_file():
+        raise FileNotFoundError(f"Файл проекта не найден: {path}")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError(f"Манифест проекта повреждён: {path}") from exc
+    if not isinstance(data, dict):
+        raise ValueError("Манифест проекта должен содержать JSON-объект.")
     if data.get("application") != "AwaveSQ" or data.get("project_format_version") != 1:
         raise ValueError("Формат проекта AwaveSQ не поддерживается.")
-    data["project_dir"] = str(project_dir)
-    set_current_project(project_dir)
+    return project, path, data
+
+
+def load_project(project_dir: str | Path) -> dict[str, Any]:
+    project, _manifest_path, data = _read_valid_project_manifest(project_dir)
+    data["project_dir"] = str(project)
+    set_current_project(project)
     return data
 
 
 def write_project_manifest(project_dir: str | Path, manifest: dict[str, Any]) -> Path:
-    project_dir = Path(project_dir)
-    path = project_manifest_path(project_dir)
+    project = Path(project_dir).expanduser().resolve()
+    if not project.is_dir():
+        raise FileNotFoundError(f"Папка проекта не найдена: {project}")
+    if not isinstance(manifest, dict):
+        raise TypeError("Манифест проекта должен быть словарём.")
     payload = dict(manifest)
     payload.pop("project_dir", None)
-    temp = path.with_suffix(path.suffix + ".tmp")
-    temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp.replace(path)
+    if payload.get("application") != "AwaveSQ" or payload.get("project_format_version") != 1:
+        raise ValueError("Нельзя записать манифест неподдерживаемого формата.")
+    path = project_manifest_path(project)
+    temp = path.with_name(f"{path.name}.{uuid4().hex}.tmp")
+    try:
+        serialized = json.dumps(
+            payload, ensure_ascii=False, indent=2, allow_nan=False
+        )
+        temp.write_text(serialized, encoding="utf-8")
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
     return path
 
 
 def add_measurement(project_dir: str | Path, entry: dict[str, Any]) -> Path:
-    project_dir = Path(project_dir)
-    manifest_path = project_manifest_path(project_dir)
-    data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    data.setdefault("measurements", []).append(dict(entry))
-    return write_project_manifest(project_dir, data)
+    if not isinstance(entry, dict):
+        raise TypeError("Запись измерения должна быть словарём.")
+    project, _path, data = _read_valid_project_manifest(project_dir)
+    measurements = data.setdefault("measurements", [])
+    if not isinstance(measurements, list):
+        raise ValueError("Повреждён список measurements проекта.")
+    measurements.append(dict(entry))
+    return write_project_manifest(project, data)
 
 
  
@@ -135,14 +164,13 @@ def update_project_manifest_fields(
     project_dir: str | Path, updates: dict[str, Any]
 ) -> dict[str, Any]:
     """Atomically update selected top-level manifest fields."""
-    project = Path(project_dir).expanduser().resolve()
-    path = project_manifest_path(project)
-    if not path.is_file():
-        raise FileNotFoundError(f"Файл проекта не найден: {path}")
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("application") != "AwaveSQ" or data.get("project_format_version") != 1:
-        raise ValueError("Формат проекта AwaveSQ не поддерживается.")
-    protected = {"application", "project_format_version", "project_name", "folder_name", "created_at"}
+    if not isinstance(updates, dict):
+        raise TypeError("Изменения манифеста должны быть словарём.")
+    project, _path, data = _read_valid_project_manifest(project_dir)
+    protected = {
+        "application", "project_format_version", "project_name",
+        "folder_name", "created_at", "project_dir",
+    }
     invalid = protected.intersection(updates)
     if invalid:
         raise ValueError(f"Нельзя изменять системные поля проекта: {sorted(invalid)}")
@@ -156,19 +184,15 @@ def append_validation_history(
     project_dir: str | Path, speaker_id: str, item: dict[str, Any], limit: int = 50
 ) -> dict[str, Any]:
     """Append one validation record and retain only the newest records per speaker."""
-    if not speaker_id:
+    if not isinstance(speaker_id, str) or not speaker_id.strip():
         raise ValueError("Не указан идентификатор динамика.")
     if not isinstance(item, dict):
         raise TypeError("Запись контроля должна быть словарём.")
-    if limit < 1:
-        raise ValueError("Лимит истории должен быть положительным.")
-    project = Path(project_dir).expanduser().resolve()
-    path = project_manifest_path(project)
-    if not path.is_file():
-        raise FileNotFoundError(f"Файл проекта не найден: {path}")
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("application") != "AwaveSQ" or data.get("project_format_version") != 1:
-        raise ValueError("Формат проекта AwaveSQ не поддерживается.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError("Лимит истории должен быть положительным целым числом.")
+    if item.get("speaker_id", speaker_id) != speaker_id:
+        raise ValueError("Идентификатор динамика в записи контроля не совпадает.")
+    project, _path, data = _read_valid_project_manifest(project_dir)
     history = data.setdefault("validation_history", {})
     if not isinstance(history, dict):
         raise ValueError("Повреждён раздел validation_history проекта.")
@@ -187,17 +211,22 @@ def append_sweep_measurement(
     completed_steps: list[int], step_index: int,
 ) -> dict[str, Any]:
     """Persist Sweep metadata and workflow progress in one manifest transaction."""
-    if not speaker_id:
+    if not isinstance(speaker_id, str) or not speaker_id.strip():
         raise ValueError("Не указан идентификатор динамика.")
     if not isinstance(metadata, dict):
         raise TypeError("Метаданные Sweep должны быть словарём.")
-    project = Path(project_dir).expanduser().resolve()
-    path = project_manifest_path(project)
-    if not path.is_file():
-        raise FileNotFoundError(f"Файл проекта не найден: {path}")
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("application") != "AwaveSQ" or data.get("project_format_version") != 1:
-        raise ValueError("Формат проекта AwaveSQ не поддерживается.")
+    if metadata.get("speaker_id", speaker_id) != speaker_id:
+        raise ValueError("Идентификатор динамика в метаданных Sweep не совпадает.")
+    if isinstance(step_index, bool) or not isinstance(step_index, int) or step_index < 0:
+        raise ValueError("Индекс этапа Sweep должен быть неотрицательным целым числом.")
+    if not isinstance(completed_steps, (list, tuple, set)):
+        raise TypeError("Список выполненных этапов Sweep имеет неверный тип.")
+    if any(isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in completed_steps):
+        raise ValueError("Индексы выполненных этапов должны быть неотрицательными целыми числами.")
+    completed = sorted(set(completed_steps))
+    if step_index not in completed:
+        raise ValueError("Текущий этап Sweep должен присутствовать среди выполненных.")
+    project, _path, data = _read_valid_project_manifest(project_dir)
     by_speaker = data.setdefault("sweep_measurements", {})
     if not isinstance(by_speaker, dict):
         raise ValueError("Повреждён раздел sweep_measurements проекта.")
@@ -205,7 +234,7 @@ def append_sweep_measurement(
     if not isinstance(records, list):
         raise ValueError(f"Повреждены измерения Sweep динамика {speaker_id}.")
     records.append(dict(metadata))
-    data["sweep_completed_steps"] = sorted({int(value) for value in completed_steps})
+    data["sweep_completed_steps"] = completed
     data["sweep_step_index"] = int(step_index)
     write_project_manifest(project, data)
     data["project_dir"] = str(project)
@@ -214,12 +243,11 @@ def append_sweep_measurement(
 
 def import_measurement_file(project_dir: str | Path, source_file: str | Path, driver: str) -> Path:
     """Copy an imported response file into the project and register it atomically."""
-    project = Path(project_dir)
-    source = Path(source_file).expanduser()
+    project, _path, _manifest = _read_valid_project_manifest(project_dir)
+    source = Path(source_file).expanduser().resolve()
     if not source.is_file():
         raise FileNotFoundError(source)
-    destination_dir = project / "Measurements" / "REW"
-    destination_dir.mkdir(parents=True, exist_ok=True)
+    destination_dir = storage_directory(project, "Measurements/REW")
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     driver_token = safe_folder_name(driver).replace(" ", "_")
     destination = destination_dir / f"{stamp}_{driver_token}_{source.name}"
@@ -243,12 +271,18 @@ def import_measurement_file(project_dir: str | Path, source_file: str | Path, dr
 
 
 def set_current_project(project_dir: str | Path) -> Path:
+    project, _manifest_path, _manifest = _read_valid_project_manifest(project_dir)
     root = user_data_dir()
     path = root / CURRENT_PROJECT_FILE
-    payload = {"project_dir": str(Path(project_dir).resolve())}
-    temp = path.with_suffix(".tmp")
-    temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp.replace(path)
+    temp = path.with_name(f"{path.name}.{uuid4().hex}.tmp")
+    try:
+        temp.write_text(
+            json.dumps({"project_dir": str(project)}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
     return path
 
 
@@ -262,5 +296,5 @@ def get_current_project() -> dict[str, Any] | None:
         if not project_manifest_path(project_dir).is_file():
             return None
         return load_project(project_dir)
-    except (OSError, ValueError, KeyError, json.JSONDecodeError):
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
         return None

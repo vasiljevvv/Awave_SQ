@@ -158,3 +158,60 @@ def test_storage_directory_owns_layout_and_rejects_unknown_areas(tmp_path, monke
         storage_directory(project_dir, "../outside")
     with pytest.raises(ValueError, match="Без проекта"):
         storage_directory(None, "Exports")
+
+
+
+def test_project_manifest_rejects_non_object_and_corrupt_measurement_list(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    manifest_path = project / "awavesq-project.json"
+    manifest_path.write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError, match="JSON-объект"):
+        load_project(project)
+
+    manifest_path.write_text(json.dumps({
+        "application": "AwaveSQ", "project_format_version": 1,
+        "measurements": {},
+    }), encoding="utf-8")
+    with pytest.raises(ValueError, match="Повреждён список"):
+        add_measurement(project, {"mode": "MMM"})
+
+
+def test_manifest_updates_cannot_override_project_directory(tmp_path, monkeypatch):
+    from awavesq.infrastructure.projects.repository import update_project_manifest_fields
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    parent = tmp_path / "projects"
+    parent.mkdir()
+    manifest = create_project("Protect path", parent)
+    project_dir = parent / manifest["folder_name"]
+    with pytest.raises(ValueError, match="Нельзя изменять"):
+        update_project_manifest_fields(project_dir, {"project_dir": str(tmp_path)})
+
+
+def test_sweep_manifest_rejects_invalid_progress_and_mismatched_speaker(tmp_path, monkeypatch):
+    from awavesq.infrastructure.projects.repository import append_sweep_measurement
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    parent = tmp_path / "projects"
+    parent.mkdir()
+    manifest = create_project("Sweep integrity", parent)
+    project_dir = parent / manifest["folder_name"]
+    with pytest.raises(ValueError, match="не совпадает"):
+        append_sweep_measurement(
+            project_dir, "wide_r", {"speaker_id": "wide_l"}, [0], 0
+        )
+    with pytest.raises(ValueError, match="должен присутствовать"):
+        append_sweep_measurement(
+            project_dir, "wide_r", {"speaker_id": "wide_r"}, [0], 1
+        )
+
+
+def test_storage_directory_requires_a_valid_project_manifest(tmp_path):
+    from awavesq.infrastructure.projects.repository import storage_directory
+
+    project = tmp_path / "not-a-project"
+    project.mkdir()
+    (project / "awavesq-project.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="Формат проекта"):
+        storage_directory(project, "Exports")
