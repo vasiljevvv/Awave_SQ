@@ -361,7 +361,14 @@ def analyze_sweep_recording(
         window[-fade_out_samples:] = (
             np.sin(np.linspace(0.0, np.pi / 2.0, fade_out_samples))[::-1] ** 2
         )
-    fft_size = 1 << int(np.ceil(np.log2(max(4096, int(round((0.1 + window_seconds) * stimulus.sample_rate)))))
+    fft_size = 1 << int(
+        np.ceil(
+            np.log2(max(
+                4096,
+                int(round((0.1 + window_seconds) * stimulus.sample_rate)),
+            ))
+        )
+    )
     spectrum = np.fft.rfft(ir * window, n=fft_size)
     frequencies = np.fft.rfftfreq(fft_size, 1.0 / stimulus.sample_rate)
     angular_frequency = 2.0 * np.pi * frequencies
