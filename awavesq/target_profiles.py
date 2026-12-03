@@ -250,7 +250,10 @@ def fit_target_level_coverage(
         correction = target_grid + offset - measured_grid
         covered = (correction >= -float(max_cut_db)) & (correction <= float(max_boost_db))
         coverage = 100.0 * float(np.count_nonzero(covered)) / float(grid.size)
-        if coverage > best_coverage:
+        # If several offsets provide the same best coverage, retain the lowest
+        # tested offset. This makes the reported result reflect the full search
+        # down to the configured floor instead of incorrectly leaving it at start.
+        if coverage >= best_coverage - 1e-12:
             best_coverage, best_offset = coverage, offset
         if coverage + 1e-9 >= required_coverage_percent:
             return TargetCoverageFit(
