@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from awavesq.mmm import reference_band_for_speaker
+from awavesq.application.measurement_service import measurement_service
 from awavesq.projects import add_measurement
 from awavesq.rew_export import export_mmm_rew
 from awavesq.ui.workers import MmmWorker
@@ -321,7 +321,7 @@ class MeasurementControllerMixin:
             "window": "Rectangular",
             "overlap_percent": 93.75,
             "rta_smoothing": "1/48 octave display",
-            "normalization_band_hz": list(reference_band_for_speaker(self.selected_speaker_id)),
+            "normalization_band_hz": list(measurement_service.reference_band_for_speaker(self.selected_speaker_id)),
             "record_samples_limit": int(self.mmm_record_samples.value()),
             "record_duration_limit_seconds": self.mmm_record_samples.value() / int(self.rate.currentText()),
         }
@@ -357,7 +357,7 @@ class MeasurementControllerMixin:
             device.index, int(output_device), int(self.rate.currentText()),
             int(self.mmm_record_samples.value()), int(self.mmm_averages.value()),
             float(self.mmm_level.value()), calibration, measurement_dir,
-            reference_band_for_speaker(self.selected_speaker_id),
+            measurement_service.reference_band_for_speaker(self.selected_speaker_id),
         )
         self.mmm_worker.result_ready.connect(self.on_mmm_result)
         self.mmm_worker.failed.connect(self.on_mmm_failed)

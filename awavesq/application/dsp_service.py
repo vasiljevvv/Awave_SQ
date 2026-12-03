@@ -9,6 +9,7 @@ from awavesq.filters import auto_select_acoustic_crossover
 from awavesq.level_matching import calculate_common_level_matches
 from awavesq.phase_optimizer import rank_phase_candidates
 from awavesq.validation import compare_post_eq_response, reoptimize_from_validation
+from awavesq.sweep import (build_sweep_stimulus, calculate_phase_alignment, coherent_sum_crossover_pair, phase_at_frequency)
 
 
 class DspCalculationService:
@@ -33,6 +34,22 @@ class DspCalculationService:
     @staticmethod
     def rank_phase_candidates(*args, **kwargs):
         return rank_phase_candidates(*args, **kwargs)
+
+    @staticmethod
+    def build_sweep_stimulus(*args, **kwargs):
+        return build_sweep_stimulus(*args, **kwargs)
+
+    @staticmethod
+    def calculate_phase_alignment(*args, **kwargs):
+        return calculate_phase_alignment(*args, **kwargs)
+
+    @staticmethod
+    def coherent_sum_crossover_pair(*args, **kwargs):
+        return coherent_sum_crossover_pair(*args, **kwargs)
+
+    @staticmethod
+    def phase_at_frequency(*args, **kwargs):
+        return phase_at_frequency(*args, **kwargs)
 
     @staticmethod
     def compare_post_eq_response(*args, **kwargs):

@@ -13,13 +13,11 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from awavesq.audio import capture_input_test, list_input_devices
+from awavesq.application.measurement_service import measurement_service
 from awavesq.calibration import load_calibration
-from awavesq.mmm import list_output_devices
 from awavesq.paths import user_data_dir
 from awavesq.projects import create_project, load_project
 from awavesq.speaker_workflow import SpeakerWorkflowState
-from awavesq.sweep import load_sweep_analysis
 
 
 class ProjectControllerMixin:
@@ -129,7 +127,7 @@ class ProjectControllerMixin:
                     latest = history[-1]
                     try:
                         analysis_folder = Path(latest["frequency_response_file"]).parent
-                        self.sweep_analysis_by_speaker[step["speaker_id"]] = load_sweep_analysis(analysis_folder)
+                        self.sweep_analysis_by_speaker[step["speaker_id"]] = measurement_service.load_sweep_analysis(analysis_folder)
                     except Exception as load_error:
                         self.statusBar().showMessage(
                             f"Не удалось восстановить Sweep {step['speaker_id']}: {load_error}"
@@ -252,7 +250,7 @@ class ProjectControllerMixin:
 
     def refresh_devices(self):
         try:
-            self.devices = list_input_devices()
+            self.devices = measurement_service.list_input_devices()
             previous = self.mic.currentData() if hasattr(self, "mic") else None
             if hasattr(self, "mic"):
                 self.mic.blockSignals(True)
@@ -274,7 +272,7 @@ class ProjectControllerMixin:
                     f"Найдено входных устройств: {len(self.devices)}. "
                     "Выберите измерительный микрофон на вкладке «Микрофон»."
                 )
-            self.output_devices = list_output_devices()
+            self.output_devices = measurement_service.list_output_devices()
             if hasattr(self, "mmm_output"):
                 previous_output = self.mmm_output.currentData()
                 self.mmm_output.blockSignals(True)
@@ -393,7 +391,7 @@ class ProjectControllerMixin:
             output_dir.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             output = output_dir / f"input_test_{stamp}.wav"
-            report = capture_input_test(
+            report = measurement_service.capture_input_test(
                 device.index, sample_rate, channels, 3.0, output
             )
             clipping_text = "ОБНАРУЖЕН КЛИППИНГ" if report.clipped else "Клиппинг не обнаружен"

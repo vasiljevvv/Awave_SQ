@@ -11,10 +11,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from awavesq.application.dsp_service import dsp_calculationsfrom awavesq.sweep import (
-    build_sweep_stimulus, calculate_phase_alignment,
-    coherent_sum_crossover_pair, phase_at_frequency,
-)
+from awavesq.application.dsp_service import dsp_calculationsfrom awavesq.application.dsp_service import dsp_calculations
 from awavesq.ui.workers import SweepWorker
 
 
@@ -336,12 +333,12 @@ class PhaseControllerMixin:
             if crossover and crossover.get(boundary_key):
                 frequency = float(crossover[boundary_key])
             try:
-                reference_phase = phase_at_frequency(reference, frequency)
-                measured_phase = phase_at_frequency(measured, frequency)
+                reference_phase = dsp_calculations.phase_at_frequency(reference, frequency)
+                measured_phase = dsp_calculations.phase_at_frequency(measured, frequency)
                 arrival_difference = (
                     measured.arrival_delay_ms - reference.arrival_delay_ms
                 )
-                alignment = calculate_phase_alignment(
+                alignment = dsp_calculations.calculate_phase_alignment(
                     reference_phase, measured_phase, frequency,
                     arrival_difference_ms=arrival_difference,
                 )
@@ -485,7 +482,7 @@ class PhaseControllerMixin:
                 # measurement. Do not apply current settings a second time:
                 # until a per-measurement DSP snapshot exists, summation uses
                 # the measured complex responses without extra phase/gain offsets.
-                result = coherent_sum_crossover_pair(
+                result = dsp_calculations.coherent_sum_crossover_pair(
                     analyses, first_id, second_id, frequency,
                     octave_width=1.0, points=512,
                 )
@@ -551,7 +548,7 @@ class PhaseControllerMixin:
         step = self.sweep_steps[self.sweep_step_index]
         try:
             sample_rate = int(self.rate.currentText())
-            stimulus = build_sweep_stimulus(
+            stimulus = dsp_calculations.build_sweep_stimulus(
                 sample_rate=sample_rate,
                 sweep_duration_seconds=5.0,
                 start_frequency_hz=20.0,

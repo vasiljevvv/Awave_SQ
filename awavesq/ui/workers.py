@@ -10,8 +10,7 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtCore import QThread, Signal
 
-from awavesq.mmm import capture_mmm
-from awavesq.sweep import capture_sweep, analyze_sweep_recording
+from awavesq.application.measurement_service import measurement_service
 
 
 class MmmWorker(QThread):
@@ -27,7 +26,7 @@ class MmmWorker(QThread):
 
     def run(self):
         try:
-            self.result_ready.emit(capture_mmm(*self.args))
+            self.result_ready.emit(measurement_service.capture_mmm(*self.args))
         except Exception as exc:
             self.failed.emit(str(exc))
 
@@ -56,12 +55,12 @@ class SweepWorker(QThread):
         try:
             import json
             self.output_directory.mkdir(parents=True, exist_ok=True)
-            recording, wav_path = capture_sweep(
+            recording, wav_path = measurement_service.capture_sweep(
                 self.input_device, self.output_device, self.stimulus,
                 cancel_event=self.cancel_event,
                 output_directory=self.output_directory,
             )
-            analysis = analyze_sweep_recording(recording, self.stimulus)
+            analysis = measurement_service.analyze_sweep_recording(recording, self.stimulus)
             frequency_csv = self.output_directory / "frequency_response.csv"
             impulse_csv = self.output_directory / "impulse_response.csv"
             np.savetxt(

@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton, QTableWidgetItem, QVBoxLayout, QWidget
 
-from awavesq.mmm import reference_band_for_speaker
+from awavesq.application.measurement_service import measurement_service
 from awavesq.projects import write_project_manifest
 from awavesq.application.dsp_service import dsp_calculations
 
@@ -53,7 +53,7 @@ class ValidationControllerMixin:
                 result.frequencies_hz, result.calibrated_response_db,
                 self.eq_solution.frequencies_hz, self.eq_solution.target_db,
                 active_band_hz=active_band,
-                reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
+                reference_band_hz=measurement_service.reference_band_for_speaker(self.selected_speaker_id),
             )
             repeatability_p95 = None
             repeatability_unstable = False
@@ -79,7 +79,7 @@ class ValidationControllerMixin:
                         result.frequencies_hz, averaged_raw,
                         self.eq_solution.frequencies_hz, self.eq_solution.target_db,
                         active_band_hz=active_band,
-                        reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
+                        reference_band_hz=measurement_service.reference_band_for_speaker(self.selected_speaker_id),
                     )
                     self.validation_repeatable = True
                 else:
@@ -174,7 +174,7 @@ class ValidationControllerMixin:
                 min_frequency_hz=self._effective_eq_band(int(self.rate.currentText()))[0],
                 max_frequency_hz=self._effective_eq_band(int(self.rate.currentText()))[1],
                 max_boost_db=float(self.eq_boost.value()), max_cut_db=float(self.eq_cut.value()),
-                reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
+                reference_band_hz=measurement_service.reference_band_for_speaker(self.selected_speaker_id),
             )
             if not solution.success:
                 raise RuntimeError("Оптимизатор не подтвердил сходимость: " + solution.message)
