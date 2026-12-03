@@ -15,3 +15,13 @@ def test_measurement_service_delegates_to_injected_port():
     service = MeasurementService(FakePort())
     result = service.capture_mmm(4, 7, sample_rate=48000)
     assert result == {"args": (4, 7), "kwargs": {"sample_rate": 48000}}
+
+def test_measurement_service_delegates_sweep_persistence():
+    marker = object()
+    class FakePort:
+        def save_sweep_analysis(self, *args, **kwargs):
+            assert args == ("folder", "wide_r")
+            assert kwargs == {"step_name": "Right wideband"}
+            return marker
+    service = MeasurementService(FakePort())
+    assert service.save_sweep_analysis("folder", "wide_r", step_name="Right wideband") is marker

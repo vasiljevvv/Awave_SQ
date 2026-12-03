@@ -41,3 +41,63 @@ def load_sweep_analysis(directory: str | Path) -> SweepAnalysis:
         clock_drift_ppm=float(metadata["clock_drift_ppm"]),
         timing_markers=markers,
     )
+
+def save_sweep_analysis(
+    directory: str | Path, speaker_id: str, step_name: str,
+    sample_rate: int, stimulus, wav_path: str | Path, analysis,
+) -> dict:
+    """Persist all derived Sweep artifacts and return the UI result payload."""
+    folder = Path(directory)
+    folder.mkdir(parents=True, exist_ok=True)
+    frequency_csv = folder / "frequency_response.csv"
+    impulse_csv = folder / "impulse_response.csv"
+    np.savetxt(
+        frequency_csv,
+        np.column_stack((
+            analysis.frequencies_hz, analysis.magnitude_db,
+            analysis.phase_rad, analysis.group_delay_ms,
+        )),
+        delimiter=",",
+        header="frequency_hz,magnitude_db,phase_rad,group_delay_ms",
+        comments="",
+    )
+    np.savetxt(
+        impulse_csv,
+        np.column_stack((analysis.impulse_time_seconds, analysis.impulse_response)),
+        delimiter=",", header="time_seconds,amplitude", comments="",
+    )
+    np.savez_compressed(
+        folder / "sweep_analysis.npz",
+        frequencies_hz=analysis.frequencies_hz,
+        magnitude_db=analysis.magnitude_db,
+        phase_rad=analysis.phase_rad,
+        group_delay_ms=analysis.group_delay_ms,
+        impulse_response=analysis.impulse_response,
+        impulse_time_seconds=analysis.impulse_time_seconds,
+    )
+    metadata = {
+        "speaker_id": str(speaker_id),
+        "step_name": str(step_name),
+        "sample_rate": int(sample_rate),
+        "sweep_channel": stimulus.sweep_channel,
+        "reference_channel": stimulus.reference_channel,
+        "arrival_delay_ms": analysis.arrival_delay_ms,
+        "clock_drift_ppm": analysis.clock_drift_ppm,
+        "marker_first_sample": analysis.timing_markers.first_sample,
+        "marker_second_sample": analysis.timing_markers.second_sample,
+        "marker_expected_separation_samples": analysis.timing_markers.expected_separation_samples,
+        "marker_observed_separation_samples": analysis.timing_markers.observed_separation_samples,
+        "marker_correlation_first": analysis.timing_markers.correlation_first,
+        "marker_correlation_second": analysis.timing_markers.correlation_second,
+        "wav_file": str(wav_path),
+        "frequency_response_file": str(frequency_csv),
+        "impulse_response_file": str(impulse_csv),
+    }
+    metadata_path = folder / "metadata.json"
+    metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {
+        "metadata": metadata,
+        "analysis": analysis,
+        "folder": str(folder),
+        "metadata_file": str(metadata_path),
+    }

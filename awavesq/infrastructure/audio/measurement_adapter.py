@@ -6,7 +6,7 @@ from awavesq.infrastructure.audio.input_capture import capture_input_test, list_
 from awavesq.infrastructure.audio.mmm_capture import capture_mmm
 from awavesq.infrastructure.audio.sounddevice_mmm import query_output_devices
 from awavesq.infrastructure.audio.sweep_capture import capture_sweep
-from awavesq.infrastructure.projects.sweep_repository import load_sweep_analysis
+from awavesq.infrastructure.projects.sweep_repository import load_sweep_analysis, save_sweep_analysis
 from awavesq.infrastructure.response_files import load_frequency_response
 
 class AudioMeasurementAdapter:
@@ -28,3 +28,6 @@ class AudioMeasurementAdapter:
         return load_sweep_analysis(*args, **kwargs)
     def load_frequency_response(self, *args, **kwargs):
         return load_frequency_response(*args, **kwargs)
+
+    def save_sweep_analysis(self, *args, **kwargs):
+        return save_sweep_analysis(*args, **kwargs)

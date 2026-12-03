@@ -36,3 +36,6 @@ class MeasurementService:
 
     def load_frequency_response(self, *args, **kwargs):
         return self._port.load_frequency_response(*args, **kwargs)
+
+    def save_sweep_analysis(self, *args, **kwargs):
+        return self._port.save_sweep_analysis(*args, **kwargs)
