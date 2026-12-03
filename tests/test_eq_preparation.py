@@ -11,6 +11,8 @@ from awavesq.core.eq_preparation import (
 def test_prepare_eq_data_filters_invalid_points_and_normalizes_reference_band():
     frequencies = np.geomspace(20.0, 20000.0, 512)
     measured = np.full_like(frequencies, 6.0)
+    frequencies[100] = np.nan
+    measured[100] = np.nan
     target_f = np.geomspace(20.0, 20000.0, 128)
     target = np.full_like(target_f, 3.0)
     prepared = prepare_eq_data(
@@ -73,3 +75,10 @@ def test_bypass_crossover_solution_preserves_measured_response():
     assert solution.alignment == "bypass"
     np.testing.assert_allclose(solution.predicted_db, measured)
     np.testing.assert_allclose(solution.target_db, 0.0)
+
+
+
+def test_bypass_crossover_rejects_non_monotonic_frequency_grid():
+    frequencies = np.array([100.0, 200.0, 150.0])
+    with pytest.raises(ValueError, match="корректные"):
+        bypass_crossover_solution(frequencies, np.zeros(3))

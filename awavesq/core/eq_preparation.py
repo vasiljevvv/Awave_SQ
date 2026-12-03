@@ -7,7 +7,6 @@ import numpy as np
 
 from awavesq.core.curves import interpolate_response
 from awavesq.core.filters import CrossoverSolution, acoustic_crossover_target
-from awavesq.domain.mmm import reference_band_for_speaker
 
 
 @dataclass(frozen=True)
@@ -112,8 +111,12 @@ def acoustic_crossover_target_db(
 ) -> np.ndarray:
     """Combine enabled acoustic HPF/LPF magnitude targets in decibels."""
     frequencies = np.asarray(frequencies_hz, dtype=float)
-    if frequencies.ndim != 1 or frequencies.size < 2:
-        raise ValueError("Для построения цели кроссовера нужна частотная ось.")
+    if (
+        frequencies.ndim != 1 or frequencies.size < 2
+        or np.any(~np.isfinite(frequencies)) or np.any(frequencies <= 0)
+        or np.any(np.diff(frequencies) <= 0)
+    ):
+        raise ValueError("Для построения цели кроссовера нужна корректная возрастающая частотная ось.")
     amplitude = np.ones_like(frequencies)
     if hpf_enabled:
         amplitude *= acoustic_crossover_target(
@@ -138,8 +141,18 @@ def crossover_passband_mask(
 ) -> np.ndarray:
     """Return the broad crossover passband used for 0 dB shape referencing."""
     frequencies = np.asarray(frequencies_hz, dtype=float)
-    if frequencies.ndim != 1 or frequencies.size == 0:
+    if (
+        frequencies.ndim != 1 or frequencies.size == 0
+        or np.any(~np.isfinite(frequencies)) or np.any(frequencies <= 0)
+        or (frequencies.size > 1 and np.any(np.diff(frequencies) <= 0))
+    ):
         raise ValueError("Частотная ось кроссовера пуста или имеет неверный формат.")
+    if int(sample_rate) <= 0:
+        raise ValueError("Частота дискретизации должна быть положительной.")
+    if hpf_enabled and float(hpf_frequency_hz) <= 0:
+        raise ValueError("Частота HPF должна быть положительной.")
+    if lpf_enabled and float(lpf_frequency_hz) <= 0:
+        raise ValueError("Частота LPF должна быть положительной.")
     if hpf_enabled and lpf_enabled:
         low = float(hpf_frequency_hz) * 1.5
         high = float(lpf_frequency_hz) * 0.70
@@ -173,15 +186,20 @@ def compose_target_curve(
         frequencies.ndim != 1 or shape.shape != frequencies.shape
         or crossover.shape != frequencies.shape
         or np.any(~np.isfinite(frequencies)) or np.any(frequencies <= 0)
+        or np.any(np.diff(frequencies) <= 0)
         or np.any(~np.isfinite(shape)) or np.any(~np.isfinite(crossover))
+        or not np.isfinite(float(target_level_db))
     ):
         raise ValueError("Массивы целевой кривой и кроссовера имеют несовместимый формат.")
+    shift_limit = float(maximum_reference_shift_db)
+    if not np.isfinite(shift_limit) or shift_limit < 0:
+        raise ValueError("Допуск смещения опорной полосы должен быть конечным и неотрицательным.")
     low, high = map(float, reference_band_hz)
     mask = (frequencies >= low) & (frequencies <= high)
     if np.count_nonzero(mask) < 8:
         raise ValueError("Недостаточно точек в фиксированной опорной полосе для проверки уровня цели.")
     reference_shift = float(np.median(crossover[mask]))
-    if abs(reference_shift) > float(maximum_reference_shift_db):
+    if abs(reference_shift) > shift_limit:
         raise RuntimeError(
             "Кроссовер смещает утверждённую целевую кривую относительно её опорной полосы "
             f"на {reference_shift:+.2f} dB. Расчёт остановлен."
@@ -195,8 +213,12 @@ def bypass_crossover_solution(
     """Create an explicit no-crossover solution without UI-side array math."""
     frequencies = np.asarray(frequencies_hz, dtype=float)
     measured = np.asarray(measured_db, dtype=float)
-    if frequencies.ndim != 1 or measured.shape != frequencies.shape or frequencies.size < 2:
-        raise ValueError("Для обходного режима нужны согласованные массивы АЧХ.")
+    if (
+        frequencies.ndim != 1 or measured.shape != frequencies.shape or frequencies.size < 2
+        or np.any(~np.isfinite(frequencies)) or np.any(frequencies <= 0)
+        or np.any(np.diff(frequencies) <= 0) or np.any(~np.isfinite(measured))
+    ):
+        raise ValueError("Для обходного режима нужны корректные согласованные массивы АЧХ.")
     return CrossoverSolution(
         alignment="bypass", acoustic_family="Не применяется",
         acoustic_order=0, acoustic_frequency_hz=0.0, filters=(),

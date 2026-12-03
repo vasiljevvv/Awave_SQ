@@ -167,6 +167,11 @@ def compare_repeatability(
     threshold = float(maximum_p95_difference_db)
     if not np.isfinite(threshold) or threshold <= 0:
         raise ValueError("Допуск повторяемости должен быть положительным и конечным.")
+    if previous_f[0] > current_f[0] or previous_f[-1] < current_f[-1]:
+        raise ValueError(
+            "Предыдущее MMM должно покрывать всю частотную сетку текущего измерения "
+            "для безопасного усреднения."
+        )
     previous_smooth_on_current = np.interp(
         np.log(current_f), np.log(previous_f), previous_smooth
     )

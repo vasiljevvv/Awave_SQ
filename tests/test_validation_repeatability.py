@@ -44,3 +44,17 @@ def test_repeatability_rejects_missing_active_band_coverage():
             previous_f, zeros_previous, zeros_previous,
             (100.0, 10000.0),
         )
+
+
+
+def test_repeatability_requires_full_previous_grid_for_safe_averaging():
+    current_f = np.geomspace(20.0, 20000.0, 512)
+    previous_f = np.geomspace(100.0, 20000.0, 256)
+    current = np.zeros_like(current_f)
+    previous = np.zeros_like(previous_f)
+    with pytest.raises(ValueError, match="всю частотную сетку"):
+        compare_repeatability(
+            current_f, current, current,
+            previous_f, previous, previous,
+            (100.0, 10000.0),
+        )
