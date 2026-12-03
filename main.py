@@ -3723,12 +3723,21 @@ class Window(QMainWindow):
         if hasattr(self, "sweep_step_index"):
             saved_sweeps = (self.project_data or {}).get("sweep_measurements", {})
             self.sweep_results = {}
+            self.sweep_analysis_by_speaker = {}
             self.sweep_completed_steps.clear()
             for index, step in enumerate(self.sweep_steps):
                 history = saved_sweeps.get(step["speaker_id"], [])
                 if history:
                     self.sweep_results[index] = list(history)
                     self.sweep_completed_steps.add(index)
+                    latest = history[-1]
+                    try:
+                        analysis_folder = Path(latest["frequency_response_file"]).parent
+                        self.sweep_analysis_by_speaker[step["speaker_id"]] = load_sweep_analysis(analysis_folder)
+                    except Exception as load_error:
+                        self.statusBar().showMessage(
+                            f"Не удалось восстановить Sweep {step['speaker_id']}: {load_error}"
+                        )
             incomplete = [
                 index for index in range(len(self.sweep_steps))
                 if index not in self.sweep_completed_steps
