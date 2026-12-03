@@ -62,7 +62,7 @@ class Window(ValidationControllerMixin, EqControllerMixin, MeasurementController
         self.sweep_sum_responses = {}
         self.target_level_confirmed = False
         self.recommended_target_level = None
-        self.project_data = get_current_project()
+        self.project_data = self.project_service.get_current_project()
         self.target_profiles = (self.project_data or {}).get(
             "target_profiles", {"global": None, "driver_types": {}}
         )
