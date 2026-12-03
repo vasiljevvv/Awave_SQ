@@ -233,7 +233,7 @@ def test_coherent_sum_applies_phase_rotation_separately_from_delay_and_polarity(
         phase_rotation_deg={"b": 180},
     )
     assert np.all(rotated.magnitude_db < base.magnitude_db - 40.0)
-    with pytest.raises(ValueError, match="шаг 6"):
+    with pytest.raises(ValueError, match="шагом 6"):
         coherent_sum_responses(
             {"a": first, "b": second}, frequency_min_hz=100, frequency_max_hz=1000,
             phase_rotation_deg={"b": 5},
