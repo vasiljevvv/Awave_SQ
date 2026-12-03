@@ -58,12 +58,12 @@ def test_empty_response_is_rejected_by_interpolator():
         interpolate_response(np.array([]), np.array([]), np.array([100.0]))
 
 
-def test_non_finite_response_is_rejected_by_normalizer():
+def test_normalizer_preserves_non_finite_input_sample():
     frequencies = np.array([500.0, 700.0, 850.0, 1000.0])
     response = np.array([0.0, np.nan, 1.0, 0.0])
-    # Normalization ignores non-finite samples but still requires three valid points.
-    with pytest.raises(ValueError):
-        normalize_response(frequencies, response)
+    normalized = normalize_response(frequencies, response)
+    assert np.isnan(normalized[1])
+    assert np.all(np.isfinite(normalized[[0, 2, 3]]))
 
 
 def test_biquad_response_is_sensitive_to_q():
