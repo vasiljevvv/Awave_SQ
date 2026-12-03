@@ -1429,7 +1429,7 @@ class Window(QMainWindow):
         self.eq_boost.valueChanged.connect(lambda _v: self._invalidate_eq_stages("Ограничение буста изменено"))
         self.eq_cut = QDoubleSpinBox()
         self.eq_cut.setRange(0.5, 15.0)
-        self.eq_cut.setValue(12.0)
+        self.eq_cut.setValue(15.0)
         self.eq_cut.setSuffix(" dB")
         self.eq_cut.valueChanged.connect(lambda _v: self._invalidate_eq_stages("Ограничение среза изменено"))
         self.target_level_mode = QComboBox()
