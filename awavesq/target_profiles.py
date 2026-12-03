@@ -115,8 +115,8 @@ def recommend_target_level(
     spread = weighted_median(abs_dev, w) * 1.4826
     # Robust interval: the central 90% of the response can fit the available
     # cut/boost range. Outlying points are not allowed to force the whole band.
-    lower_req = float(np.quantile(values - max_cut_db, 0.05))
-    upper_req = float(np.quantile(values + max_boost_db, 0.95))
+    lower_req = float(np.quantile(values - max_cut_db, 0.95))
+    upper_req = float(np.quantile(values + max_boost_db, 0.05))
     feasible = lower_req <= upper_req
     interval = (lower_req, upper_req) if feasible else None
     if feasible:
