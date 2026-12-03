@@ -28,6 +28,7 @@ from awavesq.speaker_workflow import SpeakerWorkflowState, default_crossover_set
 from awavesq.level_matching import calculate_level_match
 from awavesq.validation import compare_post_eq_response, reoptimize_from_validation
 from awavesq.dsp_copy_assistant import DspPasteWorker
+from awavesq.target_profiles import recommend_target_level as calculate_target_level, target_profile_payload, target_profile_from_payload
 
 DARK = """
 QMainWindow,QWidget{background:#111820;color:#dce6ef;font-family:'Segoe UI';font-size:9pt}
@@ -247,6 +248,9 @@ class Window(QMainWindow):
         self.target_level_confirmed = False
         self.recommended_target_level = None
         self.project_data = get_current_project()
+        self.target_profiles = (self.project_data or {}).get(
+            "target_profiles", {"global": None, "driver_types": {}}
+        )
         self.selected_speaker_id = None
         self.selected_speaker_name = ""
         self.speaker_workflows = {}
@@ -662,6 +666,7 @@ class Window(QMainWindow):
                 speaker_id: state.to_dict()
                 for speaker_id, state in self.speaker_workflows.items()
             }
+            manifest["target_profiles"] = self.target_profiles
             write_project_manifest(project_dir, manifest)
             self.project_data.update(manifest)
             self.project_data["project_dir"] = str(project_dir)
@@ -706,14 +711,16 @@ class Window(QMainWindow):
             )
         else:
             self.eq_measurement = None
-        if state.target:
+        # Prefer project-level target profiles: a type-specific profile
+        # overrides the shared system curve. Legacy per-speaker targets remain
+        # a fallback for projects created before target-profile support.
+        self._apply_active_target_profile()
+        if self.eq_target is None and state.target:
             self.eq_target = (
                 np.asarray(state.target["frequencies_hz"], dtype=float),
                 np.asarray(state.target["response_db"], dtype=float),
                 str(state.target.get("source_name", "Сохранённая цель")),
             )
-        else:
-            self.eq_target = None
         # Derived filters are deliberately invalidated and must be recalculated
         # from this speaker's own measurement and target.
         self.crossover_solution = None
@@ -1315,10 +1322,19 @@ class Window(QMainWindow):
             "подтвердите её уровень и настройте акустический кроссовер. AutoEQ доступен после расчёта кроссовера."
         ))
         source_row = QHBoxLayout()
-        load_target = QPushButton("Загрузить целевую кривую")
+        self.target_scope_combo = QComboBox()
+        self.target_scope_combo.addItem("Общая системная кривая", "global")
+        self.target_scope_combo.addItem("Кривая типа текущего динамика", "driver")
+        self.target_scope_combo.setToolTip(
+            "Общая кривая используется всеми динамиками. Индивидуальная кривая типа динамика "
+            "имеет приоритет; если она не задана, используется общая."
+        )
+        self.target_scope_combo.currentIndexChanged.connect(self._target_scope_changed)
+        load_target = QPushButton("Загрузить кривую в профиль")
         load_target.clicked.connect(self.load_eq_target)
-        flat_target = QPushButton("Цель: 0 дБ")
+        flat_target = QPushButton("Очистить выбранный профиль")
         flat_target.clicked.connect(self.clear_eq_target)
+        source_row.addWidget(self.target_scope_combo, 1)
         source_row.addWidget(load_target)
         source_row.addWidget(flat_target)
         layout.addLayout(source_row)
@@ -1695,6 +1711,39 @@ class Window(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "Ошибка загрузки АЧХ", str(exc))
 
+    def _current_driver_type(self):
+        state = self.speaker_workflows.get(self.selected_speaker_id)
+        return state.driver_type if state is not None else "custom"
+
+    def _active_target_payload(self):
+        profiles = getattr(self, "target_profiles", {}) or {}
+        driver_profiles = profiles.get("driver_types", {}) or {}
+        specific = driver_profiles.get(self._current_driver_type())
+        return specific if specific else profiles.get("global")
+
+    def _apply_active_target_profile(self):
+        payload = self._active_target_payload()
+        restored = target_profile_from_payload(payload)
+        if restored is not None:
+            self.eq_target = restored
+            origin = "индивидуальная кривая типа динамика" if (
+                (self.target_profiles.get("driver_types", {}) or {}).get(self._current_driver_type())
+            ) else "общая системная кривая"
+            self.eq_target_status.setText(f"Цель: {restored[2]} — {origin}.")
+        else:
+            self.eq_target = None
+            self.eq_target_status.setText("Цель: ровная характеристика 0 dB (профиль не задан).")
+
+    def _target_scope_changed(self, _index):
+        if not hasattr(self, "eq_target_status"):
+            return
+        scope = self.target_scope_combo.currentData()
+        if scope == "global":
+            text = "Загрузка/очистка общей кривой. Она используется всеми типами динамиков без индивидуального профиля."
+        else:
+            text = f"Загрузка/очистка кривой типа «{self._current_driver_type()}». При отсутствии профиля действует общая кривая."
+        self.eq_target_status.setText(text)
+
     def load_eq_target(self):
         path, _ = QFileDialog.getOpenFileName(
             self, "Загрузить целевую кривую", "",
@@ -1704,19 +1753,40 @@ class Window(QMainWindow):
             return
         try:
             frequencies, response = load_frequency_response(path)
-            self.eq_target = (frequencies, response, Path(path).name)
+            payload = target_profile_payload(frequencies, response, Path(path).name)
+            self.target_profiles.setdefault("driver_types", {})
+            if self.target_scope_combo.currentData() == "global":
+                self.target_profiles["global"] = payload
+                scope_name = "общий системный профиль"
+            else:
+                driver_type = self._current_driver_type()
+                self.target_profiles["driver_types"][driver_type] = payload
+                scope_name = f"профиль типа {driver_type}"
+            self._apply_active_target_profile()
+            self._persist_speaker_workflows()
             self._save_current_speaker_state()
             self._invalidate_eq_stages("Целевая кривая изменена")
-            self.eq_target_status.setText(f"Цель: {Path(path).name}. Нормировка формы будет выполнена в рабочей полосе динамика.")
+            self.eq_target_status.setText(
+                f"Загружена {scope_name}: {Path(path).name}. "
+                "Индивидуальный профиль имеет приоритет над общей кривой."
+            )
             self._preview_eq_plot()
         except Exception as exc:
             QMessageBox.critical(self, "Ошибка загрузки целевой кривой", str(exc))
 
     def clear_eq_target(self):
-        self.eq_target = None
+        self.target_profiles.setdefault("driver_types", {})
+        if self.target_scope_combo.currentData() == "global":
+            self.target_profiles["global"] = None
+            scope_name = "Общая системная кривая очищена"
+        else:
+            self.target_profiles["driver_types"].pop(self._current_driver_type(), None)
+            scope_name = "Индивидуальная кривая очищена; будет использована общая, если она задана"
+        self._apply_active_target_profile()
+        self._persist_speaker_workflows()
         self._save_current_speaker_state()
-        self._invalidate_eq_stages("Выбрана ровная целевая кривая")
-        self.eq_target_status.setText("Цель: ровная характеристика.")
+        self._invalidate_eq_stages(scope_name)
+        self.eq_target_status.setText(scope_name)
         self._preview_eq_plot()
 
     def _eq_data(self):
@@ -1902,23 +1972,23 @@ class Window(QMainWindow):
             band = (frequencies >= low_hz) & (frequencies <= high_hz)
             if np.count_nonzero(band) < 8:
                 raise ValueError("Недостаточно измерительных точек в диапазоне AutoEQ.")
-            # Select target level from the measured response and user target
-            # only. Crossover roll-off is a frequency-dependent filter shape,
-            # not a reason to raise/lower the confirmed passband target level.
-            required = measured[band] - target_shape[band]
-            lower = float(np.max(required - float(self.eq_cut.value())))
-            upper = float(np.min(required + float(self.eq_boost.value())))
-            if lower <= upper:
-                level = 0.5 * (lower + upper)
-                note = "уровень помещает требуемую коррекцию в заданные пределы Gain"
-            else:
-                level = float(np.median(required))
-                note = "компромиссный уровень: ограничения Gain не позволяют охватить весь диапазон"
+            # Robust level alignment: logarithmic-frequency weighted median,
+            # MAD outlier rejection and a robust feasibility interval. This
+            # prevents a single narrow peak/null from moving the whole target.
+            recommendation = calculate_target_level(
+                frequencies, measured, target_shape, low_hz, high_hz,
+                max_boost_db=float(self.eq_boost.value()),
+                max_cut_db=float(self.eq_cut.value()),
+            )
+            level = recommendation.offset_db
             self.recommended_target_level = level
             self.target_level_db.setValue(level)
             self.target_level_status.setText(
-                f"Рекомендуемый уровень: {level:.1f} dB; {note}. "
-                "Проверьте график и подтвердите уровень либо измените его вручную."
+                f"Рекомендуемый уровень: {level:.1f} dB. "
+                f"Достоверность: {recommendation.confidence}; "
+                f"робастный разброс: {recommendation.robust_spread_db:.2f} dB; "
+                f"точек: {recommendation.inlier_count}/{recommendation.point_count}. "
+                f"{recommendation.message} Проверьте график и подтвердите уровень."
             )
             self._preview_eq_plot()
         except Exception as exc:
@@ -2827,6 +2897,11 @@ class Window(QMainWindow):
 
     def _reset_project_workflow(self):
         self.speaker_workflows = {}
+        self.target_profiles = (self.project_data or {}).get(
+            "target_profiles", {"global": None, "driver_types": {}}
+        )
+        self.target_profiles.setdefault("global", None)
+        self.target_profiles.setdefault("driver_types", {})
         saved_states = (self.project_data or {}).get("speaker_workflows", {})
         for speaker_id, payload in saved_states.items():
             try:
