@@ -29,52 +29,54 @@ from awavesq.level_matching import calculate_level_match
 from awavesq.validation import compare_post_eq_response, reoptimize_from_validation
 
 DARK = """
-QMainWindow,QWidget{background:#151a21;color:#e7edf5;font-family:'Segoe UI';font-size:9pt}
-QFrame#side{background:#10151b}
-QPushButton{background:#293746;color:#f4f7fb;border:1px solid #506174;border-radius:6px;padding:4px 7px;font-weight:600;min-height:16px}
-QPushButton:hover{background:#35485c;border-color:#7890a8}
-QPushButton:pressed{background:#101820;border:2px solid #68a8e8;padding-top:10px;padding-bottom:8px}
-QPushButton:focus{border:2px solid #68a8e8}
-QPushButton:disabled{background:#20262e;color:#75808d;border:1px solid #303944}
-QPushButton[role="primary"]{background:#1769aa;border:1px solid #328bd0;color:white}
-QPushButton[role="primary"]:hover{background:#2180c8}
-QPushButton[role="primary"]:pressed{background:#0d4778;border:2px solid #8ccaff}
-QPushButton[role="danger"]{background:#71363a;border:1px solid #a34d54}
-QPushButton[role="danger"]:pressed{background:#482126}
-QComboBox,QSpinBox,QDoubleSpinBox,QLineEdit{background:#202a35;color:#e7edf5;padding:3px 5px;min-height:19px;border:1px solid #3a4655;border-radius:5px}
-QTableWidget{background:#1b232d;gridline-color:#354252}
-QPushButton[nav="true"]{text-align:left;background:#1a2531;border:1px solid #344556;padding:8px 9px;min-height:24px;color:#c7d4e0}
-QPushButton[nav="true"]:checked{background:#123d5e;border:1px solid #36a9e8;color:#ffffff}
-QPushButton[nav="true"]:disabled{background:#171e27;color:#647384;border-color:#27313d}
-QTabWidget::pane{border:1px solid #2b3a49;border-radius:8px;background:#151d27}
+QMainWindow,QWidget{background:#111820;color:#dce6ef;font-family:'Segoe UI';font-size:9pt}
+QMainWindow{background:#0d131a}
+QFrame#side{background:#0b1118;border-right:1px solid #263544}
+QFrame#frequencyPanel,QFrame#card{background:#151f29}
+QLabel{background:transparent;color:#dce6ef}
+QPushButton{background:#202d39;color:#e5edf5;border:1px solid #35495b;border-radius:5px;padding:5px 9px;font-weight:600;min-height:18px}
+QPushButton:hover{background:#293b4b;border-color:#4b7897}
+QPushButton:pressed{background:#102a3c;border:1px solid #37a9df}
+QPushButton:focus{border:1px solid #39aee5}
+QPushButton:disabled{background:#171f28;color:#637282;border:1px solid #26323e}
+QPushButton[role="primary"]{background:#087eae;border:1px solid #13a0d4;color:#ffffff}
+QPushButton[role="primary"]:hover{background:#0997cc}
+QPushButton[role="primary"]:pressed{background:#075b80}
+QPushButton[role="danger"]{background:#6b3038;border:1px solid #a34d59;color:#fff}
+QPushButton[role="danger"]:pressed{background:#482129}
+QPushButton[nav="true"]{text-align:left;background:#141e28;border:1px solid #293b4b;padding:8px 9px;min-height:24px;color:#b9c9d7}
+QPushButton[nav="true"]:hover{background:#1b2b39;border-color:#3a617a}
+QPushButton[nav="true"]:checked{background:#12384e;border:1px solid #18a4d6;color:#f2fbff}
+QPushButton[nav="true"]:disabled{background:#111820;color:#526170;border-color:#202b36}
+QComboBox,QSpinBox,QDoubleSpinBox,QLineEdit,QDateEdit,QTimeEdit{background:#192530;color:#e4edf5;padding:4px 7px;min-height:20px;border:1px solid #344858;border-radius:5px;selection-background-color:#087eae}
+QComboBox:hover,QSpinBox:hover,QDoubleSpinBox:hover,QLineEdit:hover{border-color:#4a7895}
+QComboBox:focus,QSpinBox:focus,QDoubleSpinBox:focus,QLineEdit:focus{border:1px solid #18a4d6}
+QComboBox::drop-down{border:0;width:22px}
+QComboBox QAbstractItemView{background:#17232e;color:#e4edf5;selection-background-color:#075d83;border:1px solid #3a5265}
+QTableWidget,QTableView{background:#121b24;color:#dce6ef;alternate-background-color:#17232e;gridline-color:#2b3c4b;border:1px solid #2d4050;selection-background-color:#124d69;selection-color:#ffffff}
+QTableWidget::item,QTableView::item{padding:4px}
+QHeaderView::section{background:#202e3a;color:#cbd9e5;padding:6px;border:0;border-right:1px solid #344655;border-bottom:1px solid #344655;font-weight:600}
+QTabWidget::pane{border:1px solid #263846;border-radius:6px;background:#111a23;top:-1px}
 QScrollArea{border:0;background:transparent}
-QHeaderView::section{background:#293543;padding:7px}
-QGroupBox{border:1px solid #3a4655;border-radius:8px;margin-top:9px;padding:7px;font-weight:600}
-QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px}
-"""
-LIGHT = """
-QMainWindow,QWidget{background:#f3f6fa;color:#202a35;font-family:'Segoe UI';font-size:9pt}
-QFrame#side{background:#e8edf4}
-QPushButton{background:#ffffff;color:#253344;border:1px solid #b8c5d4;border-radius:6px;padding:6px 9px;font-weight:600;min-height:18px}
-QPushButton:hover{background:#eaf3fc;border-color:#6b9bc8}
-QPushButton:pressed{background:#c9def2;border:2px solid #2878bd;padding-top:10px;padding-bottom:8px}
-QPushButton:focus{border:2px solid #2878bd}
-QPushButton:disabled{background:#edf0f3;color:#9aa5b1;border:1px solid #d6dde5}
-QPushButton[role="primary"]{background:#1769aa;border:1px solid #1769aa;color:white}
-QPushButton[role="primary"]:hover{background:#2180c8}
-QPushButton[role="primary"]:pressed{background:#0d4778;border:2px solid #7ab9ef}
-QPushButton[role="danger"]{background:#a94349;border:1px solid #8f343a;color:white}
-QPushButton[role="danger"]:pressed{background:#76262c}
-QComboBox,QSpinBox,QDoubleSpinBox,QLineEdit{background:white;color:#202a35;padding:5px;min-height:22px;border:1px solid #cbd5e1;border-radius:5px}
-QTableWidget{background:white}
-QPushButton[nav="true"]{text-align:left;background:#ffffff;border:1px solid #cbd5e1;padding:8px 9px;min-height:24px;color:#334155}
-QPushButton[nav="true"]:checked{background:#dceeff;border:1px solid #2d83c7;color:#154e7b}
-QPushButton[nav="true"]:disabled{background:#edf0f3;color:#9aa5b1;border-color:#d6dde5}
-QTabWidget::pane{border:1px solid #cbd5e1;border-radius:8px;background:#f3f6fa}
-QScrollArea{border:0;background:transparent}
-QHeaderView::section{background:#e7edf4;padding:7px}
-QGroupBox{border:1px solid #cbd5e1;border-radius:8px;margin-top:12px;padding:10px;font-weight:600}
-QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px}
+QScrollBar:vertical{background:#111a22;width:11px;margin:2px}
+QScrollBar::handle:vertical{background:#344a5c;border-radius:5px;min-height:24px}
+QScrollBar::handle:vertical:hover{background:#45677f}
+QScrollBar:horizontal{background:#111a22;height:11px;margin:2px}
+QScrollBar::handle:horizontal{background:#344a5c;border-radius:5px;min-width:24px}
+QScrollBar::add-line,QScrollBar::sub-line{width:0;height:0}
+QGroupBox{border:1px solid #304352;border-radius:7px;margin-top:10px;padding:8px;font-weight:600;background:#141e28}
+QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px;color:#8fc9e5}
+QCheckBox,QRadioButton{spacing:7px;color:#dce6ef}
+QCheckBox::indicator,QRadioButton::indicator{width:14px;height:14px}
+QCheckBox::indicator:unchecked,QRadioButton::indicator:unchecked{background:#192530;border:1px solid #52687a;border-radius:3px}
+QCheckBox::indicator:checked,QRadioButton::indicator:checked{background:#0787b8;border:1px solid #20b5e5;border-radius:3px}
+QProgressBar{background:#192530;color:#e6eef5;border:1px solid #344858;border-radius:4px;text-align:center}
+QProgressBar::chunk{background:#0787b8;border-radius:3px}
+QStatusBar{background:#0b1219;color:#9eafbf;border-top:1px solid #263644}
+QToolTip{background:#202e3a;color:#edf5fb;border:1px solid #4b6578;padding:4px}
+QMenu{background:#17232e;color:#e4edf5;border:1px solid #344858}
+QMenu::item:selected{background:#075d83}
+QTextEdit,QPlainTextEdit{background:#121b24;color:#dce6ef;border:1px solid #344858;border-radius:5px;selection-background-color:#087eae}
 """
 
 
@@ -84,8 +86,8 @@ def configure_frequency_plot(canvas, axes, readout):
     if old_cid is not None:
         canvas.mpl_disconnect(old_cid)
 
-    axes.set_facecolor("#ffffff")
-    axes.figure.set_facecolor("#f1f3f6")
+    axes.set_facecolor("#111a23")
+    axes.figure.set_facecolor("#111a23")
     axes.set_xscale("log")
     axes.set_xlim(20.0, 20000.0)
     axes.xaxis.set_major_locator(LogLocator(base=10.0, subs=(1.0, 2.0, 5.0)))
@@ -97,21 +99,21 @@ def configure_frequency_plot(canvas, axes, readout):
     ))
     axes.xaxis.set_minor_locator(LogLocator(base=10.0, subs=tuple(range(3, 10))))
     axes.yaxis.set_major_locator(MultipleLocator(5.0))
-    axes.tick_params(axis="both", colors="#465363", labelsize=9)
+    axes.tick_params(axis="both", colors="#a9bdcc", labelsize=9)
     for spine in axes.spines.values():
-        spine.set_color("#aeb9c5")
+        spine.set_color("#344858")
         spine.set_linewidth(0.8)
-    axes.grid(True, which="major", color="#cbd3dc", linewidth=0.75, alpha=0.8)
-    axes.grid(True, which="minor", color="#e3e8ed", linewidth=0.45, alpha=0.9)
+    axes.grid(True, which="major", color="#344858", linewidth=0.75, alpha=0.9)
+    axes.grid(True, which="minor", color="#253541", linewidth=0.45, alpha=0.9)
     axes.set_axisbelow(True)
-    axes.xaxis.label.set_color("#344252")
-    axes.yaxis.label.set_color("#344252")
-    axes.title.set_color("#263545")
+    axes.xaxis.label.set_color("#a9bdcc")
+    axes.yaxis.label.set_color("#a9bdcc")
+    axes.title.set_color("#e0eaf2")
 
-    vertical = axes.axvline(20, color="#68798b", linewidth=0.8, linestyle="--", alpha=0.9, visible=False)
+    vertical = axes.axvline(20, color="#8aa0b2", linewidth=0.8, linestyle="--", alpha=0.9, visible=False)
     horizontal = axes.axhline(0, color="#68798b", linewidth=0.8, linestyle="--", alpha=0.9, visible=False)
-    marker, = axes.plot([], [], marker="o", markersize=5, markerfacecolor="#ffffff",
-                        markeredgecolor="#1769aa", markeredgewidth=1.5, linestyle="None",
+    marker, = axes.plot([], [], marker="o", markersize=5, markerfacecolor="#111a23",
+                        markeredgecolor="#18a4d6", markeredgewidth=1.5, linestyle="None",
                         zorder=20, visible=False)
 
     def on_move(event):
@@ -226,7 +228,6 @@ class Window(QMainWindow):
         # ThinkPad T14 and high-DPI Windows layouts: permit a smaller logical
         # work area; each workflow page already scrolls vertically.
         self.setMinimumSize(760, 520)
-        self.dark = True
         self.devices = []
         self.output_devices = []
         self.calibrations = {}
@@ -274,11 +275,6 @@ class Window(QMainWindow):
         brand.setStyleSheet("font-size:21pt;font-weight:750;color:#55caff")
         sl.addWidget(brand)
         sl.addWidget(QLabel("CAR AUDIO WORKSPACE"))
-        theme = QComboBox()
-        theme.addItems(["Тёмная тема", "Светлая тема"])
-        theme.setCurrentIndex(0)
-        theme.currentIndexChanged.connect(self.set_theme)
-        sl.addWidget(theme)
         self.nav_layout = QVBoxLayout()
         self.nav_layout.setContentsMargins(0, 12, 0, 8)
         self.nav_layout.setSpacing(5)
@@ -364,7 +360,7 @@ class Window(QMainWindow):
         self.frequency_axes.set_ylabel("SPL / уровень, dB")
         self.frequency_readout = QLabel("Курсор: наведите на график")
         self.frequency_readout.setStyleSheet(
-            "padding:3px 5px;background:#e8eef5;color:#263545;border:1px solid #c5d0dc;"
+            "padding:4px 6px;background:#17232e;color:#c9d9e5;border:1px solid #344858;"
             "border-radius:4px;font-family:Consolas;font-size:8pt"
         )
         panel_layout.addWidget(self.frequency_readout)
@@ -394,7 +390,7 @@ class Window(QMainWindow):
             "MMM в текущем режиме нормируется по опорной полосе."
         )
         scale_note.setWordWrap(True)
-        scale_note.setStyleSheet("font-size:8pt;color:#718096;padding:2px")
+        scale_note.setStyleSheet("font-size:8pt;color:#8fa4b5;padding:2px")
         panel_layout.addWidget(scale_note)
         self.frequency_panel.setMinimumWidth(300)
         self.frequency_panel.setMaximumWidth(500)
@@ -964,7 +960,7 @@ class Window(QMainWindow):
             "новые рассчитанные секции будут добавочными, а не заменой старых."
         )
         warning.setWordWrap(True)
-        warning.setStyleSheet("padding:7px;border:1px solid #c58b35;border-radius:6px")
+        warning.setStyleSheet("padding:7px;border:1px solid #9a7138;border-radius:6px;background:#2b2418;color:#f0d7a8")
         layout.addWidget(warning)
         form = QFormLayout()
         form.setContentsMargins(0, 2, 0, 2)
@@ -2460,8 +2456,8 @@ class Window(QMainWindow):
         self.sweep_stage = QLabel()
         self.sweep_stage.setWordWrap(True)
         self.sweep_stage.setStyleSheet(
-            "padding:12px;border:1px solid #9aabba;border-radius:7px;"
-            "background:rgba(90,130,170,0.10);font-size:11pt;font-weight:600"
+            "padding:12px;border:1px solid #3b718d;border-radius:7px;"
+            "background:#172b38;color:#dceef8;font-size:11pt;font-weight:600"
         )
         progress_layout.addWidget(self.sweep_stage)
         self.sweep_upcoming = QLabel()
@@ -2505,7 +2501,7 @@ class Window(QMainWindow):
             "перед переходом к следующему измерению."
         )
         note.setWordWrap(True)
-        note.setStyleSheet("padding:10px;border-radius:7px;background:rgba(90,130,170,0.13)")
+        note.setStyleSheet("padding:10px;border:1px solid #304c60;border-radius:7px;background:#172630;color:#c8d8e5")
         layout.addWidget(note)
 
         buttons = QHBoxLayout()
@@ -2526,7 +2522,7 @@ class Window(QMainWindow):
             "Измерительный движок пока не подключён."
         )
         self.sweep_status.setWordWrap(True)
-        self.sweep_status.setStyleSheet("padding:10px;border:1px solid #8a713d;border-radius:7px")
+        self.sweep_status.setStyleSheet("padding:10px;border:1px solid #8a713d;border-radius:7px;background:#2b2418;color:#f0d7a8")
         layout.addWidget(self.sweep_status)
         layout.addStretch()
         self.update_sweep_route_preview()
@@ -2601,7 +2597,7 @@ class Window(QMainWindow):
             problems.append("не подтверждено отключение Noise Gate и автоотключения сигнала")
         if problems:
             self.sweep_status.setText("Подготовка не подтверждена:\n• " + "\n• ".join(problems))
-            self.sweep_status.setStyleSheet("padding:10px;border:1px solid #bd5b5b;border-radius:7px")
+            self.sweep_status.setStyleSheet("padding:10px;border:1px solid #bd5b5b;border-radius:7px;background:#301d22;color:#f2c6cb")
             self.statusBar().showMessage("Сведение: проверьте все условия текущего этапа.")
             return
         step = self.sweep_steps[self.sweep_step_index]
@@ -2618,7 +2614,7 @@ class Window(QMainWindow):
             "Запуск измерения пока заблокирован: Sweep-движок, обработка двух временных маркеров "
             "и коррекция clock drift ещё не реализованы. Этап не отмечен как выполненный."
         )
-        self.sweep_status.setStyleSheet("padding:10px;border:1px solid #4b9b70;border-radius:7px")
+        self.sweep_status.setStyleSheet("padding:10px;border:1px solid #4b9b70;border-radius:7px;background:#172a22;color:#c5ead4")
         self.statusBar().showMessage("Схема текущего этапа сведения проверена.")
     def project_tab(self):
         w = QWidget()
@@ -2991,11 +2987,6 @@ class Window(QMainWindow):
                 event.ignore()
                 return
         event.accept()
-
-    def set_theme(self, index):
-        self.dark = index == 0
-        self.setStyleSheet(DARK if self.dark else LIGHT)
-
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
