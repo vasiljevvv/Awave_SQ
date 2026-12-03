@@ -49,6 +49,10 @@ class SpeakerWorkflowState:
     level_alignment_target_spl_db: float | None = None
     target_level_db: float | None = None
     validation_history: list[dict[str, Any]] = field(default_factory=list)
+    dsp_input_channel: str = ""
+    dsp_output_channel: str = ""
+    polarity_inverted: bool = False
+    transfer_status: dict[str, str] = field(default_factory=dict)
     rear_profile: str = "off"
     geometric_delay_ms: float = 0.0
     rear_fill_delay_ms: float = 0.0
@@ -64,6 +68,7 @@ class SpeakerWorkflowState:
         self.level_alignment_target_spl_db = None
         self.target_level_db = None
         self.validation_history = []
+        self.transfer_status = {}
 
     def set_acoustic_crossover(self, crossover: dict[str, Any]) -> None:
         self.acoustic_crossover = dict(crossover)
@@ -71,6 +76,7 @@ class SpeakerWorkflowState:
         self.peq = []
         self.preamp_db = 0.0
         self.validation_history = []
+        self.transfer_status = {}
 
     def set_target(self, target: dict[str, Any]) -> None:
         self.target = dict(target)
@@ -79,12 +85,14 @@ class SpeakerWorkflowState:
         self.preamp_db = 0.0
         self.target_level_db = None
         self.validation_history = []
+        self.transfer_status = {}
 
     def set_digital_crossover(self, crossover: dict[str, Any]) -> None:
         self.digital_crossover = dict(crossover)
         self.peq = []
         self.preamp_db = 0.0
         self.validation_history = []
+        self.transfer_status = {}
 
     def set_equalization(self, filters: list[dict[str, Any]], preamp_db: float) -> None:
         if self.digital_crossover is None:
@@ -94,6 +102,7 @@ class SpeakerWorkflowState:
         self.peq = [dict(item) for item in filters]
         self.preamp_db = min(0.0, float(preamp_db))
         self.validation_history = []
+        self.transfer_status = {}
 
     def invalidate_from(self, stage: str) -> None:
         order = ("measurement", "acoustic_crossover", "target", "digital_crossover", "peq")
