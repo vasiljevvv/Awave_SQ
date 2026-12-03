@@ -57,7 +57,7 @@ def recommend_target_level(
     high_hz: float,
     *,
     max_boost_db: float = 6.0,
-    max_cut_db: float = 12.0,
+    max_cut_db: float = 15.0,
     min_points: int = 8,
     min_coverage_octaves: float = 0.25,
 ) -> TargetLevelRecommendation:
@@ -168,7 +168,7 @@ def fit_target_level_coverage(
     start_offset_db: float,
     *,
     max_boost_db: float = 6.0,
-    max_cut_db: float = 12.0,
+    max_cut_db: float = 15.0,
     required_coverage_percent: float = 85.0,
     step_db: float = 0.1,
     minimum_offset_db: float = -60.0,
