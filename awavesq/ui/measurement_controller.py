@@ -434,7 +434,7 @@ class MeasurementControllerMixin:
         self.mmm_status.setText(
             f"{clipping_warning}Измерение завершено. Спектральных сегментов усреднено: {result.segments_averaged}. "
             f"Вход Peak: {20*math.log10(max(result.input_peak, 1e-12)):.1f} dBFS; "
-            f"RMS: {20*np.log10(max(result.input_rms, 1e-12)):.1f} dBFS. "
+            f"RMS: {20*math.log10(max(result.input_rms, 1e-12)):.1f} dBFS. "
             f"Состояния аудиопотока: {warnings}.\n"
             f"Калибровка: {'применена' if calibration_used else 'не применялась'}. "
             f"Кривая относительная, нормирована по {normalization_low:.0f}–{normalization_high:.0f} Hz; "

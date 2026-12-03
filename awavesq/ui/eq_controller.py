@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from awavesq.ui.dsp_copy_assistant import DspPasteWorker
-from awavesq.application.dsp_service import CrossoverSolution, dsp_calculations
+from awavesq.application.dsp_service import dsp_calculations
 
 
 class EqControllerMixin:
@@ -1278,7 +1278,7 @@ class EqControllerMixin:
                         float(self.low.value()),
                         min(float(self.high.value()), sample_rate / 2.0 - 1.0),
                     ),
-                    reference_band_hz=reference_band_for_speaker(self.selected_speaker_id),
+                    reference_band_hz=self.measurement_service.reference_band_for_speaker(self.selected_speaker_id),
                 )
                 if solution.success:
                     # Reflect the chosen design in the controls, but suppress
