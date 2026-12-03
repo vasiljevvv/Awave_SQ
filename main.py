@@ -29,7 +29,8 @@ from awavesq.level_matching import calculate_level_match, calculate_common_level
 from awavesq.validation import compare_post_eq_response, reoptimize_from_validation
 from awavesq.dsp_copy_assistant import DspPasteWorker
 from awavesq.dsp_transfer import build_dsp_transfer_package, export_dsp_transfer_package, format_peq_tsv
-from awavesq.sweep import (build_sweep_stimulus, capture_sweep, analyze_sweep_recording,\n                           load_sweep_analysis, phase_at_frequency, calculate_phase_alignment)
+from awavesq.sweep import (build_sweep_stimulus, capture_sweep, analyze_sweep_recording,
+                           load_sweep_analysis, phase_at_frequency, calculate_phase_alignment)
 from awavesq.target_profiles import (
     recommend_target_level as calculate_target_level, target_profile_payload,
     target_profile_from_payload, resolve_target_profile, fit_target_level_coverage,
