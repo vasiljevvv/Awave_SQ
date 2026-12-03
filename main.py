@@ -1573,7 +1573,8 @@ class Window(QMainWindow):
             f"RMS: {20*np.log10(max(result.input_rms, 1e-12)):.1f} dBFS. "
             f"Состояния аудиопотока: {warnings}.\n"
             f"Калибровка: {'применена' if calibration_used else 'не применялась'}. "
-            "Кривая относительная, нормирована по 500–1000 Hz; абсолютный SPL не измеряется.\n"
+            f"Кривая относительная, нормирована по {normalization_low:.0f}–{normalization_high:.0f} Hz; "
+            "абсолютный SPL не измеряется.\n"
             f"WAV: {wav_path}\nCSV: {csv_path}"
         )
 
