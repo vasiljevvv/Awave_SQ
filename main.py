@@ -1,12 +1,25 @@
-import sys
-import numpy as np
-from datetime import datetime
-from pathlib import Path
+"""AwaveSQ Qt application composition root.
 
+Workflow behavior lives in focused UI controller mixins; numerical algorithms
+and persistence services are implemented in independent awavesq modules.
+"""
+import sys
+
+import numpy as np
+import matplotlib
 from PySide6.QtCore import Qt, QSize
+from PySide6.QtWidgets import (
+    QApplication, QFrame, QLabel, QMainWindow, QPushButton, QScrollArea,
+    QSizePolicy, QTabWidget, QVBoxLayout,
+)
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
+from matplotlib.figure import Figure
+
+matplotlib.rcParams["font.family"] = "DejaVu Sans"
+matplotlib.rcParams["axes.unicode_minus"] = False
+
 from awavesq.ui.shell import build_main_shell
 from awavesq.ui.frequency_plot import configure_frequency_plot
-from awavesq.ui.workers import MmmWorker, SweepWorker
 from awavesq.ui.project_controller import ProjectControllerMixin
 from awavesq.ui.speaker_controller import SpeakerControllerMixin
 from awavesq.ui.level_alignment_controller import LevelAlignmentControllerMixin
@@ -14,95 +27,6 @@ from awavesq.ui.phase_controller import PhaseControllerMixin
 from awavesq.ui.measurement_controller import MeasurementControllerMixin
 from awavesq.ui.eq_controller import EqControllerMixin
 from awavesq.ui.validation_controller import ValidationControllerMixin
-
-from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
-    QLabel, QLineEdit, QMainWindow, QMessageBox, QInputDialog, QPushButton, QSpinBox, QStatusBar,
-    QScrollArea, QSplitter, QSizePolicy, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
-)
-
-import matplotlib
-matplotlib.rcParams["font.family"] = "DejaVu Sans"
-matplotlib.rcParams["axes.unicode_minus"] = False
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
-from matplotlib.figure import Figure
-from matplotlib.ticker import FuncFormatter, LogLocator, MultipleLocator
-
-from awavesq.audio import capture_input_test, list_input_devices
-from awavesq.autoeq import effective_eq_band, optimize_peq
-from awavesq.advanced_eq import optimize_shelves_then_peq
-from awavesq.phase_optimizer import rank_phase_candidates
-from awavesq.curves import interpolate_response, load_frequency_response
-from awavesq.filters import CrossoverSolution, acoustic_crossover_target, synthesize_acoustic_crossover, synthesize_acoustic_bandpass, auto_select_acoustic_crossover
-from awavesq.calibration import load_calibration
-from awavesq.mmm import capture_mmm, list_output_devices, reference_band_for_speaker
-from awavesq.rew_export import export_mmm_rew
-from awavesq.paths import user_data_dir
-from awavesq.projects import add_measurement, create_project, get_current_project, load_project, safe_folder_name, write_project_manifest
-from awavesq.car_map import CarSpeakerMap
-from awavesq.speaker_workflow import SpeakerWorkflowState, default_crossover_settings
-from awavesq.level_matching import calculate_level_match, calculate_common_level_matches
-from awavesq.validation import compare_post_eq_response, reoptimize_from_validation
-from awavesq.dsp_copy_assistant import DspPasteWorker
-from awavesq.dsp_transfer import build_dsp_transfer_package, export_dsp_transfer_package, format_peq_tsv
-from awavesq.sweep import (build_sweep_stimulus, capture_sweep, analyze_sweep_recording,
-                           load_sweep_analysis, phase_at_frequency, calculate_phase_alignment, coherent_sum_responses, coherent_sum_crossover_pair)
-from awavesq.tuning_assistant import evaluate_tuning_workflow
-from awavesq.target_profiles import (
-    recommend_target_level as calculate_target_level, target_profile_payload,
-    target_profile_from_payload, resolve_target_profile, fit_target_level_coverage,
-)
-
-DARK = """
-QMainWindow,QWidget{background:#111820;color:#dce6ef;font-family:'Arial';font-size:9pt}
-QMainWindow{background:#0d131a}
-QFrame#side{background:#0b1118;border-right:1px solid #263544}
-QFrame#frequencyPanel,QFrame#card{background:#151f29}
-QLabel{background:transparent;color:#dce6ef}
-QPushButton{background:#202d39;color:#e5edf5;border:1px solid #35495b;border-radius:5px;padding:5px 9px;font-weight:600;min-height:18px}
-QPushButton:hover{background:#293b4b;border-color:#4b7897}
-QPushButton:pressed{background:#102a3c;border:1px solid #37a9df}
-QPushButton:focus{border:1px solid #39aee5}
-QPushButton:disabled{background:#171f28;color:#637282;border:1px solid #26323e}
-QPushButton[role="primary"]{background:#087eae;border:1px solid #13a0d4;color:#ffffff}
-QPushButton[role="primary"]:hover{background:#0997cc}
-QPushButton[role="primary"]:pressed{background:#075b80}
-QPushButton[role="danger"]{background:#6b3038;border:1px solid #a34d59;color:#fff}
-QPushButton[role="danger"]:pressed{background:#482129}
-QPushButton[nav="true"]{text-align:left;background:#141e28;border:1px solid #293b4b;padding:8px 9px;min-height:24px;color:#b9c9d7}
-QPushButton[nav="true"]:hover{background:#1b2b39;border-color:#3a617a}
-QPushButton[nav="true"]:checked{background:#12384e;border:1px solid #18a4d6;color:#f2fbff}
-QPushButton[nav="true"]:disabled{background:#111820;color:#526170;border-color:#202b36}
-QComboBox,QSpinBox,QDoubleSpinBox,QLineEdit,QDateEdit,QTimeEdit{background:#192530;color:#e4edf5;padding:4px 7px;min-height:20px;border:1px solid #344858;border-radius:5px;selection-background-color:#087eae}
-QComboBox:hover,QSpinBox:hover,QDoubleSpinBox:hover,QLineEdit:hover{border-color:#4a7895}
-QComboBox:focus,QSpinBox:focus,QDoubleSpinBox:focus,QLineEdit:focus{border:1px solid #18a4d6}
-QComboBox::drop-down{border:0;width:22px}
-QComboBox QAbstractItemView{background:#17232e;color:#e4edf5;selection-background-color:#075d83;border:1px solid #3a5265}
-QTableWidget,QTableView{background:#121b24;color:#dce6ef;alternate-background-color:#17232e;gridline-color:#2b3c4b;border:1px solid #2d4050;selection-background-color:#124d69;selection-color:#ffffff}
-QTableWidget::item,QTableView::item{padding:4px}
-QHeaderView::section{background:#202e3a;color:#cbd9e5;padding:6px;border:0;border-right:1px solid #344655;border-bottom:1px solid #344655;font-weight:600}
-QTabWidget::pane{border:1px solid #263846;border-radius:6px;background:#111a23;top:-1px}
-QScrollArea{border:0;background:transparent}
-QScrollBar:vertical{background:#111a22;width:11px;margin:2px}
-QScrollBar::handle:vertical{background:#344a5c;border-radius:5px;min-height:24px}
-QScrollBar::handle:vertical:hover{background:#45677f}
-QScrollBar:horizontal{background:transparent;height:0px;margin:0px}
-QScrollBar::handle:horizontal{background:transparent;min-width:0px}
-QScrollBar::add-line,QScrollBar::sub-line{width:0;height:0}
-QGroupBox{border:1px solid #304352;border-radius:7px;margin-top:10px;padding:8px;font-weight:600;background:#141e28}
-QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px;color:#8fc9e5}
-QCheckBox,QRadioButton{spacing:7px;color:#dce6ef}
-QCheckBox::indicator,QRadioButton::indicator{width:14px;height:14px}
-QCheckBox::indicator:unchecked,QRadioButton::indicator:unchecked{background:#192530;border:1px solid #52687a;border-radius:3px}
-QCheckBox::indicator:checked,QRadioButton::indicator:checked{background:#0787b8;border:1px solid #20b5e5;border-radius:3px}
-QProgressBar{background:#192530;color:#e6eef5;border:1px solid #344858;border-radius:4px;text-align:center}
-QProgressBar::chunk{background:#0787b8;border-radius:3px}
-QStatusBar{background:#0b1219;color:#9eafbf;border-top:1px solid #263644}
-QToolTip{background:#202e3a;color:#edf5fb;border:1px solid #4b6578;padding:4px}
-QMenu{background:#17232e;color:#e4edf5;border:1px solid #344858}
-QMenu::item:selected{background:#075d83}
-QTextEdit,QPlainTextEdit{background:#121b24;color:#dce6ef;border:1px solid #344858;border-radius:5px;selection-background-color:#087eae}
-"""
 
 
 class Window(ValidationControllerMixin, EqControllerMixin, MeasurementControllerMixin, PhaseControllerMixin, LevelAlignmentControllerMixin, SpeakerControllerMixin, ProjectControllerMixin, QMainWindow):
