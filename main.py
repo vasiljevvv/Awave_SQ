@@ -31,6 +31,7 @@ from awavesq.dsp_copy_assistant import DspPasteWorker
 from awavesq.dsp_transfer import build_dsp_transfer_package, export_dsp_transfer_package, format_peq_tsv
 from awavesq.sweep import (build_sweep_stimulus, capture_sweep, analyze_sweep_recording,
                            load_sweep_analysis, phase_at_frequency, calculate_phase_alignment, coherent_sum_responses)
+from awavesq.tuning_assistant import evaluate_tuning_workflow
 from awavesq.target_profiles import (
     recommend_target_level as calculate_target_level, target_profile_payload,
     target_profile_from_payload, resolve_target_profile, fit_target_level_coverage,
@@ -381,6 +382,18 @@ class Window(QMainWindow):
         self.nav_layout.setContentsMargins(0, 12, 0, 8)
         self.nav_layout.setSpacing(5)
         sl.addLayout(self.nav_layout)
+        assistant_group = QGroupBox("TUNING ASSISTANT")
+        assistant_layout = QVBoxLayout(assistant_group)
+        assistant_layout.setContentsMargins(8, 8, 8, 8)
+        self.assistant_status = QLabel("Проверка готовности проекта…")
+        self.assistant_status.setWordWrap(True)
+        self.assistant_status.setStyleSheet("font-size:8pt;color:#c5d5e2")
+        assistant_layout.addWidget(self.assistant_status)
+        self.assistant_action = QPushButton("Проверить следующий шаг")
+        self.assistant_action.setProperty("role", "primary")
+        self.assistant_action.clicked.connect(self._run_assistant_action)
+        assistant_layout.addWidget(self.assistant_action)
+        sl.addWidget(assistant_group)
         sl.addStretch(1)
         self.project_brief = QLabel("Проект не выбран")
         self.project_brief.setWordWrap(True)
@@ -717,6 +730,88 @@ class Window(QMainWindow):
                 if self._can_enter_stage(index)[0]:
                     self.tabs.setCurrentIndex(index)
                     break
+        self._refresh_tuning_assistant()
+    def _tuning_assistant_snapshot(self):
+        orientation = self.orientation.currentText() if hasattr(self, "orientation") else ""
+        calibration = getattr(self, "calibrations", {}).get(orientation)
+        payload = getattr(self, "last_mmm_payload", None)
+        result = payload[0] if isinstance(payload, tuple) and payload else None
+        quality = {}
+        if result is not None:
+            quality = {
+                "clipped": bool(getattr(result, "input_peak", 0.0) >= 0.999),
+                "routing_valid": not bool(getattr(result, "callback_warnings", ())),
+                "absolute_spl_available": False,
+            }
+            if calibration is not None:
+                low, high = calibration.frequency_range
+                quality["calibration_coverage_valid"] = bool(low <= 20.0 and high >= 20000.0)
+        sweep_steps = getattr(self, "sweep_steps", [])
+        completed_steps = getattr(self, "sweep_completed_steps", set())
+        return {
+            "project_exists": bool(getattr(self, "project_data", None)),
+            "speaker_selected": bool(getattr(self, "selected_speaker_id", None)),
+            "microphone_selected": (
+                hasattr(self, "mic") and self.mic.currentData() is not None
+            ),
+            "calibration_valid": calibration is not None,
+            "measurement_ready": getattr(self, "eq_measurement", None) is not None,
+            "measurement_quality": quality,
+            "target_and_crossover_ready": bool(
+                getattr(self, "target_level_confirmed", False)
+                and getattr(self, "crossover_solution", None) is not None
+            ),
+            "autoeq_ready": getattr(self, "eq_solution", None) is not None,
+            "post_eq_validation_passed": bool(
+                getattr(getattr(self, "validation_report", None), "passed", False)
+            ),
+            "validation_repeatable": bool(getattr(self, "validation_repeatable", False)),
+            "level_alignment_ready": bool(getattr(self, "level_alignment_applied", False)),
+            "sweep_integration_ready": bool(
+                sweep_steps and len(completed_steps) == len(sweep_steps)
+            ),
+        }
+
+    def _refresh_tuning_assistant(self):
+        if not hasattr(self, "assistant_status"):
+            return
+        try:
+            self.tuning_advice = evaluate_tuning_workflow(
+                self._tuning_assistant_snapshot()
+            )
+            advice = self.tuning_advice
+            self.assistant_status.setText(
+                f"<b>{advice.title}</b><br>{advice.message}"
+                + (f"<br><br><span style='color:#e2b66f'>{advice.blockers[0]}</span>"
+                   if advice.blockers else "")
+                + (f"<br><span style='color:#9eafbf'>{advice.warnings[0]}</span>"
+                   if advice.warnings else "")
+            )
+            self.assistant_action.setText(advice.action_label)
+            self.assistant_action.setEnabled(advice.page_index is not None)
+            self.assistant_action.setToolTip(
+                "Перейти к рекомендованному этапу" if advice.page_index is not None
+                else advice.message
+            )
+        except Exception as exc:
+            self.assistant_status.setText(f"Помощник временно недоступен: {exc}")
+            self.assistant_action.setEnabled(False)
+
+    def _run_assistant_action(self):
+        advice = getattr(self, "tuning_advice", None)
+        if advice is None:
+            self._refresh_tuning_assistant()
+            advice = getattr(self, "tuning_advice", None)
+        if advice is None or advice.page_index is None:
+            return
+        allowed, reason = self._can_enter_stage(advice.page_index)
+        if not allowed:
+            self.statusBar().showMessage(reason or advice.message)
+            return
+        self.tabs.setCurrentIndex(advice.page_index)
+        self._sync_navigation_selection(advice.page_index)
+        self.statusBar().showMessage(advice.message)
+
     def _sync_navigation_selection(self, index):
         for page_index, button, _number, _label in self.nav_buttons:
             button.setChecked(page_index == index)
