@@ -92,3 +92,21 @@ def test_legacy_calibration_argument_remains_compatible():
     )
     assert np.isfinite(raw).all()
     assert np.isfinite(normalized).all()
+
+def test_extracted_engine_rejects_silence_and_insufficient_recording():
+    config = MmmAnalysisConfig(segment_length_samples=4096, hop_length_samples=2048)
+    zeros = np.zeros(8192, dtype=float)
+    with pytest.raises(ValueError, match="Недостаточная энергия"):
+        analyze_mmm_samples(zeros, zeros, config)
+    with pytest.raises(ValueError, match="слишком короткая"):
+        analyze_mmm_samples(np.ones(4095), np.ones(4095), config)
+
+
+def test_extracted_engine_preserves_requested_segment_count():
+    incoming, outgoing = _signals(seconds=2)
+    result = analyze_mmm_samples(incoming, outgoing, MmmAnalysisConfig(
+        segment_length_samples=4096,
+        hop_length_samples=2048,
+    ))
+    expected = 1 + (len(incoming) - 4096) // 2048
+    assert result.segments_averaged == expected
