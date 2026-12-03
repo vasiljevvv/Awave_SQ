@@ -3695,16 +3695,13 @@ class Window(QMainWindow):
                     frequency = float(crossover[boundary_key])
                 if not np.isfinite(frequency) or frequency <= 0:
                     raise ValueError(f"{label}: некорректная частота раздела.")
-                pair_states = {key: self.speaker_workflows.get(key) for key in (first_id, second_id)}
-                rotations = {key: int(value.phase_rotation_deg) for key, value in pair_states.items() if value is not None}
-                delays = {key: float(value.geometric_delay_ms) for key, value in pair_states.items() if value is not None}
-                polarities = {key: bool(value.polarity_inverted) for key, value in pair_states.items() if value is not None}
-                gains = {key: float(value.level_trim_db) for key, value in pair_states.items() if value is not None}
+                # Sweep responses already contain the DSP state active during
+                # measurement. Do not apply current settings a second time:
+                # until a per-measurement DSP snapshot exists, summation uses
+                # the measured complex responses without extra phase/gain offsets.
                 result = coherent_sum_crossover_pair(
                     analyses, first_id, second_id, frequency,
-                    octave_width=1.0, points=512, gains_db=gains,
-                    delays_ms=delays, polarity_inverted=polarities,
-                    phase_rotation_deg=rotations,
+                    octave_width=1.0, points=512,
                 )
                 pair_key = label
                 results[pair_key] = result
