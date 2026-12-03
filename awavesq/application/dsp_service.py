@@ -3,12 +3,12 @@
 This module is deliberately UI-framework independent. It coordinates the
 existing numerical modules while preserving their established algorithms.
 """
-from awavesq.advanced_eq import optimize_shelves_then_peq
-from awavesq.autoeq import optimize_peq
-from awavesq.filters import auto_select_acoustic_crossover
-from awavesq.level_matching import calculate_common_level_matches
+from awavesq.core.advanced_eq import optimize_shelves_then_peq
+from awavesq.core.autoeq import optimize_peq
+from awavesq.core.filters import auto_select_acoustic_crossover
+from awavesq.core.level_matching import calculate_common_level_matches
 from awavesq.phase_optimizer import rank_phase_candidates
-from awavesq.validation import compare_post_eq_response, reoptimize_from_validation
+from awavesq.core.validation import compare_post_eq_response, reoptimize_from_validation
 from awavesq.sweep import (build_sweep_stimulus, calculate_phase_alignment, coherent_sum_crossover_pair, phase_at_frequency)
 
 
