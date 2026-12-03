@@ -21,15 +21,15 @@ UI controllers must use application services for persistence, audio capture, cal
 
 ## Application ports and adapters
 
-The application layer defines explicit ports for:
-- measurement capture, device discovery and sweep persistence;
-- project lifecycle and manifest persistence;
+The application layer defines explicit, typed ports for:
+- measurement capture, device discovery and Sweep persistence;
+- project lifecycle, manifest transactions and safe project-storage directory resolution;
 - microphone calibration loading;
 - DSP, REW and sweep-sum exports.
 
 Concrete adapters live under `awavesq/infrastructure`. The composition helpers in `awavesq/infrastructure/bootstrap.py` construct services and adapters. The composition root in `main.py` injects the services into the window/controller layer.
 
-The application services must not import concrete adapters. Adapter implementations must satisfy the corresponding port contracts. Port methods should be narrow and explicit; avoid catch-all dependencies on concrete repository or device modules.
+The application services must not import concrete adapters. Adapter implementations must satisfy the corresponding port contracts, including parameter names, kinds and defaults. Contract tests compare adapter signatures directly with their protocols.
 
 ## Calibration boundary
 
@@ -44,13 +44,13 @@ The old `awavesq/calibration.py` path remains as a compatibility facade. UI code
 
 ## Measurement boundaries
 
-Sweep is split into domain value objects, deterministic core signal processing, infrastructure audio capture and infrastructure persistence. MMM result contracts and speaker reference-band policy are in the domain layer; spectral calculations and periodic pink-noise stimulus generation are in core. PortAudio capture and MMM orchestration remain in infrastructure.
+Sweep is split into domain value objects, deterministic core signal processing, infrastructure audio capture and infrastructure persistence. MMM result contracts and speaker reference-band policy are in the domain layer; spectral calculations, periodic pink-noise generation and repeatability comparison are in core. EQ measurement preparation, reference normalization, crossover target composition and passband selection are also deterministic core operations. UI controllers orchestrate these services but do not perform numerical curve preparation or repeatability calculations. PortAudio capture and MMM orchestration remain in infrastructure.
 
 The historical `awavesq/audio.py`, `awavesq/mmm.py` and `awavesq/sweep.py` modules are compatibility facades. They may temporarily expose old public names, but new application/UI code must not depend on them.
 
 ## Project and export boundaries
 
-Project repository operations live in `awavesq/infrastructure/projects/repository.py`; the project adapter implements `ProjectPort`. Project controllers should call `ProjectService` for project reads and writes. Manifest mutations (speaker state, validation history and Sweep progress) are explicit repository transactions exposed through the project port; UI code does not read or write project JSON.
+Project repository operations live in `awavesq/infrastructure/projects/repository.py`; the project adapter implements `ProjectPort`. Project controllers call `ProjectService` for project reads and writes. Manifest mutations (speaker state, validation history and Sweep progress) are explicit repository transactions exposed through the project port. Project storage layout and safe directory creation are also resolved by the project service; UI code does not read or write project JSON or construct project-storage paths.
 
 DSP transfer and REW export implementations live under `awavesq/infrastructure/exports`; `FileExportAdapter` implements `ExportPort`. Sweep-sum file writing also belongs to this adapter, not to the UI or numerical core.
 
@@ -65,11 +65,15 @@ Qt presentation components live under `awavesq/ui`, including workflow controlle
 ## Migration status
 
 The separation is **not yet complete**. The architecture tests currently enforce:
+- inward-only dependencies between domain, core, application and infrastructure;
 - no Qt/Matplotlib/UI imports from core, domain or application;
-- main.py imports infrastructure only through bootstrap;
-- UI modules do not import infrastructure or known legacy top-level facades.
+- main.py as a small composition root, with the injected window inside `awavesq/ui`;
+- no direct infrastructure or legacy-facade imports from UI;
+- no direct project-manifest I/O from UI;
+- no NumPy/SciPy imports in numerical workflow controllers;
+- adapter method signatures matching their declared ports.
 
-Remaining work includes tightening port method signatures, auditing every adapter against its protocol, removing compatibility facades after all external callers are migrated, and reviewing the remaining UI-to-application interactions. Numerical algorithms must retain regression parity during extraction.
+The separation is not yet declared complete. Remaining work is to audit every compatibility facade and public import, verify all service call sites and error paths, and complete numerical and persistence regression audits. Numerical algorithms must retain regression parity during extraction.
 
 ## Compatibility policy
 

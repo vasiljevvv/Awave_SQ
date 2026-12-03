@@ -138,3 +138,20 @@ def test_infrastructure_does_not_depend_on_ui_or_application_entrypoint():
         assert not forbidden, (
             f"{path.relative_to(ROOT)} imports UI modules: {sorted(forbidden)}"
         )
+
+
+
+def test_numerical_workflow_controllers_do_not_import_numeric_libraries():
+    controllers = (
+        "eq_controller.py",
+        "validation_controller.py",
+        "phase_controller.py",
+        "measurement_controller.py",
+    )
+    for filename in controllers:
+        path = ROOT / "awavesq" / "ui" / filename
+        roots = _import_roots(path.read_text(encoding="utf-8"))
+        forbidden = {"numpy", "scipy"} & roots
+        assert not forbidden, (
+            f"{path.relative_to(ROOT)} contains numerical-library dependencies: {sorted(forbidden)}"
+        )
