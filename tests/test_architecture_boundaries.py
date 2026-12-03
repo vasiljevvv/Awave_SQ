@@ -5,6 +5,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FORBIDDEN_CORE_IMPORTS = {"PySide6", "PyQt5", "PyQt6", "matplotlib", "main", "awavesq.ui"}
+FORBIDDEN_UI_MODULES = {
+    "awavesq.infrastructure",
+    "awavesq.audio",
+    "awavesq.projects",
+    "awavesq.mmm",
+    "awavesq.sweep",
+    "awavesq.calibration",
+    "awavesq.rew_export",
+    "awavesq.dsp_transfer",
+    "awavesq.paths",
+    "awavesq.speaker_workflow",
+}
 
 
 def _import_roots(source: str) -> set[str]:
@@ -18,6 +30,20 @@ def _import_roots(source: str) -> set[str]:
             if node.module.startswith("awavesq."):
                 roots.add(".".join(node.module.split(".")[:2]))
     return roots
+
+
+def _awavesq_imports(source: str) -> set[str]:
+    tree = ast.parse(source)
+    modules = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names if alias.name.startswith("awavesq."))
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            if node.module.startswith("awavesq."):
+                modules.add(node.module)
+                if node.module == "awavesq":
+                    modules.update(f"awavesq.{alias.name}" for alias in node.names)
+    return modules
 
 
 def test_core_domain_and_application_do_not_import_ui_frameworks():
@@ -41,3 +67,18 @@ def test_main_is_only_a_ui_composition_root():
         module.startswith("awavesq.ui") or module == "awavesq.infrastructure.bootstrap"
         for module in imported_awavesq_modules
     )
+
+
+def test_ui_does_not_import_infrastructure_or_legacy_facades():
+    folder = ROOT / "awavesq" / "ui"
+    for path in folder.rglob("*.py"):
+        imports = _awavesq_imports(path.read_text(encoding="utf-8"))
+        forbidden = {
+            module for module in imports
+            if module in FORBIDDEN_UI_MODULES
+            or module.startswith("awavesq.infrastructure.")
+        }
+        assert not forbidden, (
+            f"{path.relative_to(ROOT)} bypasses application/domain boundaries: "
+            f"{sorted(forbidden)}"
+        )

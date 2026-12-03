@@ -596,15 +596,17 @@ class PhaseControllerMixin:
         self.sweep_completed_steps.add(step_index)
         self.sweep_results.setdefault(step_index, []).append(metadata)
         try:
-            import json
             project_dir = Path(self.project_data["project_dir"])
-            manifest_path = project_dir / "awavesq-project.json"
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            by_speaker = manifest.setdefault("sweep_measurements", {})
+            manifest = dict(self.project_data)
+            by_speaker = {
+                key: list(entries)
+                for key, entries in manifest.get("sweep_measurements", {}).items()
+            }
             by_speaker.setdefault(speaker_id, []).append(metadata)
+            manifest["sweep_measurements"] = by_speaker
             manifest["sweep_completed_steps"] = sorted(self.sweep_completed_steps)
             manifest["sweep_step_index"] = int(self.sweep_step_index)
-            write_project_manifest(project_dir, manifest)
+            self.project_service.write_project_manifest(project_dir, manifest)
             self.project_data.update(manifest)
             self.project_data["project_dir"] = str(project_dir)
         except Exception as exc:

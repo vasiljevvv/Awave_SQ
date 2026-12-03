@@ -1,58 +1,76 @@
 # Architecture
 
-## Layering
+## Target dependency direction
 
-AwaveSQ is being migrated toward strict separation of presentation, application use cases, domain models, deterministic calculations and external-system adapters.
+AwaveSQ is being migrated to a strict layered architecture. Dependencies point inward:
 
-- awavesq/ui: Qt presentation, view state and user interaction.
-- awavesq/application: use cases and ports; no Qt or concrete infrastructure dependencies.
-- awavesq/domain: application data models and invariants.
-- awavesq/core: deterministic calculations independent of hardware, files and UI.
-- awavesq/infrastructure: audio devices, filesystem persistence, import/export and external adapters.
-- main.py: composition root; it creates concrete services and injects them into UI controllers.
+`UI → Application → Domain/Core`
+
+Infrastructure implements application ports and may depend on domain/core:
+
+`Composition root → Application services + Infrastructure adapters`
+
+- `awavesq/ui`: Qt presentation, view state and user interaction.
+- `awavesq/application`: use cases and ports; no Qt or concrete infrastructure dependencies.
+- `awavesq/domain`: application data models and invariants; no UI, device or filesystem dependencies.
+- `awavesq/core`: deterministic calculations independent of hardware, files and UI.
+- `awavesq/infrastructure`: audio devices, filesystem persistence, import/export and external adapters.
+- `main.py`: composition root; it creates concrete services and injects them into UI controllers.
+
+UI controllers must use application services for persistence, audio capture, calibration loading and exports. They may use domain models and deterministic calculation services, but must not import infrastructure modules or historical top-level compatibility facades.
+
+## Application ports and adapters
+
+The application layer defines explicit ports for:
+- measurement capture, device discovery and sweep persistence;
+- project lifecycle and manifest persistence;
+- microphone calibration loading;
+- DSP, REW and sweep-sum exports.
+
+Concrete adapters live under `awavesq/infrastructure`. The composition helpers in `awavesq/infrastructure/bootstrap.py` construct services and adapters. The composition root in `main.py` injects the services into the window/controller layer.
+
+The application services must not import concrete adapters. Adapter implementations must satisfy the corresponding port contracts. Port methods should be narrow and explicit; avoid catch-all dependencies on concrete repository or device modules.
 
 ## Calibration boundary
 
-Microphone calibration is now split into:
-- awavesq/domain/calibration.py: calibration curve value object;
-- awavesq/core/calibration.py: log-frequency interpolation and spectrum correction;
-- awavesq/infrastructure/calibration_files.py: TXT/CSV/FRD parsing;
-- awavesq/application/calibration_service.py: application use case over an injected port;
-- awavesq/infrastructure/calibration_adapter.py: concrete filesystem adapter.
+Microphone calibration is split into:
+- `awavesq/domain/calibration.py`: calibration curve value object;
+- `awavesq/core/calibration.py`: log-frequency interpolation and spectrum correction;
+- `awavesq/infrastructure/calibration_files.py`: TXT/CSV/FRD parsing;
+- `awavesq/application/calibration_service.py`: application use case over an injected port;
+- `awavesq/infrastructure/calibration_adapter.py`: concrete filesystem adapter.
 
-The old awavesq/calibration.py path remains as a compatibility facade. UI code uses the injected calibration service rather than importing a parser or numerical function directly.
+The old `awavesq/calibration.py` path remains as a compatibility facade. UI code uses the injected calibration service rather than importing a parser or numerical function directly.
 
-## Dependency inversion
+## Measurement boundaries
 
-The application layer defines ports for measurement, calibration and project persistence. Concrete implementations are created in awavesq/infrastructure/bootstrap.py and injected by the composition root. UI workers receive the measurement service explicitly.
+Sweep is split into domain value objects, deterministic core signal processing, infrastructure audio capture and infrastructure persistence. MMM result contracts and speaker reference-band policy are in the domain layer; spectral calculations and periodic pink-noise stimulus generation are in core. PortAudio capture and MMM orchestration remain in infrastructure.
 
-Sweep is split into domain value objects, deterministic core signal processing, infrastructure audio capture and infrastructure persistence. MMM result contracts and speaker reference-band policy are in the domain layer; spectral calculations remain in core.
+The historical `awavesq/audio.py`, `awavesq/mmm.py` and `awavesq/sweep.py` modules are compatibility facades. They may temporarily expose old public names, but new application/UI code must not depend on them.
+
+## Project and export boundaries
+
+Project repository operations live in `awavesq/infrastructure/projects/repository.py`; the project adapter implements `ProjectPort`. Project controllers should call `ProjectService` for project reads and writes, including manifest updates after Sweep.
+
+DSP transfer and REW export implementations live under `awavesq/infrastructure/exports`; `FileExportAdapter` implements `ExportPort`. Sweep-sum file writing also belongs to this adapter, not to the UI or numerical core.
+
+Historical `awavesq/projects.py`, `awavesq/dsp_transfer.py` and `awavesq/rew_export.py` remain compatibility facades only.
+
+## UI ownership
+
+Qt presentation components live under `awavesq/ui`, including workflow controllers, workers, shell/theme, frequency plotting, vehicle speaker map and DSP paste assistant. Their former top-level modules remain compatibility facades only.
+
+`main.py` is the only composition root. Its allowed infrastructure dependency is `awavesq.infrastructure.bootstrap`; concrete adapters must not leak into UI controllers.
 
 ## Migration status
 
-The separation is in progress, not complete. Legacy compatibility modules and some direct infrastructure dependencies remain intentionally until all callers and regression tests are migrated. Remaining areas include project repository internals, audio capture, DSP transfer/export and REW export. Numerical algorithms must retain regression parity during extraction.
+The separation is **not yet complete**. The architecture tests currently enforce:
+- no Qt/Matplotlib/UI imports from core, domain or application;
+- main.py imports infrastructure only through bootstrap;
+- UI modules do not import infrastructure or known legacy top-level facades.
 
-## Input audio infrastructure
+Remaining work includes tightening port method signatures, auditing every adapter against its protocol, removing compatibility facades after all external callers are migrated, and reviewing the remaining UI-to-application interactions. Numerical algorithms must retain regression parity during extraction.
 
-The short input diagnostic and PortAudio input-device enumeration live in
-`awavesq/infrastructure/audio/input_capture.py`. Public device and capture
-report contracts are defined in `awavesq/domain/audio.py`. The historical
-`awavesq/audio.py` path remains a compatibility facade. The application
-adapter depends directly on the infrastructure implementation rather than
-routing through that facade. Device access and WAV writing are kept outside
-the domain and deterministic calculation core.
+## Compatibility policy
 
-## UI module ownership
-
-Qt presentation components now live under `awavesq/ui`, including the
-interactive vehicle speaker map and the Windows DSP paste worker. Their former
-top-level modules remain compatibility facades only. UI controllers import
-these components from the UI package directly; neither widget belongs to the
-domain, application or infrastructure layers.
-
-## MMM stimulus generation
-
-Periodic pink-noise generation is deterministic and lives in
-`awavesq/core/mmm_stimulus.py`. The PortAudio capture adapter consumes this
-function but no longer owns signal-generation mathematics. The historical
-`awavesq/mmm.py` API re-exports the generator for compatibility.
+Keep legacy top-level modules as thin re-export facades until repository callers, tests and documented public imports have migrated. Do not duplicate calculations or persistence implementations in these facades. Removing a facade is a separate compatibility change and must not be mixed with internal layer extraction.
