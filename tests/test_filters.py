@@ -298,7 +298,7 @@ def test_linkwitz_riley_targets_are_minus_six_db_at_crossover(order):
     target = acoustic_crossover_target(
         np.array([400.0]), 400.0, order, "lowpass", "Linkwitz-Riley"
     )
-    expected_db = -3.0103 if order == 2 else -6.0206
+    expected_db = -6.0206
     assert 20.0 * np.log10(target[0]) == pytest.approx(expected_db, abs=1e-4)
 
 
