@@ -1,6 +1,7 @@
 """Frequency-response plot interaction and styling for the Qt UI."""
 
 import numpy as np
+from matplotlib.ticker import FuncFormatter, LogLocator, MultipleLocator
 
 
 def configure_frequency_plot(canvas, axes, readout):
