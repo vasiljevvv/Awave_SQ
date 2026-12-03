@@ -675,7 +675,11 @@ class Window(QMainWindow):
             5: bool(self.eq_solution is not None),
             6: bool(self.validation_report is not None and self.validation_report.passed and self.validation_repeatable),
             7: bool(self.eq_solution is not None and getattr(self, "level_alignment_applied", False)),
-            8: False,
+            8: bool(
+                hasattr(self, "sweep_completed_steps")
+                and len(self.sweep_completed_steps) == len(getattr(self, "sweep_steps", []))
+                and len(getattr(self, "sweep_steps", [])) > 0
+            ),
         }
         for index, button, number, label in self.nav_buttons:
             allowed, reason = self._can_enter_stage(index)
@@ -3497,8 +3501,19 @@ class Window(QMainWindow):
             self.eq_target_status.setText("Цель: ровная характеристика 0 дБ.")
             self._invalidate_eq_stages("Открыт другой проект")
         if hasattr(self, "sweep_step_index"):
-            self.sweep_step_index = 0
+            saved_sweeps = (self.project_data or {}).get("sweep_measurements", {})
+            self.sweep_results = {}
             self.sweep_completed_steps.clear()
+            for index, step in enumerate(self.sweep_steps):
+                history = saved_sweeps.get(step["speaker_id"], [])
+                if history:
+                    self.sweep_results[index] = list(history)
+                    self.sweep_completed_steps.add(index)
+            incomplete = [
+                index for index in range(len(self.sweep_steps))
+                if index not in self.sweep_completed_steps
+            ]
+            self.sweep_step_index = incomplete[0] if incomplete else len(self.sweep_steps) - 1
             self.update_sweep_route_preview()
         if hasattr(self, "mmm_export"):
             self.mmm_export.setEnabled(False)
