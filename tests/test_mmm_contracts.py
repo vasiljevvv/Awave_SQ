@@ -29,12 +29,14 @@ def test_analysis_config_accepts_explicit_calibration_points():
     "kwargs",
     [
         {"sample_rate_hz": 7999},
+        {"sample_rate_hz": 48000.5},
         {"segment_length_samples": 1000},
         {"hop_length_samples": 0},
         {"hop_length_samples": 65537},
         {"reference_band_hz": (1000.0, 500.0)},
         {"reference_band_hz": (float("nan"), 1000.0)},
         {"calibration_points": ((1000.0, 0.0), (500.0, 1.0))},
+        {"calibration_points": ((1000.0, 0.0),)},
         {"calibration_points": ((1000.0, float("inf")),)},
     ],
 )
@@ -73,6 +75,8 @@ def test_analysis_result_rejects_nonfinite_and_misaligned_data():
         MmmAnalysisResult(**{**common, "normalized_response_db": (0.0,)})
     with pytest.raises(ValueError):
         MmmAnalysisResult(**{**common, "raw_response_db": (float("nan"), 0.0)})
+    with pytest.raises(ValueError):
+        MmmAnalysisResult(**{**common, "frequencies_hz": (100.0, 30000.0)})
 
 
 @pytest.mark.parametrize(
