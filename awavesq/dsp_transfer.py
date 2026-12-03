@@ -66,6 +66,9 @@ def build_dsp_transfer_package(
         transfer_status.setdefault("gain", "measured" if get("measured_spl_db", None) is not None else "not_measured")
         transfer_status.setdefault("delay", "entered" if float(get("geometric_delay_ms", 0.0)) > 0 else "not_set")
         transfer_status.setdefault("polarity", "not_confirmed")
+        rotation = int(get("phase_rotation_deg", 0) or 0)
+        if rotation < 0 or rotation > 360 or rotation % 6:
+            raise ValueError(f"{speaker_id}: Phase Rotation должен быть 0…360° с шагом 6°.")
         channel = {
             "speaker_id": str(speaker_id),
             "speaker_name": str(get("display_name", speaker_id)),
@@ -82,6 +85,7 @@ def build_dsp_transfer_package(
             "delay_ms": _finite(get("geometric_delay_ms", 0.0), "Geometric delay"),
             "rear_fill_delay_ms": _finite(get("rear_fill_delay_ms", 0.0), "Rear-fill delay"),
             "polarity_inverted": bool(get("polarity_inverted", False)),
+            "phase_rotation_deg": rotation,
             "acoustic_crossover": acoustic_crossover,
             "digital_crossover": digital_crossover,
             "peq": _filter_rows(filters, 31),
@@ -128,6 +132,7 @@ def format_package_tsv(package: dict[str, Any]) -> str:
             ("Alignment", "Delay", channel["delay_ms"], "ms", status.get("delay", "not_confirmed")),
             ("Alignment", "Rear fill delay", channel["rear_fill_delay_ms"], "ms", status.get("delay", "not_confirmed")),
             ("Alignment", "Polarity inverted", str(channel["polarity_inverted"]), "", status.get("polarity", "not_confirmed")),
+            ("Alignment", "Phase Rotation", channel["phase_rotation_deg"], "deg", status.get("phase_rotation", "not_confirmed")),
         )
         for section, parameter, value, units, state in scalar_rows:
             lines.append("\t".join(map(str, (*base, section, parameter, value, units, state))))
@@ -216,6 +221,7 @@ def export_dsp_transfer_package(package: dict[str, Any], directory: str | Path) 
                     ("Delay, ms", channel["delay_ms"]),
                     ("Rear-fill delay, ms", channel["rear_fill_delay_ms"]),
                     ("Polarity inverted", channel["polarity_inverted"]),
+                    ("Phase Rotation, deg", channel["phase_rotation_deg"]),
                 )
             )
             + "</table><h3>PEQ — 31 bands</h3><table><tr><th>Band</th><th>Frequency, Hz</th><th>Gain, dB</th><th>Q</th></tr>"
