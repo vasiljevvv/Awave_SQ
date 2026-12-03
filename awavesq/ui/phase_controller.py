@@ -11,8 +11,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from awavesq.phase_optimizer import rank_phase_candidates
-from awavesq.sweep import (
+from awavesq.application.dsp_service import dsp_calculationsfrom awavesq.sweep import (
     build_sweep_stimulus, calculate_phase_alignment,
     coherent_sum_crossover_pair, phase_at_frequency,
 )
@@ -403,7 +402,7 @@ class PhaseControllerMixin:
         if crossover and crossover.get(boundary_key):
             frequency = float(crossover[boundary_key])
         try:
-            result = rank_phase_candidates(
+            result = dsp_calculations.rank_phase_candidates(
                 analyses[first_id], analyses[second_id], frequency,
                 octave_width=1.0, points=512,
                 minimum_marker_correlation=0.60,

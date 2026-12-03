@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton, QTableWidgetItem
 
 from awavesq.mmm import reference_band_for_speaker
 from awavesq.projects import write_project_manifest
-from awavesq.validation import compare_post_eq_response, reoptimize_from_validation
+from awavesq.application.dsp_service import dsp_calculations
 
 
 class ValidationControllerMixin:
@@ -49,7 +49,7 @@ class ValidationControllerMixin:
             previous_report = self.validation_report
             repeat_requested = self.validation_repeat_requested
             self.validation_repeat_requested = False
-            report = compare_post_eq_response(
+            report = dsp_calculations.compare_post_eq_response(
                 result.frequencies_hz, result.calibrated_response_db,
                 self.eq_solution.frequencies_hz, self.eq_solution.target_db,
                 active_band_hz=active_band,
@@ -75,7 +75,7 @@ class ValidationControllerMixin:
                         np.log(result.frequencies_hz), np.log(previous_raw_f), previous_raw
                     )
                     averaged_raw = 0.5 * (result.calibrated_response_db + previous_raw_on_current)
-                    report = compare_post_eq_response(
+                    report = dsp_calculations.compare_post_eq_response(
                         result.frequencies_hz, averaged_raw,
                         self.eq_solution.frequencies_hz, self.eq_solution.target_db,
                         active_band_hz=active_band,
@@ -165,7 +165,7 @@ class ValidationControllerMixin:
         try:
             frequencies, _raw_measured = self.validation_payload
             measured = self.validation_report.measured_smoothed_db
-            solution = reoptimize_from_validation(
+            solution = dsp_calculations.reoptimize_from_validation(
                 frequencies, measured,
                 np.interp(np.log(frequencies), np.log(self.eq_solution.frequencies_hz), self.eq_solution.target_db),
                 np.interp(np.log(frequencies), np.log(self.eq_solution.frequencies_hz), self.eq_solution.predicted_db),

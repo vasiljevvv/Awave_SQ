@@ -15,17 +15,17 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from awavesq.advanced_eq import optimize_shelves_then_peq
-from awavesq.autoeq import effective_eq_band, optimize_peq
+from awavesq.autoeq import effective_eq_band
 from awavesq.curves import interpolate_response, load_frequency_response
 from awavesq.dsp_copy_assistant import DspPasteWorker
 from awavesq.dsp_transfer import (
     build_dsp_transfer_package, export_dsp_transfer_package, format_peq_tsv,
 )
 from awavesq.filters import (
-    CrossoverSolution, acoustic_crossover_target, auto_select_acoustic_crossover,
+    CrossoverSolution, acoustic_crossover_target,
     synthesize_acoustic_bandpass, synthesize_acoustic_crossover,
 )
+from awavesq.application.dsp_service import dsp_calculations
 from awavesq.target_profiles import (
     fit_target_level_coverage, recommend_target_level as calculate_target_level,
     resolve_target_profile, target_profile_from_payload, target_profile_payload,
@@ -1193,7 +1193,7 @@ class EqControllerMixin:
             if self.shelf_enabled.isChecked():
                 if self.shelf_slope_min.value() > self.shelf_slope_max.value():
                     raise ValueError("Минимальный Shelf slope не может быть выше максимального.")
-                advanced_solution = optimize_shelves_then_peq(
+                advanced_solution = dsp_calculations.optimize_shelves_then_peq(
                     frequencies, post_crossover, target, sample_rate,
                     min_frequency_hz=low_hz,
                     max_frequency_hz=high_hz,
@@ -1208,7 +1208,7 @@ class EqControllerMixin:
                     raise RuntimeError("Shelf-assisted AutoEQ не подтвердил сходимость: " + advanced_solution.message)
                 solution = advanced_solution.peq
             else:
-                solution = optimize_peq(
+                solution = dsp_calculations.optimize_peq(
                     frequencies, post_crossover, target, sample_rate,
                     max_filters=int(self.count.value()),
                     min_frequency_hz=low_hz,
@@ -1342,7 +1342,7 @@ class EqControllerMixin:
             else:
                 hpf_hint = float(self.cross_hpf_frequency.value())
                 lpf_hint = float(self.cross_lpf_frequency.value())
-                solution = auto_select_acoustic_crossover(
+                solution = dsp_calculations.auto_select_acoustic_crossover(
                     frequencies, measured, sample_rate,
                     hpf_enabled=self.cross_hpf_enabled.isChecked(),
                     hpf_frequency_hint_hz=hpf_hint,

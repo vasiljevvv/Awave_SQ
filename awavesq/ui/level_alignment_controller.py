@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from awavesq.level_matching import calculate_common_level_matches
+from awavesq.application.dsp_service import dsp_calculations
 from awavesq.speaker_workflow import SpeakerWorkflowState
 
 
@@ -140,7 +140,7 @@ class LevelAlignmentControllerMixin:
                 if not raw:
                     raise ValueError(f"Не введён SPL для компонента «{label}».")
                 measurements[speaker_id] = float(raw)
-            result = calculate_common_level_matches(measurements)
+            result = dsp_calculations.calculate_common_level_matches(measurements)
             by_id = {item.speaker_id: item for item in result.matches}
             for speaker_id, label in self._level_alignment_speakers():
                 match = by_id[speaker_id]
