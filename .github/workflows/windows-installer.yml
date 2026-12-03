@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - "release/**"
+      - "refactor/**"
   pull_request:
     branches:
       - main
+      - "release/**"
   workflow_dispatch:
 
 permissions:
@@ -15,6 +17,8 @@ permissions:
 
 jobs:
   test-and-build:
+    # Refactor branches are test-only until Core/UI separation is complete.
+    if: ${{ !startsWith(github.head_ref || github.ref_name, 'refactor/') }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
