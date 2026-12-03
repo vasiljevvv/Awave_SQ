@@ -1562,6 +1562,7 @@ class Window(QMainWindow):
         self._refresh_navigation()
         warnings = "; ".join(result.callback_warnings) if result.callback_warnings else "нет"
         calibration_used = self.mmm_calibration_used
+        normalization_low, normalization_high = result.normalization_band_hz
         clipping_warning = (
             "ВНИМАНИЕ: входной сигнал клиппирует — уменьшите уровень и повторите измерение. "
             if result.input_peak >= 0.999 else ""
