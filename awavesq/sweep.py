@@ -1,0 +1,389 @@
+"""Dual-channel logarithmic sweep with acoustic timing markers.
+
+The right output channel carries two identical reference markers. The measured
+speaker receives the sweep on the left channel (except the first right-CDT
+reference measurement, where both sweep and markers use the right channel).
+Clock drift is estimated from both markers; a single marker is insufficient.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from fractions import Fraction
+from pathlib import Path
+import threading
+
+import numpy as np
+from scipy.io import wavfile
+from scipy.signal import fftconvolve, resample_poly
+
+
+@dataclass(frozen=True)
+class SweepStimulus:
+    audio: np.ndarray
+    sweep: np.ndarray
+    inverse_sweep: np.ndarray
+    reference_marker: np.ndarray
+    sample_rate: int
+    sweep_start_sample: int
+    marker_start_sample: int
+    marker_end_sample: int
+    sweep_channel: int
+    reference_channel: int = 1
+
+
+@dataclass(frozen=True)
+class TimingMarkers:
+    first_sample: int
+    second_sample: int
+    expected_separation_samples: int
+    observed_separation_samples: int
+    drift_ppm: float
+    correlation_first: float
+    correlation_second: float
+
+
+@dataclass(frozen=True)
+class SweepAnalysis:
+    frequencies_hz: np.ndarray
+    magnitude_db: np.ndarray
+    phase_rad: np.ndarray
+    impulse_response: np.ndarray
+    impulse_time_seconds: np.ndarray
+    arrival_delay_ms: float
+    clock_drift_ppm: float
+    timing_markers: TimingMarkers
+
+
+def _validate_sample_rate(sample_rate: int) -> int:
+    rate = int(sample_rate)
+    if rate < 8000:
+        raise ValueError("Частота дискретизации Sweep должна быть не ниже 8 кГц.")
+    return rate
+
+
+def _log_sweep(sample_rate: int, duration_seconds: float, f_start_hz: float,
+               f_end_hz: float, level_dbfs: float) -> np.ndarray:
+    rate = _validate_sample_rate(sample_rate)
+    duration = float(duration_seconds)
+    f0, f1 = float(f_start_hz), float(f_end_hz)
+    level = float(level_dbfs)
+    if not np.isfinite(duration) or duration < 0.25 or duration > 30.0:
+        raise ValueError("Длительность Sweep должна быть в диапазоне 0,25…30 секунд.")
+    if not (0 < f0 < f1 < rate / 2.0):
+        raise ValueError("Границы частот Sweep должны быть положительными и ниже Nyquist.")
+    if not np.isfinite(level) or not -40.0 <= level <= -1.0:
+        raise ValueError("Пиковый уровень Sweep должен быть от −40 до −1 dBFS.")
+    count = int(round(duration * rate))
+    time_axis = np.arange(count, dtype=np.float64) / rate
+    logarithm = np.log(f1 / f0)
+    phase = (2.0 * np.pi * f0 * duration / logarithm) * (
+        np.exp(time_axis * logarithm / duration) - 1.0
+    )
+    sweep = np.sin(phase)
+    fade_count = max(1, min(int(rate * 0.025), count // 10))
+    fade = np.ones(count, dtype=np.float64)
+    ramp = np.sin(np.linspace(0.0, np.pi / 2.0, fade_count, endpoint=True)) ** 2
+    fade[:fade_count] = ramp
+    fade[-fade_count:] = ramp[::-1]
+    sweep *= fade
+    peak = float(np.max(np.abs(sweep)))
+    sweep *= (10.0 ** (level / 20.0)) / max(peak, 1e-12)
+    return sweep.astype(np.float32)
+
+
+def _make_marker(sample_rate: int, duration_seconds: float,
+                 f_start_hz: float, f_end_hz: float, level_dbfs: float) -> np.ndarray:
+    marker = _log_sweep(
+        sample_rate, duration_seconds, f_start_hz, f_end_hz, level_dbfs
+    )
+    # A shorter edge taper reduces clicks while keeping a sharp matched-filter peak.
+    count = marker.size
+    fade_count = max(1, min(int(sample_rate * 0.003), count // 5))
+    fade = np.ones(count, dtype=np.float64)
+    ramp = np.sin(np.linspace(0.0, np.pi / 2.0, fade_count)) ** 2
+    fade[:fade_count] = ramp
+    fade[-fade_count:] = ramp[::-1]
+    return (marker.astype(np.float64) * fade).astype(np.float32)
+
+
+def build_sweep_stimulus(
+    sample_rate: int = 48000,
+    *,
+    sweep_duration_seconds: float = 5.0,
+    start_frequency_hz: float = 20.0,
+    end_frequency_hz: float = 20000.0,
+    sweep_level_dbfs: float = -12.0,
+    marker_duration_seconds: float = 0.025,
+    marker_start_hz: float = 1500.0,
+    marker_end_hz: float = 12000.0,
+    marker_level_dbfs: float = -18.0,
+    guard_seconds: float = 0.20,
+    tail_seconds: float = 1.0,
+    sweep_channel: int = 0,
+) -> SweepStimulus:
+    """Create stereo playback: reference markers on R and sweep on selected L/R."""
+    rate = _validate_sample_rate(sample_rate)
+    if sweep_channel not in (0, 1):
+        raise ValueError("Канал Sweep должен быть 0 (L) или 1 (R).")
+    guard = int(round(float(guard_seconds) * rate))
+    tail = int(round(float(tail_seconds) * rate))
+    if guard < int(0.02 * rate) or tail < int(0.1 * rate):
+        raise ValueError("Guard должен быть ≥20 мс, хвост записи — ≥100 мс.")
+    sweep = _log_sweep(
+        rate, sweep_duration_seconds, start_frequency_hz, end_frequency_hz,
+        sweep_level_dbfs
+    )
+    marker = _make_marker(
+        rate, marker_duration_seconds, marker_start_hz, marker_end_hz,
+        marker_level_dbfs
+    )
+    marker_start = guard
+    sweep_start = marker_start + marker.size + guard
+    marker_end = sweep_start + sweep.size + guard
+    total = marker_end + marker.size + tail
+    audio = np.zeros((total, 2), dtype=np.float32)
+    audio[marker_start:marker_start + marker.size, 1] = marker
+    audio[sweep_start:sweep_start + sweep.size, sweep_channel] += sweep
+    audio[marker_end:marker_end + marker.size, 1] += marker
+
+    # Exponential sweep inverse: time reversal with the inverse frequency weighting.
+    reverse_time = np.arange(sweep.size, dtype=np.float64) / rate
+    inverse = sweep[::-1].astype(np.float64) * np.exp(
+        -reverse_time * np.log(float(end_frequency_hz) / float(start_frequency_hz))
+        / float(sweep_duration_seconds)
+    )
+    convolution = fftconvolve(sweep.astype(np.float64), inverse, mode="full")
+    peak = float(np.max(np.abs(convolution)))
+    if not np.isfinite(peak) or peak <= 1e-12:
+        raise RuntimeError("Не удалось нормировать обратный фильтр Sweep.")
+    inverse /= peak
+    return SweepStimulus(
+        audio=audio,
+        sweep=sweep,
+        inverse_sweep=inverse.astype(np.float32),
+        reference_marker=marker,
+        sample_rate=rate,
+        sweep_start_sample=sweep_start,
+        marker_start_sample=marker_start,
+        marker_end_sample=marker_end,
+        sweep_channel=sweep_channel,
+    )
+
+
+def detect_timing_markers(
+    recording: np.ndarray,
+    marker: np.ndarray,
+    expected_separation_samples: int,
+    *,
+    max_drift_ppm: float = 5000.0,
+    first_search_samples: int | None = None,
+) -> TimingMarkers:
+    """Detect pre/post acoustic markers with matched filtering and estimate clock drift."""
+    signal = np.asarray(recording, dtype=np.float64).reshape(-1)
+    reference = np.asarray(marker, dtype=np.float64).reshape(-1)
+    expected = int(expected_separation_samples)
+    if signal.size < reference.size * 2 or reference.size < 32:
+        raise ValueError("Запись слишком короткая для обнаружения двух временных маркеров.")
+    if expected <= reference.size:
+        raise ValueError("Ожидаемое расстояние между маркерами некорректно.")
+    if not np.all(np.isfinite(signal)) or not np.all(np.isfinite(reference)):
+        raise ValueError("Запись или маркер содержит NaN/Inf.")
+    energy = float(np.dot(reference, reference))
+    if energy <= 1e-12:
+        raise ValueError("Опорный маркер не содержит измерительной энергии.")
+    correlation = np.abs(fftconvolve(signal, reference[::-1], mode="valid"))
+    correlation /= max(np.sqrt(energy), 1e-12)
+    first_limit = min(
+        correlation.size,
+        int(first_search_samples) if first_search_samples is not None
+        else min(signal.size, int(1.0 * 48000)),
+    )
+    if first_limit < 1:
+        raise ValueError("Не найдено окно поиска первого маркера.")
+    first = int(np.argmax(correlation[:first_limit]))
+    tolerance = max(
+        int(reference.size),
+        int(round(expected * float(max_drift_ppm) / 1_000_000.0)) + int(0.02 * 48000),
+    )
+    second_center = first + expected
+    second_low = max(first + reference.size, second_center - tolerance)
+    second_high = min(correlation.size, second_center + tolerance + 1)
+    if second_high <= second_low:
+        raise ValueError("Второй временной маркер отсутствует в записи.")
+    second = second_low + int(np.argmax(correlation[second_low:second_high]))
+    observed = second - first
+    drift = (observed / float(expected) - 1.0) * 1_000_000.0
+    if abs(drift) > float(max_drift_ppm):
+        raise ValueError(
+            f"Clock drift {drift:+.0f} ppm превышает предел ±{max_drift_ppm:.0f} ppm."
+        )
+    return TimingMarkers(
+        first_sample=first,
+        second_sample=second,
+        expected_separation_samples=expected,
+        observed_separation_samples=observed,
+        drift_ppm=float(drift),
+        correlation_first=float(correlation[first]),
+        correlation_second=float(correlation[second]),
+    )
+
+
+def correct_clock_drift(
+    recording: np.ndarray, markers: TimingMarkers
+) -> tuple[np.ndarray, float]:
+    """Resample the recording to the output-clock timebase using both markers."""
+    signal = np.asarray(recording, dtype=np.float32).reshape(-1)
+    if signal.size < 2:
+        raise ValueError("Запись слишком короткая для коррекции clock drift.")
+    ratio = markers.expected_separation_samples / float(markers.observed_separation_samples)
+    fraction = Fraction(ratio).limit_denominator(1_000_000)
+    corrected = resample_poly(signal, fraction.numerator, fraction.denominator)
+    return corrected.astype(np.float32, copy=False), float(markers.drift_ppm)
+
+
+def deconvolve_sweep(
+    recording: np.ndarray,
+    sweep: np.ndarray,
+    inverse_sweep: np.ndarray,
+    sweep_start_sample: int,
+    *,
+    tail_samples: int | None = None,
+) -> tuple[np.ndarray, float]:
+    """Extract an impulse response and arrival delay from a recorded sweep."""
+    signal = np.asarray(recording, dtype=np.float64).reshape(-1)
+    excitation = np.asarray(sweep, dtype=np.float64).reshape(-1)
+    inverse = np.asarray(inverse_sweep, dtype=np.float64).reshape(-1)
+    start = int(sweep_start_sample)
+    if excitation.size < 128 or inverse.shape != excitation.shape:
+        raise ValueError("Sweep и обратный фильтр имеют некорректную длину.")
+    if start < 0 or start + excitation.size > signal.size:
+        raise ValueError("Позиция Sweep выходит за границы записи.")
+    tail = int(tail_samples if tail_samples is not None else signal.size - start - excitation.size)
+    if tail < 0:
+        raise ValueError("Хвост записи не может быть отрицательным.")
+    segment = signal[start:min(signal.size, start + excitation.size + tail)]
+    convolution = fftconvolve(segment, inverse, mode="full")
+    impulse_start = excitation.size - 1
+    impulse = convolution[impulse_start:]
+    if impulse.size < 32 or not np.all(np.isfinite(impulse)):
+        raise ValueError("Не удалось извлечь корректную импульсную характеристику.")
+    peak_index = int(np.argmax(np.abs(impulse)))
+    return impulse.astype(np.float32), float(peak_index)
+
+
+def analyze_sweep_recording(
+    recording: np.ndarray,
+    stimulus: SweepStimulus,
+    *,
+    max_drift_ppm: float = 5000.0,
+) -> SweepAnalysis:
+    """Correct clock drift, deconvolve the sweep, and return magnitude/phase/arrival."""
+    signal = np.asarray(recording, dtype=np.float32).reshape(-1)
+    expected_delta = stimulus.marker_end_sample - stimulus.marker_start_sample
+    markers = detect_timing_markers(
+        signal, stimulus.reference_marker, expected_delta,
+        max_drift_ppm=max_drift_ppm,
+        first_search_samples=min(signal.size, stimulus.sample_rate),
+    )
+    corrected, drift = correct_clock_drift(signal, markers)
+    # First marker is the acoustic time origin. Preserve its offset in the
+    # corrected recording; the pre/post markers remove linear clock-rate error.
+    corrected_first = int(round(markers.first_sample * (
+        stimulus.marker_start_sample / max(stimulus.marker_start_sample, 1)
+    )))
+    sweep_start = corrected_first + (
+        stimulus.sweep_start_sample - stimulus.marker_start_sample
+    )
+    ir, arrival_samples = deconvolve_sweep(
+        corrected, stimulus.sweep, stimulus.inverse_sweep, sweep_start
+    )
+    fft_size = 1 << int(np.ceil(np.log2(max(4096, ir.size))))
+    spectrum = np.fft.rfft(ir * np.hanning(ir.size), n=fft_size)
+    frequencies = np.fft.rfftfreq(fft_size, 1.0 / stimulus.sample_rate)
+    magnitude = 20.0 * np.log10(np.maximum(np.abs(spectrum), 1e-12))
+    phase = np.unwrap(np.angle(spectrum))
+    times = np.arange(ir.size, dtype=float) / stimulus.sample_rate
+    arrival_ms = 1000.0 * arrival_samples / stimulus.sample_rate
+    return SweepAnalysis(
+        frequencies_hz=frequencies,
+        magnitude_db=magnitude,
+        phase_rad=phase,
+        impulse_response=ir,
+        impulse_time_seconds=times,
+        arrival_delay_ms=float(arrival_ms),
+        clock_drift_ppm=float(drift),
+        timing_markers=markers,
+    )
+
+
+def capture_sweep(
+    input_device: int,
+    output_device: int,
+    stimulus: SweepStimulus,
+    *,
+    cancel_event: threading.Event | None = None,
+    output_directory: str | Path | None = None,
+) -> tuple[np.ndarray, Path | None]:
+    """Synchronous full-duplex capture: mono microphone input, stereo L/R playback."""
+    import sounddevice as sd
+
+    rate = stimulus.sample_rate
+    input_info = sd.query_devices(input_device)
+    output_info = sd.query_devices(output_device)
+    if int(input_info.get("hostapi", -1)) != int(output_info.get("hostapi", -2)):
+        raise ValueError("USB-микрофон и стереовыход должны использовать один Host API.")
+    if int(output_info.get("max_output_channels", 0)) < 2:
+        raise ValueError("Для Sweep необходимы два независимых выходных канала L/R.")
+    sd.check_input_settings(device=input_device, samplerate=rate, channels=1, dtype="float32")
+    sd.check_output_settings(device=output_device, samplerate=rate, channels=2, dtype="float32")
+
+    recorded: list[np.ndarray] = []
+    cursor = 0
+    total = stimulus.audio.shape[0]
+    callback_warnings: list[str] = []
+
+    def callback(indata, outdata, frames, time_info, status):
+        nonlocal cursor
+        if status:
+            callback_warnings.append(str(status))
+        if cancel_event is not None and cancel_event.is_set():
+            outdata.fill(0)
+            raise sd.CallbackStop
+        end = min(total, cursor + frames)
+        count = end - cursor
+        outdata.fill(0)
+        if count > 0:
+            outdata[:count, :] = stimulus.audio[cursor:end, :]
+        if count < frames:
+            outdata[count:, :] = 0
+        recorded.append(indata[:, 0].copy())
+        cursor = end
+        if cursor >= total:
+            raise sd.CallbackStop
+
+    with sd.Stream(
+        device=(input_device, output_device),
+        samplerate=rate,
+        channels=(1, 2),
+        dtype="float32",
+        blocksize=1024,
+        callback=callback,
+    ):
+        while cursor < total:
+            if cancel_event is not None and cancel_event.is_set():
+                break
+            sd.sleep(30)
+    if cancel_event is not None and cancel_event.is_set():
+        raise InterruptedError("Sweep остановлен пользователем.")
+    if not recorded:
+        raise RuntimeError("Аудиоустройство не вернуло запись Sweep.")
+    signal = np.concatenate(recorded).astype(np.float32, copy=False)[:total]
+    if callback_warnings:
+        raise RuntimeError("Аудиопоток Sweep сообщил предупреждения: " + "; ".join(callback_warnings))
+    saved_path = None
+    if output_directory is not None:
+        folder = Path(output_directory)
+        folder.mkdir(parents=True, exist_ok=True)
+        saved_path = folder / "sweep_input.wav"
+        wavfile.write(saved_path, rate, signal)
+    return signal, saved_path
