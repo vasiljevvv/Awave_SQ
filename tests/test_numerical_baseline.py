@@ -177,8 +177,9 @@ def test_autoeq_identity_input_has_no_filters_and_predicts_exact_target():
     assert solution.filters == ()
     np.testing.assert_allclose(solution.predicted_db, measured, atol=1e-12)
     assert solution.peak_correction_db == pytest.approx(0.0, abs=1e-12)
-    assert solution.recommended_preamp_db == pytest.approx(-1.5, abs=1e-12)
-    assert solution.estimated_output_peak_dbfs == pytest.approx(-13.5, abs=1e-12)
+    # No attenuation is required: the known input peak already has ample headroom.
+    assert solution.recommended_preamp_db == pytest.approx(0.0, abs=1e-12)
+    assert solution.estimated_output_peak_dbfs == pytest.approx(-12.0, abs=1e-12)
 
 
 def test_autoeq_preamp_uses_dense_cascade_peak_and_clip_margin():
