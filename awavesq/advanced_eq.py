@@ -97,6 +97,16 @@ def optimize_shelves_then_peq(
                         0.0, 0.7,
                         np.log(np.sqrt(min_frequency_hz * max_frequency_hz) * 3),
                         0.0, 0.7])
+    # Narrow driver passbands (sub/midbass) can put the heuristic shelf
+    # starting frequencies outside the optimizer's bounds. Fixed slope limits
+    # are also legal UI input, but scipy requires strictly separated bounds.
+    lower = lo.copy()
+    upper = hi.copy()
+    fixed = (upper - lower) < 1e-12
+    lower[fixed] -= 1e-9
+    upper[fixed] += 1e-9
+    margin = np.maximum(1e-12, (upper - lower) * 1e-9)
+    initial = np.clip(initial, lower + margin, upper - margin)
 
     def build(p):
         return (
@@ -109,7 +119,7 @@ def optimize_shelves_then_peq(
     def residual(p):
         return (_db(cascade_response(build(p), ff, sample_rate)) - residual_db) * weights
 
-    fit = least_squares(residual, initial, bounds=(lo, hi), max_nfev=700,
+    fit = least_squares(residual, initial, bounds=(lower, upper), max_nfev=700,
                         ftol=1e-8, xtol=1e-8, gtol=1e-8)
     shelves = build(fit.x)
     shelf_db = _db(cascade_response(shelves, f, sample_rate))
