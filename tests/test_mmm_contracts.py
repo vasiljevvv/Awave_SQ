@@ -110,4 +110,9 @@ def test_capture_request_accepts_device_agnostic_identifiers():
 
 def test_capture_request_rejects_invalid_sample_rate_in_analysis_config():
     with pytest.raises(ValueError):
-        MmmAnalysisConfig(sample_rate_hz=4000)
+        MmmCaptureRequest(
+            "mic",
+            "output",
+            1440000,
+            analysis_config=MmmAnalysisConfig(sample_rate_hz=4000),
+        )
