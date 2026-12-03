@@ -1,8 +1,6 @@
 """UI-independent application service for project lifecycle use cases."""
 from __future__ import annotations
-
 from awavesq.application.ports import ProjectPort
-
 
 class ProjectService:
     def __init__(self, port: ProjectPort):
@@ -26,4 +24,5 @@ class ProjectService:
     def write_project_manifest(self, *args, **kwargs):
         return self._port.write_project_manifest(*args, **kwargs)
 
-
+    def user_data_dir(self):
+        return self._port.user_data_dir()

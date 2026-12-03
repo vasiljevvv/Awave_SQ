@@ -13,8 +13,6 @@ from PySide6.QtWidgets import (
     QMessageBox, QPushButton, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from awavesq.calibration import load_calibration
-from awavesq.paths import user_data_dir
 from awavesq.domain.speaker_workflow import SpeakerWorkflowState
 
 
@@ -339,7 +337,7 @@ class ProjectControllerMixin:
         if not path:
             return
         try:
-            curve = load_calibration(path)
+            curve = self.calibration_service.load_calibration(path)
             key = orientation
             self.calibrations[key] = curve
             low, high = curve.frequency_range
@@ -384,7 +382,7 @@ class ProjectControllerMixin:
             self.test_button.setText("Запись выполняется…")
             self.statusBar().showMessage("Запись входного сигнала, 3 секунды…")
             QApplication.processEvents()
-            output_dir = (Path(self.project_data["project_dir"]) / "Diagnostics") if self.project_data else (user_data_dir() / "Diagnostics")
+            output_dir = (Path(self.project_data["project_dir"]) / "Diagnostics") if self.project_data else (self.project_service.user_data_dir() / "Diagnostics")
             output_dir.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             output = output_dir / f"input_test_{stamp}.wav"

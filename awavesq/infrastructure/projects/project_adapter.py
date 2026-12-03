@@ -4,7 +4,6 @@ from awavesq.projects import (
     safe_folder_name, write_project_manifest,
 )
 
-
 class ProjectRepositoryAdapter:
     def add_measurement(self, *args, **kwargs):
         return add_measurement(*args, **kwargs)
@@ -23,3 +22,7 @@ class ProjectRepositoryAdapter:
 
     def write_project_manifest(self, *args, **kwargs):
         return write_project_manifest(*args, **kwargs)
+
+    def user_data_dir(self):
+        from awavesq.paths import user_data_dir
+        return user_data_dir()
