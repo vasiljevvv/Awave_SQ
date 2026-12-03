@@ -2325,6 +2325,7 @@ class Window(QMainWindow):
                 state.level_trim_db = 0.0
             if self.project_data:
                 self.project_data["level_alignment_applied"] = False
+                self._persist_speaker_workflows()
         else:
             self.level_alignment_applied = bool((self.project_data or {}).get("level_alignment_applied", False))
         if hasattr(self, "level_alignment_apply_button"):
@@ -3188,6 +3189,7 @@ class Window(QMainWindow):
             state.measured_spl_db = float(match.measured_spl_db)
             state.level_alignment_target_spl_db = float(match.target_spl_db)
             state.level_trim_db = float(match.trim_db)
+            state.transfer_status["gain"] = "measured"
         self.level_alignment_applied = True
         if self.project_data:
             self.project_data["level_alignment_applied"] = True
