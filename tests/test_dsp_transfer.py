@@ -59,3 +59,19 @@ def test_transfer_export_writes_json_csv_tsv_and_html(tmp_path: Path):
     assert "AwaveSQ" in files["html"].read_text(encoding="utf-8")
     assert files["xlsx"].read_bytes()[:2] == b"PK"
     assert files["pdf"].read_bytes()[:4] == b"%PDF"
+
+
+def test_transfer_package_exports_phase_rotation_separately_from_polarity():
+    state = SpeakerWorkflowState("wide_r", "Правый CDT")
+    state.phase_rotation_deg = 126
+    state.polarity_inverted = True
+    channel = build_dsp_transfer_package({"wide_r": state})["channels"][0]
+    assert channel["phase_rotation_deg"] == 126
+    assert channel["polarity_inverted"] is True
+
+
+def test_transfer_package_rejects_non_quantized_phase_rotation():
+    state = SpeakerWorkflowState("wide_r", "Правый CDT")
+    state.phase_rotation_deg = 125
+    with pytest.raises(ValueError, match="шагом 6"):
+        build_dsp_transfer_package({"wide_r": state})
