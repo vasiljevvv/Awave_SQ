@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
 
-from .sweep import SweepAnalysis
+from awavesq.domain.sweep import SweepAnalysis
 
 
 @dataclass(frozen=True)

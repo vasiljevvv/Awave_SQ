@@ -7,7 +7,6 @@ Clock drift is estimated from both markers; a single marker is insufficient.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 import json
@@ -20,42 +19,7 @@ from scipy.io import wavfile
 from scipy.signal import fftconvolve, resample_poly
 
 
-@dataclass(frozen=True)
-class SweepStimulus:
-    audio: np.ndarray
-    sweep: np.ndarray
-    inverse_sweep: np.ndarray
-    reference_marker: np.ndarray
-    sample_rate: int
-    sweep_start_sample: int
-    marker_start_sample: int
-    marker_end_sample: int
-    sweep_channel: int
-    reference_channel: int = 1
-
-
-@dataclass(frozen=True)
-class TimingMarkers:
-    first_sample: int
-    second_sample: int
-    expected_separation_samples: int
-    observed_separation_samples: int
-    drift_ppm: float
-    correlation_first: float
-    correlation_second: float
-
-
-@dataclass(frozen=True)
-class SweepAnalysis:
-    frequencies_hz: np.ndarray
-    magnitude_db: np.ndarray
-    phase_rad: np.ndarray
-    group_delay_ms: np.ndarray
-    impulse_response: np.ndarray
-    impulse_time_seconds: np.ndarray
-    arrival_delay_ms: float
-    clock_drift_ppm: float
-    timing_markers: TimingMarkers
+from awavesq.domain.sweep import SweepAnalysis, SweepStimulus, TimingMarkers
 
 
 def _validate_sample_rate(sample_rate: int) -> int:
