@@ -13,6 +13,7 @@ from pathlib import Path
 import json
 import math
 import threading
+import time
 
 import numpy as np
 from scipy.io import wavfile
@@ -411,6 +412,8 @@ def capture_sweep(
         if cursor >= total:
             raise sd.CallbackStop
 
+    capture_timeout = max(10.0, 3.0 * total / rate + 5.0)
+    deadline = time.monotonic() + capture_timeout
     with sd.Stream(
         device=(input_device, output_device),
         samplerate=rate,
@@ -418,13 +421,22 @@ def capture_sweep(
         dtype="float32",
         blocksize=1024,
         callback=callback,
-    ):
-        while cursor < total:
+    ) as stream:
+        while stream.active and cursor < total:
             if cancel_event is not None and cancel_event.is_set():
                 break
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"Дуплексный аудиопоток Sweep не завершил запись за {capture_timeout:.1f} с."
+                )
             sd.sleep(30)
     if cancel_event is not None and cancel_event.is_set():
         raise InterruptedError("Sweep остановлен пользователем.")
+    if cursor < total:
+        raise RuntimeError(
+            f"Аудиопоток Sweep остановился преждевременно: записано {cursor} "
+            f"из {total} сэмплов."
+        )
     if not recorded:
         raise RuntimeError("Аудиоустройство не вернуло запись Sweep.")
     signal = np.concatenate(recorded).astype(np.float32, copy=False)[:total]
