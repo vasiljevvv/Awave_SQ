@@ -184,7 +184,7 @@ def test_coherent_sum_accounts_for_polarity_and_delay():
 def test_coherent_sum_uses_only_common_measured_frequency_range():
     result = coherent_sum_responses({
         "wide": _synthetic_sweep_analysis(20, 20, 20000),
-        "sub": _synthetic_sweep_analysis(30, 20, 200),
+        "sub": _synthetic_sweep_analysis(30, 30, 200),
     })
     assert result.frequencies_hz[0] >= 30.0
     assert result.frequencies_hz[-1] <= 200.0
