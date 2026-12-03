@@ -64,20 +64,20 @@ class SpeakerControllerMixin:
     def _persist_speaker_workflows(self):
         if not self.project_data:
             return
-        project_dir = Path(self.project_data["project_dir"])
-        manifest_path = project_dir / "awavesq-project.json"
+        project_dir = self.project_data["project_dir"]
         try:
-            import json
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            manifest["speaker_workflows"] = {
-                speaker_id: state.to_dict()
-                for speaker_id, state in self.speaker_workflows.items()
-            }
-            manifest["target_profiles"] = self.target_profiles
-            manifest["level_alignment_applied"] = bool(getattr(self, "level_alignment_applied", False))
-            write_project_manifest(project_dir, manifest)
+            manifest = self.project_service.update_project_manifest_fields(
+                project_dir,
+                {
+                    "speaker_workflows": {
+                        speaker_id: state.to_dict()
+                        for speaker_id, state in self.speaker_workflows.items()
+                    },
+                    "target_profiles": self.target_profiles,
+                    "level_alignment_applied": bool(getattr(self, "level_alignment_applied", False)),
+                },
+            )
             self.project_data.update(manifest)
-            self.project_data["project_dir"] = str(project_dir)
         except Exception as exc:
             self.statusBar().showMessage(
                 f"Не удалось сохранить состояние динамиков в проекте: {exc}"

@@ -596,19 +596,14 @@ class PhaseControllerMixin:
         self.sweep_completed_steps.add(step_index)
         self.sweep_results.setdefault(step_index, []).append(metadata)
         try:
-            project_dir = Path(self.project_data["project_dir"])
-            manifest = dict(self.project_data)
-            by_speaker = {
-                key: list(entries)
-                for key, entries in manifest.get("sweep_measurements", {}).items()
-            }
-            by_speaker.setdefault(speaker_id, []).append(metadata)
-            manifest["sweep_measurements"] = by_speaker
-            manifest["sweep_completed_steps"] = sorted(self.sweep_completed_steps)
-            manifest["sweep_step_index"] = int(self.sweep_step_index)
-            self.project_service.write_project_manifest(project_dir, manifest)
+            manifest = self.project_service.append_sweep_measurement(
+                self.project_data["project_dir"],
+                speaker_id,
+                metadata,
+                sorted(self.sweep_completed_steps),
+                int(self.sweep_step_index),
+            )
             self.project_data.update(manifest)
-            self.project_data["project_dir"] = str(project_dir)
         except Exception as exc:
             self.statusBar().showMessage(f"Sweep записан, но журнал проекта не обновлён: {exc}")
         analysis = payload["analysis"]

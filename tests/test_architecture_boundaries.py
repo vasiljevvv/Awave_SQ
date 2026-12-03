@@ -82,3 +82,19 @@ def test_ui_does_not_import_infrastructure_or_legacy_facades():
             f"{path.relative_to(ROOT)} bypasses application/domain boundaries: "
             f"{sorted(forbidden)}"
         )
+
+
+
+def test_ui_does_not_read_or_write_project_manifests_directly():
+    folder = ROOT / "awavesq" / "ui"
+    forbidden_tokens = (
+        "awavesq-project.json",
+        "write_project_manifest(",
+        "json.loads(manifest_path.read_text",
+    )
+    for path in folder.rglob("*.py"):
+        source = path.read_text(encoding="utf-8")
+        for token in forbidden_tokens:
+            assert token not in source, (
+                f"{path.relative_to(ROOT)} performs project-manifest persistence directly: {token}"
+            )

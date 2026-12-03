@@ -86,3 +86,56 @@ def test_create_project_creates_missing_parent_directories(tmp_path, monkeypatch
     manifest = create_project("New project", parent)
 
     assert (parent / manifest["folder_name"] / "awavesq-project.json").is_file()
+
+
+def test_update_project_manifest_fields_and_protects_identity(tmp_path, monkeypatch):
+    from awavesq.infrastructure.projects.repository import update_project_manifest_fields
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    parent = tmp_path / "projects"
+    parent.mkdir()
+    manifest = create_project("Update test", parent)
+    project_dir = parent / manifest["folder_name"]
+
+    updated = update_project_manifest_fields(
+        project_dir, {"speaker_workflows": {"wide_r": {"gain_db": 0.5}}}
+    )
+    assert updated["speaker_workflows"]["wide_r"]["gain_db"] == 0.5
+    assert load_project(project_dir)["project_name"] == "Update test"
+    with pytest.raises(ValueError, match="system|системные"):
+        update_project_manifest_fields(project_dir, {"project_name": "changed"})
+
+
+def test_append_validation_history_keeps_latest_limit(tmp_path, monkeypatch):
+    from awavesq.infrastructure.projects.repository import append_validation_history
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    parent = tmp_path / "projects"
+    parent.mkdir()
+    manifest = create_project("Validation history", parent)
+    project_dir = parent / manifest["folder_name"]
+
+    for index in range(4):
+        append_validation_history(project_dir, "wide_r", {"iteration": index}, limit=2)
+    loaded = load_project(project_dir)
+    assert loaded["validation_history"]["wide_r"] == [
+        {"iteration": 2}, {"iteration": 3}
+    ]
+
+
+def test_append_sweep_measurement_updates_progress_atomically(tmp_path, monkeypatch):
+    from awavesq.infrastructure.projects.repository import append_sweep_measurement
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    parent = tmp_path / "projects"
+    parent.mkdir()
+    manifest = create_project("Sweep history", parent)
+    project_dir = parent / manifest["folder_name"]
+
+    updated = append_sweep_measurement(
+        project_dir, "wide_r", {"step_name": "Wide R"},
+        completed_steps=[2, 0, 2], step_index=2,
+    )
+    assert updated["sweep_measurements"]["wide_r"] == [{"step_name": "Wide R"}]
+    assert updated["sweep_completed_steps"] == [0, 2]
+    assert updated["sweep_step_index"] == 2

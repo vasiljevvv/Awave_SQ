@@ -2,6 +2,7 @@
 from awavesq.infrastructure.projects.repository import (
     add_measurement, create_project, get_current_project, import_measurement_file, load_project,
     safe_folder_name, write_project_manifest,
+    update_project_manifest_fields, append_validation_history, append_sweep_measurement,
 )
 from awavesq.infrastructure.paths import user_data_dir
 

@@ -24,6 +24,15 @@ class ProjectService:
     def write_project_manifest(self, *args, **kwargs):
         return self._port.write_project_manifest(*args, **kwargs)
 
+    def update_project_manifest_fields(self, *args, **kwargs):
+        return self._port.update_project_manifest_fields(*args, **kwargs)
+
+    def append_validation_history(self, *args, **kwargs):
+        return self._port.append_validation_history(*args, **kwargs)
+
+    def append_sweep_measurement(self, *args, **kwargs):
+        return self._port.append_sweep_measurement(*args, **kwargs)
+
     def import_measurement_file(self, *args, **kwargs):
         return self._port.import_measurement_file(*args, **kwargs)
 

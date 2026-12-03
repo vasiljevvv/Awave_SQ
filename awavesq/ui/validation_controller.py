@@ -107,17 +107,13 @@ class ValidationControllerMixin:
                 speaker_state.validation_history = speaker_state.validation_history[-50:]
                 self._persist_speaker_workflows()
             try:
-                import json
-                project_dir = Path(self.project_data["project_dir"])
-                manifest_path = project_dir / "awavesq-project.json"
-                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                validation_history = manifest.setdefault("validation_history", {})
-                speaker_history = validation_history.setdefault(self.selected_speaker_id, [])
-                speaker_history.append(history_item)
-                validation_history[self.selected_speaker_id] = speaker_history[-50:]
-                self.project_service.write_project_manifest(project_dir, manifest)
+                manifest = self.project_service.append_validation_history(
+                    self.project_data["project_dir"],
+                    self.selected_speaker_id,
+                    history_item,
+                    limit=50,
+                )
                 self.project_data.update(manifest)
-                self.project_data["project_dir"] = str(project_dir)
             except Exception as history_error:
                 self.statusBar().showMessage(f"Контроль выполнен, но история не записана: {history_error}")
             details = []

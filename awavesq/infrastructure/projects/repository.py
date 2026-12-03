@@ -102,6 +102,87 @@ def add_measurement(project_dir: str | Path, entry: dict[str, Any]) -> Path:
 
 
  
+def update_project_manifest_fields(
+    project_dir: str | Path, updates: dict[str, Any]
+) -> dict[str, Any]:
+    """Atomically update selected top-level manifest fields."""
+    project = Path(project_dir).expanduser().resolve()
+    path = project_manifest_path(project)
+    if not path.is_file():
+        raise FileNotFoundError(f"Файл проекта не найден: {path}")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("application") != "AwaveSQ" or data.get("project_format_version") != 1:
+        raise ValueError("Формат проекта AwaveSQ не поддерживается.")
+    protected = {"application", "project_format_version", "project_name", "folder_name", "created_at"}
+    invalid = protected.intersection(updates)
+    if invalid:
+        raise ValueError(f"Нельзя изменять системные поля проекта: {sorted(invalid)}")
+    data.update(dict(updates))
+    write_project_manifest(project, data)
+    data["project_dir"] = str(project)
+    return data
+
+
+def append_validation_history(
+    project_dir: str | Path, speaker_id: str, item: dict[str, Any], limit: int = 50
+) -> dict[str, Any]:
+    """Append one validation record and retain only the newest records per speaker."""
+    if not speaker_id:
+        raise ValueError("Не указан идентификатор динамика.")
+    if not isinstance(item, dict):
+        raise TypeError("Запись контроля должна быть словарём.")
+    if limit < 1:
+        raise ValueError("Лимит истории должен быть положительным.")
+    project = Path(project_dir).expanduser().resolve()
+    path = project_manifest_path(project)
+    if not path.is_file():
+        raise FileNotFoundError(f"Файл проекта не найден: {path}")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("application") != "AwaveSQ" or data.get("project_format_version") != 1:
+        raise ValueError("Формат проекта AwaveSQ не поддерживается.")
+    history = data.setdefault("validation_history", {})
+    if not isinstance(history, dict):
+        raise ValueError("Повреждён раздел validation_history проекта.")
+    records = history.setdefault(speaker_id, [])
+    if not isinstance(records, list):
+        raise ValueError(f"Повреждена история контроля динамика {speaker_id}.")
+    records.append(dict(item))
+    history[speaker_id] = records[-limit:]
+    write_project_manifest(project, data)
+    data["project_dir"] = str(project)
+    return data
+
+
+def append_sweep_measurement(
+    project_dir: str | Path, speaker_id: str, metadata: dict[str, Any],
+    completed_steps: list[int], step_index: int,
+) -> dict[str, Any]:
+    """Persist Sweep metadata and workflow progress in one manifest transaction."""
+    if not speaker_id:
+        raise ValueError("Не указан идентификатор динамика.")
+    if not isinstance(metadata, dict):
+        raise TypeError("Метаданные Sweep должны быть словарём.")
+    project = Path(project_dir).expanduser().resolve()
+    path = project_manifest_path(project)
+    if not path.is_file():
+        raise FileNotFoundError(f"Файл проекта не найден: {path}")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("application") != "AwaveSQ" or data.get("project_format_version") != 1:
+        raise ValueError("Формат проекта AwaveSQ не поддерживается.")
+    by_speaker = data.setdefault("sweep_measurements", {})
+    if not isinstance(by_speaker, dict):
+        raise ValueError("Повреждён раздел sweep_measurements проекта.")
+    records = by_speaker.setdefault(speaker_id, [])
+    if not isinstance(records, list):
+        raise ValueError(f"Повреждены измерения Sweep динамика {speaker_id}.")
+    records.append(dict(metadata))
+    data["sweep_completed_steps"] = sorted({int(value) for value in completed_steps})
+    data["sweep_step_index"] = int(step_index)
+    write_project_manifest(project, data)
+    data["project_dir"] = str(project)
+    return data
+
+
 def import_measurement_file(project_dir: str | Path, source_file: str | Path, driver: str) -> Path:
     """Copy an imported response file into the project and register it atomically."""
     project = Path(project_dir)
