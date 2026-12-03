@@ -2079,7 +2079,7 @@ class Window(QMainWindow):
                 max_cut_db=float(self.eq_cut.value()),
             )
             relative_offset = float(self.level_offset_spin.value())
-            initial_level = recommendation.offset_db + relative_offset
+            initial_level = float(np.clip(recommendation.offset_db + relative_offset, -60.0, 12.0))
             coverage_fit = fit_target_level_coverage(
                 frequencies, measured, target_shape, fit_low, fit_high, initial_level,
                 max_boost_db=float(self.eq_boost.value()),
