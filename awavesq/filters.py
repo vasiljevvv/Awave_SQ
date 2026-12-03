@@ -13,7 +13,7 @@ import numpy as np
 from scipy.optimize import least_squares
 from scipy.signal import besselap
 
-FilterKind = Literal["peaking", "lowpass", "highpass"]
+FilterKind = Literal["peaking", "lowpass", "highpass", "lowshelf", "highshelf", "allpass"]
 Alignment = Literal["lowpass", "highpass"]
 
 
@@ -30,6 +30,7 @@ class Biquad:
     frequency_hz: float
     q: float
     gain_db: float = 0.0
+    slope: float = 1.0
 
     @property
     def normalized(self) -> tuple[np.ndarray, np.ndarray]:
@@ -71,13 +72,16 @@ def design_biquad(
     frequency_hz: float,
     q: float = 1 / np.sqrt(2),
     gain_db: float = 0.0,
+    slope: float = 1.0,
 ) -> Biquad:
-    """Design an RBJ cookbook lowpass, highpass or peaking-EQ biquad."""
+    """Design RBJ low/high-pass, peaking, shelf or all-pass biquads."""
     _validate_design(sample_rate, frequency_hz, q)
-    if kind not in ("peaking", "lowpass", "highpass"):
+    if kind not in ("peaking", "lowpass", "highpass", "lowshelf", "highshelf", "allpass"):
         raise ValueError(f"Неподдерживаемый тип biquad: {kind}")
     if not np.isfinite(gain_db) or not -24 <= gain_db <= 24:
         raise ValueError("Gain должен находиться в диапазоне от -24 до +24 дБ.")
+    if not np.isfinite(slope) or not 0.1 <= slope <= 2.0:
+        raise ValueError("Shelf slope S должен находиться в диапазоне 0,1…2,0.")
 
     omega = 2.0 * np.pi * frequency_hz / sample_rate
     cosine = np.cos(omega)
@@ -97,7 +101,7 @@ def design_biquad(
         a0 = 1.0 + alpha
         a1 = -2.0 * cosine
         a2 = 1.0 - alpha
-    else:
+    elif kind == "peaking":
         amplitude = 10.0 ** (gain_db / 40.0)
         b0 = 1.0 + alpha * amplitude
         b1 = -2.0 * cosine
@@ -105,10 +109,33 @@ def design_biquad(
         a0 = 1.0 + alpha / amplitude
         a1 = -2.0 * cosine
         a2 = 1.0 - alpha / amplitude
+    elif kind == "allpass":
+        b0, b1, b2 = 1.0 - alpha, -2.0 * cosine, 1.0 + alpha
+        a0, a1, a2 = 1.0 + alpha, -2.0 * cosine, 1.0 - alpha
+    else:
+        amplitude = 10.0 ** (gain_db / 40.0)
+        shelf_alpha = (np.sin(omega) / 2.0) * np.sqrt(
+            (amplitude + 1.0 / amplitude) * (1.0 / slope - 1.0) + 2.0
+        )
+        beta = 2.0 * np.sqrt(amplitude) * shelf_alpha
+        if kind == "lowshelf":
+            b0 = amplitude * ((amplitude + 1.0) - (amplitude - 1.0) * cosine + beta)
+            b1 = 2.0 * amplitude * ((amplitude - 1.0) - (amplitude + 1.0) * cosine)
+            b2 = amplitude * ((amplitude + 1.0) - (amplitude - 1.0) * cosine - beta)
+            a0 = (amplitude + 1.0) + (amplitude - 1.0) * cosine + beta
+            a1 = -2.0 * ((amplitude - 1.0) + (amplitude + 1.0) * cosine)
+            a2 = (amplitude + 1.0) + (amplitude - 1.0) * cosine - beta
+        else:
+            b0 = amplitude * ((amplitude + 1.0) + (amplitude - 1.0) * cosine + beta)
+            b1 = -2.0 * amplitude * ((amplitude - 1.0) + (amplitude + 1.0) * cosine)
+            b2 = amplitude * ((amplitude + 1.0) + (amplitude - 1.0) * cosine - beta)
+            a0 = (amplitude + 1.0) - (amplitude - 1.0) * cosine + beta
+            a1 = 2.0 * ((amplitude - 1.0) - (amplitude + 1.0) * cosine)
+            a2 = (amplitude + 1.0) - (amplitude - 1.0) * cosine - beta
 
     return Biquad(
         float(b0), float(b1), float(b2), float(a0), float(a1), float(a2),
-        kind, float(frequency_hz), float(q), float(gain_db),
+        kind, float(frequency_hz), float(q), float(gain_db), float(slope),
     )
 
 
@@ -119,7 +146,7 @@ def quantize_a10d_biquad(section: Biquad, sample_rate: int) -> Biquad:
     q = float(np.clip(np.rint(section.q * 100.0) / 100.0, 0.30, 15.0))
     return design_biquad(
         section.kind, sample_rate,
-        frequency, q, gain
+        frequency, q, gain, section.slope
     )
 
 
@@ -147,6 +174,24 @@ def cascade_response(
     for section in sections:
         response *= biquad_response(section, frequencies, sample_rate)
     return response
+
+
+
+def phase_rotation_response(frequencies_hz: np.ndarray, rotation_deg: float) -> np.ndarray:
+    """Return the A10D channel phase-rotation control as a complex response.
+
+    The user-confirmed hardware range is 0…360 degrees in 6-degree steps.
+    It is not a delay (frequency-proportional phase) or polarity inversion.
+    """
+    frequencies = np.asarray(frequencies_hz, dtype=float)
+    if np.any(~np.isfinite(frequencies)) or np.any(frequencies < 0):
+        raise ValueError("Частоты должны быть конечными и неотрицательными.")
+    angle = float(rotation_deg)
+    if not np.isfinite(angle) or not 0.0 <= angle <= 360.0:
+        raise ValueError("Phase Rotation должен быть в диапазоне 0…360°.")
+    if not np.isclose(angle / 6.0, round(angle / 6.0), atol=1e-8):
+        raise ValueError("Phase Rotation задаётся с шагом 6°.")
+    return np.full(frequencies.shape, np.exp(1j * np.deg2rad(angle)), dtype=np.complex128)
 
 
 def acoustic_crossover_target(
