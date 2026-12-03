@@ -986,6 +986,7 @@ class Window(QMainWindow):
             self.dsp_delay_ms.setValue(float(state.geometric_delay_ms))
             self.dsp_polarity_check.setChecked(bool(state.polarity_inverted))
             self.dsp_phase_rotation.setValue(int(state.phase_rotation_deg))
+            self.dsp_phase_rotation.setValue(int(state.phase_rotation_deg))
         self.last_mmm_payload = None
         self.last_mmm_context = None
         if hasattr(self, "mmm_export"):
@@ -1916,10 +1917,15 @@ class Window(QMainWindow):
         self.dsp_phase_rotation.setRange(0, 360)
         self.dsp_phase_rotation.setSingleStep(6)
         self.dsp_phase_rotation.setSuffix("°")
+        self.dsp_phase_rotation = QSpinBox()
+        self.dsp_phase_rotation.setRange(0, 360)
+        self.dsp_phase_rotation.setSingleStep(6)
+        self.dsp_phase_rotation.setSuffix("°")
         export_form.addRow("DSP input", self.dsp_input_channel_edit)
         export_form.addRow("DSP output", self.dsp_output_channel_edit)
         export_form.addRow("Delay", self.dsp_delay_ms)
         export_form.addRow("Polarity", self.dsp_polarity_check)
+        export_form.addRow("Phase Rotation", self.dsp_phase_rotation)
         export_form.addRow("Phase Rotation", self.dsp_phase_rotation)
         export_layout.addLayout(export_form)
         self.dsp_save_channel_button = QPushButton("Сохранить параметры текущего канала")
