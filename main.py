@@ -2056,6 +2056,12 @@ class Window(QMainWindow):
     def _invalidate_crossover_stage(self):
         self.crossover_solution = None
         self.eq_solution = None
+        current_state = self.speaker_workflows.get(getattr(self, "selected_speaker_id", None))
+        if current_state is not None:
+            current_state.digital_crossover = None
+            current_state.peq = []
+            current_state.preamp_db = 0.0
+            current_state.validation_history = []
         if hasattr(self, "cross_table"):
             self.cross_table.setRowCount(0)
             self.digital_cross_table.setRowCount(0)
@@ -2242,6 +2248,11 @@ class Window(QMainWindow):
         self.validation_payload = None
         self.validation_raw_payload = None
         self.eq_solution = None
+        current_state = self.speaker_workflows.get(getattr(self, "selected_speaker_id", None))
+        if current_state is not None:
+            current_state.peq = []
+            current_state.preamp_db = 0.0
+            current_state.validation_history = []
         if hasattr(self, "level_alignment_apply_button"):
             self.level_alignment_apply_button.setEnabled(False)
         if hasattr(self, "peq"):
