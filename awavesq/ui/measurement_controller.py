@@ -460,7 +460,7 @@ class MeasurementControllerMixin:
         metadata = dict(self.last_mmm_context or {})
         calibration_source = metadata.get("microphone_calibration_source")
         try:
-            path = export_mmm_rew(result, destination, metadata, calibration_source)
+            path = self.export_service.export_mmm_rew(result, destination, metadata, calibration_source)
             self.statusBar().showMessage(f"Пакет для REW сохранён: {path}")
             QMessageBox.information(self, "Экспорт завершён",
                 f"Архив создан:\n{path}\n\n"

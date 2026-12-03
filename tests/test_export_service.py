@@ -1,0 +1,21 @@
+"""Tests for the application export-service boundary."""
+
+def test_export_service_delegates_to_injected_port():
+    from awavesq.application.export_service import ExportService
+
+    class FakePort:
+        def build_dsp_transfer_package(self, value):
+            return ("package", value)
+        def export_dsp_transfer_package(self, package, folder):
+            return (package, folder)
+        def format_peq_tsv(self, filters, bands):
+            return f"{len(filters)}:{bands}"
+        def export_mmm_rew(self, *args):
+            return args
+
+    service = ExportService(FakePort())
+    package = service.build_dsp_transfer_package({"ch": 1})
+    assert package == ("package", {"ch": 1})
+    assert service.export_dsp_transfer_package(package, "out") == (package, "out")
+    assert service.format_peq_tsv([1, 2], 31) == "2:31"
+    assert service.export_mmm_rew("result", "zip") == ("result", "zip")

@@ -461,9 +461,9 @@ class EqControllerMixin:
             return
         self.save_dsp_channel_settings()
         try:
-            package = build_dsp_transfer_package(self.speaker_workflows)
+            package = self.export_service.build_dsp_transfer_package(self.speaker_workflows)
             export_dir = Path(self.project_data["project_dir"]) / "Exports" / "Awave_DSP_Transfer"
-            files = export_dsp_transfer_package(package, export_dir)
+            files = self.export_service.export_dsp_transfer_package(package, export_dir)
             self.dsp_package_status.setText(
                 f"Экспортировано каналов: {package['channel_count']}. "
                 f"JSON, CSV, TSV, XLSX, HTML и PDF сохранены в {export_dir}."
@@ -487,7 +487,7 @@ class EqControllerMixin:
         elif self.selected_speaker_id in self.speaker_workflows:
             filters = self.speaker_workflows[self.selected_speaker_id].peq
         try:
-            text = format_peq_tsv(filters, 31)
+            text = self.export_service.format_peq_tsv(filters, 31)
             QApplication.clipboard().setText(text)
             self.dsp_package_status.setText(
                 "Таблица PEQ из 31 строки скопирована в буфер обмена. "
@@ -596,7 +596,7 @@ class EqControllerMixin:
             )
             if not accepted:
                 return
-            frequencies, response = measurement_service.load_frequency_response(path)
+            frequencies, response = self.measurement_service.load_frequency_response(path)
             source_path = Path(path)
             destination_dir = Path(self.project_data["project_dir"]) / "Measurements" / "REW"
             destination_dir.mkdir(parents=True, exist_ok=True)
