@@ -1397,6 +1397,14 @@ class Window(QMainWindow):
         layout.addWidget(self.eq_source_status)
         self.eq_target_status = QLabel("Цель: ровная характеристика 0 дБ.")
         layout.addWidget(self.eq_target_status)
+        coverage_note = QLabel(
+            "Порог 85% учитывает только достоверно измеренные участки. Внутренние разрывы "
+            "свыше 1/6 октавы не интерполируются. Это проверка допустимого уровня Gain, "
+            "а не гарантия, что заданное число PEQ полностью реализует цель."
+        )
+        coverage_note.setWordWrap(True)
+        coverage_note.setStyleSheet("font-size:8pt;color:#9eafc0;padding:3px 0")
+        layout.addWidget(coverage_note)
 
         form = QFormLayout()
         form.setContentsMargins(0, 2, 0, 2)
