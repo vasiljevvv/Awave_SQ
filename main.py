@@ -340,6 +340,7 @@ class Window(QMainWindow):
         self.eq_solution = None
         self.crossover_solution = None
         self.sweep_sum_response = None
+        self.sweep_sum_responses = {}
         self.target_level_confirmed = False
         self.recommended_target_level = None
         self.project_data = get_current_project()
@@ -561,14 +562,15 @@ class Window(QMainWindow):
                 axes.semilogx(f[mask], y[mask], color="#239b55", linewidth=1.9,
                               label="После AutoEQ", zorder=5)
                 plotted += 1
-        if self.sweep_sum_response is not None:
-            f = np.asarray(self.sweep_sum_response.frequencies_hz, dtype=float)
-            y = np.asarray(self.sweep_sum_response.magnitude_db, dtype=float)
+        sum_responses = getattr(self, "sweep_sum_responses", {})
+        for pair_id, sum_response in sum_responses.items():
+            f = np.asarray(sum_response.frequencies_hz, dtype=float)
+            y = np.asarray(sum_response.magnitude_db, dtype=float)
             mask = np.isfinite(f) & np.isfinite(y) & (f >= 20.0) & (f <= 20000.0)
             if np.count_nonzero(mask) >= 2:
                 axes.semilogx(
-                    f[mask], y[mask], color="#4db7d7", linewidth=2.0,
-                    label="Когерентная сумма Sweep", zorder=6,
+                    f[mask], y[mask], linewidth=1.8,
+                    label=f"Сумма {pair_id}", zorder=6,
                 )
                 plotted += 1
         axes.set_xscale("log")
@@ -3639,50 +3641,83 @@ class Window(QMainWindow):
             )
 
     def calculate_sweep_sum(self):
+        """Calculate separate local sums for the four actual crossover pairs.
+
+        Summing every driver over the full spectrum would be physically
+        misleading: unrelated bands and left/right channels are not one
+        coherent source. Each result is therefore limited to one octave
+        centered on its own acoustic crossover.
+        """
         analyses = dict(getattr(self, "sweep_analysis_by_speaker", {}))
-        required = ("wide_r", "wide_l", "mid_l", "mid_r", "sub")
-        missing = [speaker_id for speaker_id in required if speaker_id not in analyses]
+        pairs = (
+            ("CDT L + Midbass L", "wide_l", "mid_l", "wide_l", "hpf_frequency_hz", 400.0),
+            ("CDT R + Midbass R", "wide_r", "mid_r", "wide_r", "hpf_frequency_hz", 400.0),
+            ("Midbass L + Sub", "mid_l", "sub", "mid_l", "hpf_frequency_hz", 70.0),
+            ("Midbass R + Sub", "mid_r", "sub", "mid_r", "hpf_frequency_hz", 70.0),
+        )
+        missing = sorted({
+            speaker_id for _label, first, second, *_rest in pairs
+            for speaker_id in (first, second) if speaker_id not in analyses
+        })
         if missing:
             QMessageBox.information(
                 self, "Недостаточно Sweep-измерений",
-                "Для когерентной суммы нужны пять основных компонентов. Не измерены: "
-                + ", ".join(missing),
+                "Для попарного суммирования не хватает измерений: " + ", ".join(missing),
             )
             return
-        selected = {speaker_id: analyses[speaker_id] for speaker_id in required}
-        for speaker_id in ("rear_l", "rear_r"):
-            if speaker_id in analyses:
-                selected[speaker_id] = analyses[speaker_id]
+        results = {}
+        export_dir = Path(self.project_data["project_dir"]) / "Exports" / "Sweep_Summation"
         try:
-            result = coherent_sum_responses(selected)
-            self.sweep_sum_response = result
-            export_dir = Path(self.project_data["project_dir"]) / "Exports" / "Sweep_Summation"
             export_dir.mkdir(parents=True, exist_ok=True)
-            np.savetxt(
-                export_dir / "coherent_sum.csv",
-                np.column_stack((
-                    result.frequencies_hz, result.magnitude_db, result.phase_rad,
-                )),
-                delimiter=",", header="frequency_hz,magnitude_db,phase_rad", comments="",
-            )
-            np.savez_compressed(
-                export_dir / "coherent_sum.npz",
-                frequencies_hz=result.frequencies_hz,
-                magnitude_db=result.magnitude_db,
-                phase_rad=result.phase_rad,
-            )
+            for label, first_id, second_id, boundary_id, boundary_key, default_fc in pairs:
+                frequency = default_fc
+                state = self.speaker_workflows.get(boundary_id)
+                crossover = getattr(state, "acoustic_crossover", None) if state else None
+                if crossover and crossover.get(boundary_key):
+                    frequency = float(crossover[boundary_key])
+                if not np.isfinite(frequency) or frequency <= 0:
+                    raise ValueError(f"{label}: некорректная частота раздела.")
+                low = frequency / np.sqrt(2.0)
+                high = frequency * np.sqrt(2.0)
+                result = coherent_sum_responses(
+                    {first_id: analyses[first_id], second_id: analyses[second_id]},
+                    frequency_min_hz=low,
+                    frequency_max_hz=high,
+                    points=512,
+                )
+                pair_key = label
+                results[pair_key] = result
+                safe_name = pair_key.lower().replace(" + ", "_").replace(" ", "_")
+                np.savetxt(
+                    export_dir / f"{safe_name}.csv",
+                    np.column_stack((
+                        result.frequencies_hz, result.magnitude_db, result.phase_rad,
+                    )),
+                    delimiter=",", header="frequency_hz,magnitude_db,phase_rad", comments="",
+                )
+                np.savez_compressed(
+                    export_dir / f"{safe_name}.npz",
+                    frequencies_hz=result.frequencies_hz,
+                    magnitude_db=result.magnitude_db,
+                    phase_rad=result.phase_rad,
+                )
+            self.sweep_sum_responses = results
+            self.sweep_sum_response = None
             self.refresh_frequency_plot()
-            minimum = float(np.min(result.magnitude_db))
-            maximum = float(np.max(result.magnitude_db))
+            bands = "; ".join(
+                f"{name}: {item.frequencies_hz[0]:.1f}–{item.frequencies_hz[-1]:.1f} Hz"
+                for name, item in results.items()
+            )
             self.sweep_sum_status.setText(
-                f"Когерентная сумма рассчитана для {len(result.component_ids)} компонентов "
-                f"на общей измеренной полосе {result.frequencies_hz[0]:.1f}–"
-                f"{result.frequencies_hz[-1]:.1f} Hz. Диапазон уровня: "
-                f"{minimum:.1f}…{maximum:.1f} dB. "
-                f"График добавлен в общее частотное окно; CSV/NPZ: {export_dir}. "
-                "Расчёт предполагает одинаковую точку микрофона, уровень и временную опору."
+                "Рассчитаны четыре независимые когерентные суммы соседних полос. "
+                "Каждая ограничена одной октавой вокруг своего акустического раздела. "
+                "Левый и правый каналы между собой не складываются. "
+                f"Результаты CSV/NPZ сохранены: {export_dir}. Диапазоны: {bands}. "
+                "Расчёт корректен только при одинаковой точке микрофона, уровне, DSP-состоянии "
+                "и общей временной опоре для каждой пары."
             )
         except Exception as exc:
+            self.sweep_sum_responses = {}
             self.sweep_sum_response = None
             self.refresh_frequency_plot()
             QMessageBox.warning(self, "Ошибка когерентного суммирования", str(exc))
