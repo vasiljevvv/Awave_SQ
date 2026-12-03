@@ -76,3 +76,31 @@ The following deterministic calculation modules now live under `awavesq/core`:
 - `phase_optimizer.py`
 
 Legacy top-level module paths remain as compatibility re-exports so existing callers and tests continue to work while imports migrate. The application DSP service imports the new core modules directly. Sweep value objects (`SweepStimulus`, `TimingMarkers`, `SweepAnalysis`) now live in `awavesq/domain/sweep.py`; audio capture and file handling remain outside the domain model.
+
+### Dependency-inversion progress
+
+The application layer now defines `MeasurementPort` and `ProjectPort` in
+`awavesq/application/ports.py`. `MeasurementService` and `ProjectService`
+depend on these contracts rather than importing concrete device or project
+adapters. Implementations are assembled by
+`awavesq/infrastructure/bootstrap.py` and injected by the composition root.
+UI workers receive the measurement service explicitly.
+
+Sweep has been split into:
+- immutable value objects in `awavesq/domain/sweep.py`;
+- deterministic signal generation, analysis, phase and coherent-sum algorithms
+  in `awavesq/core/sweep.py`;
+- full-duplex sound-device capture in
+  `awavesq/infrastructure/audio/sweep_capture.py`;
+- saved-analysis loading in
+  `awavesq/infrastructure/projects/sweep_repository.py`.
+
+MMM result contracts and the speaker reference-band policy now live in
+`awavesq/domain/mmm.py`. MMM spectral analysis remains in core, with hardware
+capture and persistence behind infrastructure adapters.
+
+Remaining work includes calibration-file parsing, DSP transfer/export,
+remaining project and audio adapters, and migration of all legacy imports to
+the new contracts. The architecture is therefore still in migration; the
+compatibility modules are intentional and must not be removed until all
+callers and regression tests have moved.
