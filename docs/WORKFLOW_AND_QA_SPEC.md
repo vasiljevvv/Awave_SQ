@@ -92,3 +92,27 @@
 Профиль канала должен хранить раздельно Delay, Polarity, Phase Rotation, All Pass, Low Shelf и High Shelf. Phase Rotation: 0…360° с шагом 6°. В комплексном суммировании он не должен подменять задержку или инверсию полярности. До подтверждения передаточной функции регулятора используется отдельный фазовый множитель и обязательная аппаратная сверка.
 
 Для All Pass и shelving доступны внутренние RBJ biquad-модели как математические кандидаты. Аппаратные частотные диапазоны, Q/slope, шаги и порядок секций должны быть подтверждены измерением/штатным ПО до экспорта. Не маркировать расчётный фильтр как готовый аппаратный пресет, если точные параметры A10D не подтверждены.
+
+
+## Phase/polarity candidate optimization (experimental)
+
+The Sweep workflow can rank candidate combinations independently for the four
+adjacent crossover pairs: left/right CDT + midbass near 400 Hz, and left/right
+midbass + subwoofer near 70 Hz. The optimizer uses complex magnitude/phase
+responses from Sweep, not MMM/RTA magnitude-only traces. It rejects weak timing
+markers, excessive clock drift, insufficient common bandwidth, and deep-null
+regions where phase is not a stable optimization target.
+
+Phase Rotation is enumerated from 0° to 360° in 6° increments; polarity is a
+separate discrete choice. Delay and All Pass are not synthesized by this stage.
+The current mathematical model treats Phase Rotation as a frequency-independent
+phase offset. Therefore a 180° rotation and polarity inversion are mathematically
+equivalent in this candidate model; the UI explicitly warns about this
+degeneracy. This is not a verified model of the A10D firmware transfer function.
+
+The table reports mean and 10th-percentile coherent-summation ratios. It is a
+candidate ranking, not a DSP write operation or a declaration of successful
+acoustic alignment. Apply a candidate manually only after review, then perform
+a fresh Sweep and compare measured results. Any new Sweep or crossover change
+invalidates displayed candidates. Real-hardware validation of Phase Rotation
+and All Pass remains outstanding.
