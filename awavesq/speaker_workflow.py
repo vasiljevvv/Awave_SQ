@@ -57,15 +57,18 @@ class SpeakerWorkflowState:
     geometric_delay_ms: float = 0.0
     rear_fill_delay_ms: float = 0.0
 
+    def _clear_level_match(self) -> None:
+        self.level_trim_db = 0.0
+        self.measured_spl_db = None
+        self.level_alignment_target_spl_db = None
+
     def set_measurement(self, measurement: dict[str, Any]) -> None:
         self.measurement = dict(measurement)
         self.acoustic_crossover = None
         self.digital_crossover = None
         self.peq = []
         self.preamp_db = 0.0
-        self.level_trim_db = 0.0
-        self.measured_spl_db = None
-        self.level_alignment_target_spl_db = None
+        self._clear_level_match()
         self.target_level_db = None
         self.validation_history = []
         self.transfer_status = {}
@@ -75,6 +78,7 @@ class SpeakerWorkflowState:
         self.digital_crossover = None
         self.peq = []
         self.preamp_db = 0.0
+        self._clear_level_match()
         self.validation_history = []
         self.transfer_status = {}
 
@@ -84,6 +88,7 @@ class SpeakerWorkflowState:
         self.peq = []
         self.preamp_db = 0.0
         self.target_level_db = None
+        self._clear_level_match()
         self.validation_history = []
         self.transfer_status = {}
 
@@ -91,6 +96,7 @@ class SpeakerWorkflowState:
         self.digital_crossover = dict(crossover)
         self.peq = []
         self.preamp_db = 0.0
+        self._clear_level_match()
         self.validation_history = []
         self.transfer_status = {}
 
@@ -99,8 +105,11 @@ class SpeakerWorkflowState:
             raise ValueError("Сначала необходимо рассчитать цифровой кроссовер.")
         if any(float(item.get("gain_db", 0.0)) > 6.000001 for item in filters):
             raise ValueError("Усиление отдельного PEQ-фильтра не может превышать +6 дБ.")
+        if any(float(item.get("gain_db", 0.0)) < -15.000001 for item in filters):
+            raise ValueError("Срез отдельного PEQ-фильтра не может превышать −15 дБ.")
         self.peq = [dict(item) for item in filters]
         self.preamp_db = min(0.0, float(preamp_db))
+        self._clear_level_match()
         self.validation_history = []
         self.transfer_status = {}
 
