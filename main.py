@@ -746,7 +746,7 @@ class Window(QMainWindow):
         self.eq_solution = None
         self.target_level_confirmed = False
         self.recommended_target_level = None
-        self.level_alignment_applied = False
+        self.level_alignment_applied = bool((self.project_data or {}).get("level_alignment_applied", False))
         if hasattr(self, "level_spl_table"):
             self._refresh_level_spl_table()
         self.last_mmm_payload = None
@@ -835,7 +835,6 @@ class Window(QMainWindow):
         )
         self.selected_speaker_id = speaker_id
         self.selected_speaker_name = clean
-        self.level_alignment_applied = False
         if hasattr(self, "level_alignment_apply_button"):
             self.level_alignment_apply_button.setEnabled(False)
             self._refresh_level_spl_table()
@@ -2071,16 +2070,20 @@ class Window(QMainWindow):
         self._refresh_navigation()
 
     def _invalidate_eq_stages(self, reason):
-        self.level_alignment_applied = False
+        restoring_state = str(reason).startswith("Восстановлено состояние")
+        if not restoring_state:
+            self.level_alignment_applied = False
+            state = self.speaker_workflows.get(getattr(self, "selected_speaker_id", None))
+            if state is not None:
+                state.measured_spl_db = None
+                state.level_alignment_target_spl_db = None
+                state.level_trim_db = 0.0
+            if self.project_data:
+                self.project_data["level_alignment_applied"] = False
+        else:
+            self.level_alignment_applied = bool((self.project_data or {}).get("level_alignment_applied", False))
         if hasattr(self, "level_alignment_apply_button"):
             self.level_alignment_apply_button.setEnabled(False)
-        state = self.speaker_workflows.get(getattr(self, "selected_speaker_id", None))
-        if state is not None:
-            state.measured_spl_db = None
-            state.level_alignment_target_spl_db = None
-            state.level_trim_db = 0.0
-        if self.project_data:
-            self.project_data["level_alignment_applied"] = False
         if hasattr(self, "level_spl_table"):
             self._refresh_level_spl_table()
         if hasattr(self, "level_alignment_status"):
@@ -2845,6 +2848,9 @@ class Window(QMainWindow):
 
     def _invalidate_level_alignment(self, *_args):
         self.level_alignment_applied = False
+        self.pending_level_matches = None
+        if self.project_data:
+            self.project_data["level_alignment_applied"] = False
         if hasattr(self, "level_alignment_apply_button"):
             self.level_alignment_apply_button.setEnabled(False)
         if hasattr(self, "level_alignment_status"):
