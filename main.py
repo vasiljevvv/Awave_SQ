@@ -2062,6 +2062,9 @@ class Window(QMainWindow):
         self._refresh_navigation()
 
     def _invalidate_eq_stages(self, reason):
+        self.level_alignment_applied = False
+        if hasattr(self, "level_alignment_apply_button"):
+            self.level_alignment_apply_button.setEnabled(False)
         self.validation_report = None
         self.validation_payload = None
         self.validation_raw_payload = None
@@ -2744,6 +2747,8 @@ class Window(QMainWindow):
         self.level_alignment_measured_spl.setPlaceholderText("Например: 74.5")
         self.level_alignment_target_spl = QLineEdit()
         self.level_alignment_target_spl.setPlaceholderText("Например: 75.0")
+        self.level_alignment_measured_spl.textChanged.connect(self._invalidate_level_alignment)
+        self.level_alignment_target_spl.textChanged.connect(self._invalidate_level_alignment)
         self.level_alignment_gain = QDoubleSpinBox()
         self.level_alignment_gain.setRange(-24.0, 12.0)
         self.level_alignment_gain.setDecimals(1)
@@ -2773,6 +2778,16 @@ class Window(QMainWindow):
         layout.addWidget(note)
         layout.addStretch(1)
         self.addtab("08 Выравнивание уровня", w)
+
+    def _invalidate_level_alignment(self, *_args):
+        self.level_alignment_applied = False
+        if hasattr(self, "level_alignment_apply_button"):
+            self.level_alignment_apply_button.setEnabled(False)
+        if hasattr(self, "level_alignment_status"):
+            self.level_alignment_status.setText(
+                "Показания SPL изменены. Пересчитайте и сохраните поправку уровня."
+            )
+        self._refresh_navigation()
 
     def calculate_level_alignment(self):
         if self.eq_solution is None:
