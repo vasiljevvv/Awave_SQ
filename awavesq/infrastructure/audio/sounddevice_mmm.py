@@ -13,6 +13,27 @@ from ..core.mmm_contracts import MmmCaptureRequest
 from ..core.mmm_ports import MmmCapturedAudio
 
 
+def query_output_devices() -> list[dict[str, object]]:
+    """Return output-capable PortAudio devices as plain data."""
+    devices = sd.query_devices()
+    host_apis = sd.query_hostapis()
+    found: list[dict[str, object]] = []
+    for index, device in enumerate(devices):
+        channels = int(device.get("max_output_channels", 0))
+        if channels < 1:
+            continue
+        api_index = int(device.get("hostapi", -1))
+        api_name = host_apis[api_index]["name"] if 0 <= api_index < len(host_apis) else "Unknown"
+        found.append({
+            "index": index,
+            "name": str(device["name"]),
+            "host_api": str(api_name),
+            "channels": channels,
+            "default_samplerate": float(device.get("default_samplerate", 48000.0)),
+        })
+    return found
+
+
 def generate_periodic_pink_noise(
     sample_rate: int,
     duration_seconds: float = 65536 / 48000,
