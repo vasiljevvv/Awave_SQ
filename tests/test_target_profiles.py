@@ -3,7 +3,7 @@ import pytest
 
 from awavesq.target_profiles import (
     recommend_target_level, target_profile_from_payload, target_profile_payload,
-    weighted_median,
+    weighted_median, resolve_target_profile,
 )
 
 
@@ -45,3 +45,25 @@ def test_profile_round_trip():
 def test_profile_rejects_duplicate_frequency():
     with pytest.raises(ValueError, match="уникальными"):
         target_profile_payload([20, 20, 100], [1, 2, 3], "bad")
+
+
+def test_individual_profile_overrides_global():
+    global_curve = {"source_name": "global"}
+    individual = {"source_name": "wideband"}
+    assert resolve_target_profile(
+        global_curve, {"wideband": individual}, "wideband"
+    ) is individual
+
+
+def test_missing_individual_profile_inherits_global():
+    global_curve = {"source_name": "global"}
+    assert resolve_target_profile(
+        global_curve, {"midbass": {"source_name": "mid"}}, "wideband"
+    ) is global_curve
+
+
+def test_cleared_global_does_not_remove_individual_profile():
+    individual = {"source_name": "sub"}
+    assert resolve_target_profile(
+        None, {"subwoofer": individual}, "subwoofer"
+    ) is individual
