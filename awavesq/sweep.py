@@ -177,6 +177,7 @@ def detect_timing_markers(
     *,
     max_drift_ppm: float = 5000.0,
     first_search_samples: int | None = None,
+    sample_rate: int = 48000,
 ) -> TimingMarkers:
     """Detect pre/post acoustic markers with matched filtering and estimate clock drift."""
     signal = np.asarray(recording, dtype=np.float64).reshape(-1)
@@ -196,14 +197,14 @@ def detect_timing_markers(
     first_limit = min(
         correlation.size,
         int(first_search_samples) if first_search_samples is not None
-        else min(signal.size, int(1.0 * 48000)),
+        else min(signal.size, int(1.0 * int(sample_rate))),
     )
     if first_limit < 1:
         raise ValueError("Не найдено окно поиска первого маркера.")
     first = int(np.argmax(correlation[:first_limit]))
     tolerance = max(
         int(reference.size),
-        int(round(expected * float(max_drift_ppm) / 1_000_000.0)) + int(0.02 * 48000),
+        int(round(expected * float(max_drift_ppm) / 1_000_000.0)) + int(0.02 * int(sample_rate)),
     )
     second_center = first + expected
     second_low = max(first + reference.size, second_center - tolerance)
@@ -284,13 +285,15 @@ def analyze_sweep_recording(
         signal, stimulus.reference_marker, expected_delta,
         max_drift_ppm=max_drift_ppm,
         first_search_samples=min(signal.size, stimulus.sample_rate),
+        sample_rate=stimulus.sample_rate,
     )
     corrected, drift = correct_clock_drift(signal, markers)
     # First marker is the acoustic time origin. Preserve its offset in the
     # corrected recording; the pre/post markers remove linear clock-rate error.
-    corrected_first = int(round(markers.first_sample * (
-        stimulus.marker_start_sample / max(stimulus.marker_start_sample, 1)
-    )))
+    corrected_first = int(round(
+        markers.first_sample * markers.expected_separation_samples
+        / float(markers.observed_separation_samples)
+    ))
     sweep_start = corrected_first + (
         stimulus.sweep_start_sample - stimulus.marker_start_sample
     )
