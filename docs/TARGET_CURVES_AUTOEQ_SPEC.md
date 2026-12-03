@@ -195,3 +195,24 @@
 Внутренняя RBJ-модель all-pass и shelf используется для расчётов кандидатов. Она не доказывает тождество внутренней реализации DSP. До подтверждения параметров конкретных блоков A10D (доступные частоты, Q/slope, шаги и порядок) нельзя выдавать их численные параметры как готовые к прямому переносу.
 
 Phase Rotation в текущей математической модели трактуется как постоянный фазовый множитель канала. Это допущение должно быть сверено с поведением регулятора в штатном ПО/на DSP перед тем, как оптимизатор начнёт автоматически выбирать значения. Отдельный расчётный API умеет применять его к базовому комплексному измерению. Основная команда суммирования пока не накладывает сохранённое значение повторно: Sweep уже может содержать действующую обработку DSP, а снимок настроек на момент измерения ещё не привязан к каждому файлу. До реализации такого снимка повторное применение создало бы риск двойного фазового поворота.
+
+
+## 15. Advanced shelf and phase candidate engine
+
+The branch now contains an additional calculation module, `awavesq/advanced_eq.py`.
+
+### Magnitude path
+- Fit one Low Shelf and one High Shelf jointly against the broad tonal residual.
+- Calculate the shelf cascade response as a complex product.
+- Subtract the shelf response from the target and pass the residual to the existing PEQ optimizer.
+- Return the two shelf candidates, PEQ solution, combined predicted response and RMS error separately.
+- Shelf gain/slope limits are caller-supplied. Until the A10D hardware profile is verified, these are model constraints only and must not be exported as confirmed device settings.
+
+### Phase path
+- Generate channel candidates at 0…360° in 6° increments.
+- Evaluate Polarity independently as +1 or −1.
+- Apply explicitly supplied All Pass sections as a separate complex cascade.
+- Return the complex pair sum for each candidate.
+- Delay remains a separate time-domain/phase-slope variable and is not inferred from Phase Rotation.
+
+The calculation module is deliberately separate from the existing GUI AutoEQ path. It must not be described as fully integrated into the user interface or as an automatic hardware write. Acceptance requires synthetic tests, CI, and later physical comparison against A10D/REW measurements. The Phase Rotation model currently assumes a constant phase multiplier; verify the DSP's actual transfer behaviour before using it as a physical optimizer.
