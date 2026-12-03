@@ -5,7 +5,6 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton, QTableWidgetItem, QVBoxLayout, QWidget
 
-from awavesq.application.project_service import project_service
 from awavesq.application.dsp_service import dsp_calculations
 
 
@@ -116,7 +115,7 @@ class ValidationControllerMixin:
                 speaker_history = validation_history.setdefault(self.selected_speaker_id, [])
                 speaker_history.append(history_item)
                 validation_history[self.selected_speaker_id] = speaker_history[-50:]
-                project_service.write_project_manifest(project_dir, manifest)
+                self.project_service.write_project_manifest(project_dir, manifest)
                 self.project_data.update(manifest)
                 self.project_data["project_dir"] = str(project_dir)
             except Exception as history_error:

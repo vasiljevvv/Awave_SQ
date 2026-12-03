@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (
 
 from awavesq.calibration import load_calibration
 from awavesq.paths import user_data_dir
-from awavesq.application.project_service import project_service
 from awavesq.domain.speaker_workflow import SpeakerWorkflowState
 
 
@@ -174,7 +173,7 @@ class ProjectControllerMixin:
         parent = Path(parent_text).expanduser()
         try:
             parent.mkdir(parents=True, exist_ok=True)
-            manifest = project_service.create_project(name, parent)
+            manifest = self.project_service.create_project(name, parent)
             self.project_data = dict(manifest)
             self.project_data["project_dir"] = str(parent / manifest["folder_name"])
             self._reset_project_workflow()
@@ -200,7 +199,7 @@ class ProjectControllerMixin:
         if not folder:
             return
         try:
-            self.project_data = project_service.load_project(folder)
+            self.project_data = self.project_service.load_project(folder)
             self._reset_project_workflow()
             self.refresh_project_display()
             self.statusBar().showMessage(f"Открыт проект: {folder}")
@@ -225,8 +224,7 @@ class ProjectControllerMixin:
             return
         project_dir = Path(self.project_data["project_dir"])
         try:
-            import json
-            manifest = json.loads((project_dir / "awavesq-project.json").read_text(encoding="utf-8"))
+            manifest = self.project_service.load_project(project_dir)
             count = len(manifest.get("measurements", []))
             self.project_data.update(manifest)
             self.project_data["project_dir"] = str(project_dir)

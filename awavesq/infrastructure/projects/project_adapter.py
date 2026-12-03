@@ -1,0 +1,25 @@
+"""Infrastructure adapter implementing the project persistence port."""
+from awavesq.projects import (
+    add_measurement, create_project, get_current_project, load_project,
+    safe_folder_name, write_project_manifest,
+)
+
+
+class ProjectRepositoryAdapter:
+    def add_measurement(self, *args, **kwargs):
+        return add_measurement(*args, **kwargs)
+
+    def create_project(self, *args, **kwargs):
+        return create_project(*args, **kwargs)
+
+    def get_current_project(self, *args, **kwargs):
+        return get_current_project(*args, **kwargs)
+
+    def load_project(self, *args, **kwargs):
+        return load_project(*args, **kwargs)
+
+    def safe_folder_name(self, *args, **kwargs):
+        return safe_folder_name(*args, **kwargs)
+
+    def write_project_manifest(self, *args, **kwargs):
+        return write_project_manifest(*args, **kwargs)

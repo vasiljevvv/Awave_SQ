@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from awavesq.application.project_service import project_service
 from awavesq.rew_export import export_mmm_rew
 from awavesq.ui.workers import MmmWorker
 
@@ -410,7 +409,7 @@ class MeasurementControllerMixin:
                 self.crossover_source_status.setText(f"Источник АЧХ: MMM — {driver_name}")
         try:
             measurement_project = self.last_mmm_context.get("project_dir") or self.project_data["project_dir"]
-            project_service.add_measurement(measurement_project, {
+            self.project_service.add_measurement(measurement_project, {
                 "mode": "MMM_VALIDATION" if validation_mode else "MMM", "created_at": self.last_mmm_context.get("measurement_started_at"),
                 "driver": self.last_mmm_context.get("driver_type"),
                 "wav_file": str(wav_path), "csv_file": str(csv_path),

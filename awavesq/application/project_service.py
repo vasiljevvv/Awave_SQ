@@ -1,34 +1,29 @@
-"""Application service boundary for project lifecycle and manifest persistence."""
-from awavesq.projects import (
-    add_measurement, create_project, get_current_project, load_project,
-    safe_folder_name, write_project_manifest,
-)
+"""UI-independent application service for project lifecycle use cases."""
+from __future__ import annotations
+
+from awavesq.application.ports import ProjectPort
 
 
 class ProjectService:
-    @staticmethod
-    def add_measurement(*args, **kwargs):
-        return add_measurement(*args, **kwargs)
+    def __init__(self, port: ProjectPort):
+        self._port = port
 
-    @staticmethod
-    def create_project(*args, **kwargs):
-        return create_project(*args, **kwargs)
+    def add_measurement(self, *args, **kwargs):
+        return self._port.add_measurement(*args, **kwargs)
 
-    @staticmethod
-    def get_current_project(*args, **kwargs):
-        return get_current_project(*args, **kwargs)
+    def create_project(self, *args, **kwargs):
+        return self._port.create_project(*args, **kwargs)
 
-    @staticmethod
-    def load_project(*args, **kwargs):
-        return load_project(*args, **kwargs)
+    def get_current_project(self, *args, **kwargs):
+        return self._port.get_current_project(*args, **kwargs)
 
-    @staticmethod
-    def safe_folder_name(*args, **kwargs):
-        return safe_folder_name(*args, **kwargs)
+    def load_project(self, *args, **kwargs):
+        return self._port.load_project(*args, **kwargs)
 
-    @staticmethod
-    def write_project_manifest(*args, **kwargs):
-        return write_project_manifest(*args, **kwargs)
+    def safe_folder_name(self, *args, **kwargs):
+        return self._port.safe_folder_name(*args, **kwargs)
+
+    def write_project_manifest(self, *args, **kwargs):
+        return self._port.write_project_manifest(*args, **kwargs)
 
 
-project_service = ProjectService()
