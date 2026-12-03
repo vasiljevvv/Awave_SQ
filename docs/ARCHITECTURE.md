@@ -41,3 +41,11 @@ report contracts are defined in `awavesq/domain/audio.py`. The historical
 adapter depends directly on the infrastructure implementation rather than
 routing through that facade. Device access and WAV writing are kept outside
 the domain and deterministic calculation core.
+
+## UI module ownership
+
+Qt presentation components now live under `awavesq/ui`, including the
+interactive vehicle speaker map and the Windows DSP paste worker. Their former
+top-level modules remain compatibility facades only. UI controllers import
+these components from the UI package directly; neither widget belongs to the
+domain, application or infrastructure layers.

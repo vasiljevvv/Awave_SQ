@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
-from awavesq.car_map import CarSpeakerMap
+from awavesq.ui.car_map import CarSpeakerMap
 from awavesq.domain.speaker_workflow import SpeakerWorkflowState, default_crossover_settings
 
 

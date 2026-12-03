@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from awavesq.dsp_copy_assistant import DspPasteWorker
+from awavesq.ui.dsp_copy_assistant import DspPasteWorker
 from awavesq.application.dsp_service import CrossoverSolution, dsp_calculations
 
 
