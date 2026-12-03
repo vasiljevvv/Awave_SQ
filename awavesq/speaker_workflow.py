@@ -52,10 +52,19 @@ class SpeakerWorkflowState:
     dsp_input_channel: str = ""
     dsp_output_channel: str = ""
     polarity_inverted: bool = False
+    phase_rotation_deg: int = 0
     transfer_status: dict[str, str] = field(default_factory=dict)
     rear_profile: str = "off"
     geometric_delay_ms: float = 0.0
     rear_fill_delay_ms: float = 0.0
+
+    def set_phase_rotation(self, degrees: int) -> None:
+        value = int(degrees)
+        if value < 0 or value > 360 or value % 6:
+            raise ValueError("Phase Rotation должен быть 0…360° с шагом 6°.")
+        self.phase_rotation_deg = value
+        self.validation_history = []
+        self.transfer_status = {}
 
     def _clear_level_match(self) -> None:
         self.level_trim_db = 0.0
