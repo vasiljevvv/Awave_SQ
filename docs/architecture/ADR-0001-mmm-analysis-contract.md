@@ -49,7 +49,7 @@ Introduce dependency-free DTOs in `awavesq/core/mmm_contracts.py` as the stable 
 - `MmmAnalysisResult` defines frequency and raw/calibrated/normalized magnitude arrays, segment count, sample rate, reference band and the calibrated median level used for normalization.
 - `MmmCaptureRequest` defines device-agnostic input/output identifiers, sample rate, record length, averaging count and stimulus peak level. Device identifiers are opaque to the core.
 
-The contracts use Python scalars and immutable tuples, not Qt, NumPy, SciPy, sounddevice, Matplotlib, filesystem paths or UI widgets. Adapters may convert tuples to NumPy arrays at their boundary. This keeps the contract portable and serializable while allowing efficient NumPy arrays internally.
+The contracts use Python scalars and immutable tuples, not Qt, NumPy, SciPy, sounddevice, Matplotlib, filesystem paths or UI widgets. Adapter ports are declared separately in `awavesq/core/mmm_ports.py`. `MmmCapturedAudio` is generic over the sample-buffer type, allowing a production adapter to supply NumPy arrays and a test adapter to supply synthetic tuples. This keeps the application boundary independent of a particular array library.
 
 ## Units and semantics
 
@@ -70,9 +70,9 @@ The existing implementation uses a rectangular window, 65536-sample FFT segments
 
 ## Adapter boundaries
 
-1. **Audio capture adapter** owns device enumeration, host API compatibility checks, device settings validation, stimulus playback, duplex stream lifecycle, callbacks, cancellation and captured sample buffers. Its output is a capture payload containing paired input and output-reference samples plus capture diagnostics.
-2. **MMM analysis service** accepts captured arrays plus `MmmAnalysisConfig` and returns `MmmAnalysisResult`. It must not import or call audio, UI, plotting or filesystem APIs.
-3. **Project measurement repository** owns directory creation and persistence of WAV, CSV and manifest entries. The application service supplies measurement metadata and result data; the repository retains manifest version 1 and CSV/WAV compatibility.
+1. **Audio capture adapter** implements `MmmAudioCapturePort.capture(MmmCaptureRequest)`. It owns device enumeration, host API compatibility checks, device settings validation, stimulus playback, duplex stream lifecycle, callbacks, cancellation and captured sample buffers. It returns `MmmCapturedAudio` with paired input/output-reference buffers and capture diagnostics.
+2. **MMM analysis service** accepts captured buffers plus `MmmAnalysisConfig` and returns `MmmAnalysisResult`. It must not import or call audio, UI, plotting or filesystem APIs.
+3. **Project measurement repository** implements `MmmMeasurementRepository.save_mmm(...)`. It owns directory creation and persistence of WAV, CSV and manifest entries. The application service supplies measurement metadata and result data; the repository retains manifest version 1 and CSV/WAV compatibility.
 4. **Qt worker/UI** owns user interaction and progress presentation only. It constructs application requests and renders result DTOs; it must not contain spectrum math.
 
 Invalid configuration/data should raise domain-level `ValueError`. Hardware and persistence adapters translate their own failures into explicit capture/storage errors. Non-fatal callback warnings and capture diagnostics belong to the capture result, not the pure analysis result.
