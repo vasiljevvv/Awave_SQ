@@ -262,8 +262,13 @@ class SweepWorker(QThread):
             impulse_csv = self.output_directory / "impulse_response.csv"
             np.savetxt(
                 frequency_csv,
-                np.column_stack((analysis.frequencies_hz, analysis.magnitude_db, analysis.phase_rad)),
-                delimiter=",", header="frequency_hz,magnitude_db,phase_rad", comments="",
+                np.column_stack((
+                    analysis.frequencies_hz, analysis.magnitude_db,
+                    analysis.phase_rad, analysis.group_delay_ms,
+                )),
+                delimiter=",",
+                header="frequency_hz,magnitude_db,phase_rad,group_delay_ms",
+                comments="",
             )
             np.savetxt(
                 impulse_csv,
@@ -275,6 +280,7 @@ class SweepWorker(QThread):
                 frequencies_hz=analysis.frequencies_hz,
                 magnitude_db=analysis.magnitude_db,
                 phase_rad=analysis.phase_rad,
+                group_delay_ms=analysis.group_delay_ms,
                 impulse_response=analysis.impulse_response,
                 impulse_time_seconds=analysis.impulse_time_seconds,
             )
