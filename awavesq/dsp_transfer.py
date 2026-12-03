@@ -58,6 +58,14 @@ def build_dsp_transfer_package(
         acoustic_crossover = get("acoustic_crossover", None) or {}
         filters = list(get("peq", []) or [])
         transfer_status = dict(get("transfer_status", {}) or {})
+        transfer_status.setdefault(
+            "routing", "configured" if get("dsp_input_channel", "") and get("dsp_output_channel", "") else "missing"
+        )
+        transfer_status.setdefault("crossover", "calculated" if digital_crossover else "not_calculated")
+        transfer_status.setdefault("peq", "calculated" if filters else "not_calculated")
+        transfer_status.setdefault("gain", "measured" if get("measured_spl_db", None) is not None else "not_measured")
+        transfer_status.setdefault("delay", "entered" if float(get("geometric_delay_ms", 0.0)) > 0 else "not_set")
+        transfer_status.setdefault("polarity", "not_confirmed")
         channel = {
             "speaker_id": str(speaker_id),
             "speaker_name": str(get("display_name", speaker_id)),
@@ -123,6 +131,21 @@ def format_package_tsv(package: dict[str, Any]) -> str:
         )
         for section, parameter, value, units, state in scalar_rows:
             lines.append("\t".join(map(str, (*base, section, parameter, value, units, state))))
+        acoustic = channel.get("acoustic_crossover") or {}
+        for parameter, key, units in (
+            ("HPF enabled", "hpf_enabled", ""),
+            ("HPF frequency", "hpf_frequency_hz", "Hz"),
+            ("HPF order", "hpf_order", "order"),
+            ("LPF enabled", "lpf_enabled", ""),
+            ("LPF frequency", "lpf_frequency_hz", "Hz"),
+            ("LPF order", "lpf_order", "order"),
+            ("Crossover family", "family", ""),
+        ):
+            if key in acoustic:
+                lines.append("\\t".join(map(str, (
+                    *base, "Acoustic crossover", parameter, acoustic[key], units,
+                    status.get("crossover", "calculated"),
+                ))))
         crossover = channel.get("digital_crossover") or {}
         for item in crossover.get("filters", []):
             lines.append("\t".join(map(str, (
