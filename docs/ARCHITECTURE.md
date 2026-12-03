@@ -66,3 +66,13 @@ The former monolithic `main.py` has been reduced to the Qt composition root and 
 ## Data safety
 
 No historical user recordings, microphone calibration files or measurement data are bundled in the repository. Structural refactoring must not delete user project folders or measurement data. Calibration parsers and calibration tests are source code and remain part of the application.
+
+### Numerical core extraction progress
+
+The following deterministic calculation modules now live under `awavesq/core`:
+
+- `filters.py`, `autoeq.py`, `advanced_eq.py`
+- `level_matching.py`, `validation.py`, `target_profiles.py`
+- `phase_optimizer.py`
+
+Legacy top-level module paths remain as compatibility re-exports so existing callers and tests continue to work while imports migrate. The application DSP service imports the new core modules directly. Sweep value objects (`SweepStimulus`, `TimingMarkers`, `SweepAnalysis`) now live in `awavesq/domain/sweep.py`; audio capture and file handling remain outside the domain model.
