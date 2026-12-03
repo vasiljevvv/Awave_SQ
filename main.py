@@ -338,6 +338,7 @@ class Window(QMainWindow):
         self.eq_target = None
         self.eq_solution = None
         self.crossover_solution = None
+        self.sweep_sum_response = None
         self.target_level_confirmed = False
         self.recommended_target_level = None
         self.project_data = get_current_project()
@@ -1851,6 +1852,8 @@ class Window(QMainWindow):
         state.dsp_output_channel = self.dsp_output_channel_edit.text().strip()
         state.geometric_delay_ms = float(self.dsp_delay_ms.value())
         state.polarity_inverted = self.dsp_polarity_check.isChecked()
+        self.sweep_sum_response = None
+        self.refresh_frequency_plot()
         state.transfer_status = {
             "routing": "configured" if state.dsp_input_channel and state.dsp_output_channel else "missing",
             "delay": "entered" if state.geometric_delay_ms > 0 else "not_set",
@@ -3202,6 +3205,8 @@ class Window(QMainWindow):
             state.level_trim_db = float(match.trim_db)
             state.transfer_status["gain"] = "measured"
         self.level_alignment_applied = True
+        self.sweep_sum_response = None
+        self.refresh_frequency_plot()
         if self.project_data:
             self.project_data["level_alignment_applied"] = True
         self._persist_speaker_workflows()
