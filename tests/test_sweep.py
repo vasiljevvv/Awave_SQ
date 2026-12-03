@@ -7,6 +7,10 @@ from awavesq.sweep import (
     correct_clock_drift,
     deconvolve_sweep,
     detect_timing_markers,
+    analyze_sweep_recording,
+    SweepAnalysis,
+    phase_at_frequency,
+    calculate_phase_alignment,
 )
 
 
@@ -78,3 +82,55 @@ def test_sweep_rejects_invalid_channel_and_too_short_markers():
         build_sweep_stimulus(sweep_channel=2)
     with pytest.raises(ValueError, match="двух временных маркеров"):
         detect_timing_markers(np.zeros(100), np.ones(64), 1000)
+
+
+
+def test_sweep_arrival_is_relative_to_right_cdt_reference():
+    stimulus = build_sweep_stimulus(
+        48000, sweep_duration_seconds=0.5, start_frequency_hz=40,
+        end_frequency_hz=18000, marker_duration_seconds=0.02,
+        guard_seconds=0.05, tail_seconds=0.2, sweep_channel=0,
+    )
+    reference_delay = 120
+    measured_delay = reference_delay + 48
+    recording = np.zeros(stimulus.audio.shape[0] + 4096, dtype=np.float32)
+    marker = stimulus.reference_marker
+    for start in (stimulus.marker_start_sample, stimulus.marker_end_sample):
+        pos = start + reference_delay
+        recording[pos:pos + marker.size] += marker
+    room_ir = np.zeros(256, dtype=np.float32)
+    room_ir[0] = 1.0
+    sweep_response = fftconvolve(stimulus.sweep, room_ir)
+    pos = stimulus.sweep_start_sample + measured_delay
+    recording[pos:pos + sweep_response.size] += sweep_response
+    result = analyze_sweep_recording(recording, stimulus)
+    assert result.arrival_delay_ms == pytest.approx(48 / 48000 * 1000, abs=0.15)
+
+
+def test_phase_alignment_uses_arrival_to_choose_correct_phase_cycle():
+    frequency = 1000.0
+    reference_phase = 0.35
+    arrival_difference_ms = 1.2
+    measured_phase = reference_phase - 2 * np.pi * frequency * arrival_difference_ms / 1000
+    result = calculate_phase_alignment(
+        reference_phase, measured_phase, frequency,
+        arrival_difference_ms=arrival_difference_ms,
+    )
+    assert result.delay_to_add_to_reference_ms == pytest.approx(1.2, abs=1e-8)
+    assert result.residual_phase_deg == pytest.approx(0.0, abs=1e-8)
+
+
+def test_phase_interpolation_uses_log_frequency_axis():
+    frequencies = np.geomspace(20, 20000, 300)
+    phase = 0.2 * np.log(frequencies)
+    analysis = SweepAnalysis(
+        frequencies_hz=frequencies,
+        magnitude_db=np.zeros_like(frequencies),
+        phase_rad=phase,
+        impulse_response=np.array([1.0]),
+        impulse_time_seconds=np.array([0.0]),
+        arrival_delay_ms=0.0,
+        clock_drift_ppm=0.0,
+        timing_markers=None,
+    )
+    assert phase_at_frequency(analysis, 1000.0) == pytest.approx(0.2 * np.log(1000), abs=1e-4)
