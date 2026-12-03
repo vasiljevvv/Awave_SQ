@@ -338,6 +338,10 @@ class Window(QMainWindow):
         self.level_alignment_tab()
         self.phase_tab()
         self._build_navigation()
+        # Restore the active project's per-speaker states and target profiles
+        # on startup, not only after the user manually opens a project.
+        if self.project_data:
+            self._reset_project_workflow()
         self.refresh_devices()
         self._refresh_navigation()
 
