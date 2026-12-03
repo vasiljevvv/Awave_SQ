@@ -93,17 +93,30 @@ def _log_sweep(sample_rate: int, duration_seconds: float, f_start_hz: float,
 
 def _make_marker(sample_rate: int, duration_seconds: float,
                  f_start_hz: float, f_end_hz: float, level_dbfs: float) -> np.ndarray:
-    marker = _log_sweep(
-        sample_rate, duration_seconds, f_start_hz, f_end_hz, level_dbfs
+    rate = _validate_sample_rate(sample_rate)
+    duration = float(duration_seconds)
+    f0, f1, level = float(f_start_hz), float(f_end_hz), float(level_dbfs)
+    if not np.isfinite(duration) or not 0.008 <= duration <= 0.2:
+        raise ValueError("Длительность временного маркера должна быть 8…200 мс.")
+    if not 0 < f0 < f1 < rate / 2.0:
+        raise ValueError("Частоты временного маркера должны быть ниже Nyquist.")
+    if not np.isfinite(level) or not -40.0 <= level <= -1.0:
+        raise ValueError("Уровень временного маркера должен быть от −40 до −1 dBFS.")
+    count = int(round(duration * rate))
+    time_axis = np.arange(count, dtype=np.float64) / rate
+    logarithm = np.log(f1 / f0)
+    phase = (2.0 * np.pi * f0 * duration / logarithm) * (
+        np.exp(time_axis * logarithm / duration) - 1.0
     )
-    # A shorter edge taper reduces clicks while keeping a sharp matched-filter peak.
-    count = marker.size
-    fade_count = max(1, min(int(sample_rate * 0.003), count // 5))
+    marker = np.sin(phase)
+    fade_count = max(1, min(int(rate * 0.003), count // 5))
     fade = np.ones(count, dtype=np.float64)
     ramp = np.sin(np.linspace(0.0, np.pi / 2.0, fade_count)) ** 2
     fade[:fade_count] = ramp
     fade[-fade_count:] = ramp[::-1]
-    return (marker.astype(np.float64) * fade).astype(np.float32)
+    marker *= fade
+    marker *= (10.0 ** (level / 20.0)) / max(float(np.max(np.abs(marker))), 1e-12)
+    return marker.astype(np.float32)
 
 
 def build_sweep_stimulus(
