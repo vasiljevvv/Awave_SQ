@@ -52,8 +52,10 @@ def test_transfer_export_writes_json_csv_tsv_and_html(tmp_path: Path):
     state = SpeakerWorkflowState("sub", "Сабвуфер")
     package = build_dsp_transfer_package({"sub": state})
     files = export_dsp_transfer_package(package, tmp_path)
-    assert set(files) == {"json", "csv", "tsv", "html"}
+    assert set(files) == {"json", "csv", "tsv", "xlsx", "html", "pdf"}
     assert all(path.exists() and path.stat().st_size > 0 for path in files.values())
     assert "aec_independent" in files["json"].read_text(encoding="utf-8")
     assert "PEQ" in files["tsv"].read_text(encoding="utf-8-sig")
     assert "AwaveSQ" in files["html"].read_text(encoding="utf-8")
+    assert files["xlsx"].read_bytes()[:2] == b"PK"
+    assert files["pdf"].read_bytes()[:4] == b"%PDF"
