@@ -8,6 +8,12 @@ from PySide6.QtGui import QFont, QRawFont
 from PySide6.QtWidgets import QApplication, QFrame, QLabel
 
 from main import Window
+from awavesq.ui.workers import MmmWorker, SweepWorker
+
+
+def test_ui_workers_are_importable_without_main_window():
+    assert issubclass(MmmWorker, object)
+    assert issubclass(SweepWorker, object)
 
 
 def test_main_window_constructs_and_renders_offscreen(monkeypatch):
