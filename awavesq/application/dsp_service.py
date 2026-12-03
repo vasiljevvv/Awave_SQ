@@ -4,16 +4,53 @@ This module is deliberately UI-framework independent. It coordinates the
 existing numerical modules while preserving their established algorithms.
 """
 from awavesq.core.advanced_eq import optimize_shelves_then_peq
-from awavesq.core.autoeq import optimize_peq
-from awavesq.core.filters import auto_select_acoustic_crossover
+from awavesq.core.autoeq import effective_eq_band, optimize_peq
+from awavesq.core.filters import (CrossoverSolution, acoustic_crossover_target, auto_select_acoustic_crossover, synthesize_acoustic_bandpass, synthesize_acoustic_crossover)
 from awavesq.core.level_matching import calculate_common_level_matches
 from awavesq.phase_optimizer import rank_phase_candidates
 from awavesq.core.validation import compare_post_eq_response, reoptimize_from_validation
+from awavesq.core.target_profiles import fit_target_level_coverage, recommend_target_level, resolve_target_profile, target_profile_from_payload, target_profile_payload
 from awavesq.sweep import (build_sweep_stimulus, calculate_phase_alignment, coherent_sum_crossover_pair, phase_at_frequency)
 
 
 class DspCalculationService:
     """Stable application boundary for DSP optimization and validation."""
+
+    @staticmethod
+    def effective_eq_band(*args, **kwargs):
+        return effective_eq_band(*args, **kwargs)
+
+    @staticmethod
+    def acoustic_crossover_target(*args, **kwargs):
+        return acoustic_crossover_target(*args, **kwargs)
+
+    @staticmethod
+    def synthesize_acoustic_bandpass(*args, **kwargs):
+        return synthesize_acoustic_bandpass(*args, **kwargs)
+
+    @staticmethod
+    def synthesize_acoustic_crossover(*args, **kwargs):
+        return synthesize_acoustic_crossover(*args, **kwargs)
+
+    @staticmethod
+    def fit_target_level_coverage(*args, **kwargs):
+        return fit_target_level_coverage(*args, **kwargs)
+
+    @staticmethod
+    def recommend_target_level(*args, **kwargs):
+        return recommend_target_level(*args, **kwargs)
+
+    @staticmethod
+    def resolve_target_profile(*args, **kwargs):
+        return resolve_target_profile(*args, **kwargs)
+
+    @staticmethod
+    def target_profile_from_payload(*args, **kwargs):
+        return target_profile_from_payload(*args, **kwargs)
+
+    @staticmethod
+    def target_profile_payload(*args, **kwargs):
+        return target_profile_payload(*args, **kwargs)
 
     @staticmethod
     def optimize_peq(*args, **kwargs):

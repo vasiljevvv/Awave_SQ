@@ -15,21 +15,12 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from awavesq.autoeq import effective_eq_band
 from awavesq.curves import interpolate_response, load_frequency_response
 from awavesq.dsp_copy_assistant import DspPasteWorker
 from awavesq.dsp_transfer import (
     build_dsp_transfer_package, export_dsp_transfer_package, format_peq_tsv,
 )
-from awavesq.filters import (
-    CrossoverSolution, acoustic_crossover_target,
-    synthesize_acoustic_bandpass, synthesize_acoustic_crossover,
-)
-from awavesq.application.dsp_service import dsp_calculations
-from awavesq.target_profiles import (
-    fit_target_level_coverage, recommend_target_level as calculate_target_level,
-    resolve_target_profile, target_profile_from_payload, target_profile_payload,
-)
+from awavesq.application.dsp_service import CrossoverSolution, dsp_calculations
 
 
 class EqControllerMixin:
@@ -692,14 +683,14 @@ class EqControllerMixin:
 
     def _active_target_payload(self):
         profiles = getattr(self, "target_profiles", {}) or {}
-        return resolve_target_profile(
+        return dsp_calculations.resolve_target_profile(
             profiles.get("global"), profiles.get("driver_types"),
             self._current_driver_type(),
         )
 
     def _apply_active_target_profile(self):
         payload = self._active_target_payload()
-        restored = target_profile_from_payload(payload)
+        restored = dsp_calculations.target_profile_from_payload(payload)
         if restored is not None:
             self.eq_target = restored
             origin = "индивидуальная кривая типа динамика" if (
@@ -729,7 +720,7 @@ class EqControllerMixin:
             return
         try:
             frequencies, response = load_frequency_response(path)
-            payload = target_profile_payload(frequencies, response, Path(path).name)
+            payload = dsp_calculations.target_profile_payload(frequencies, response, Path(path).name)
             self.target_profiles.setdefault("driver_types", {})
             if self.target_scope_combo.currentData() == "global":
                 self.target_profiles["global"] = payload
@@ -797,7 +788,7 @@ class EqControllerMixin:
         # currently selected crossover. If the normalization band followed
         # HPF/LPF settings, changing a crossover would silently move the
         # confirmed target level even when its numeric value stayed unchanged.
-        low_hz, high_hz = self._effective_eq_band(sample_rate)
+        low_hz, high_hz = self._dsp_calculations.effective_eq_band(sample_rate)
         if self.eq_target is not None:
             target_frequencies = np.asarray(self.eq_target[0], dtype=float)
             if low_hz < target_frequencies[0] or high_hz > target_frequencies[-1]:
@@ -824,9 +815,9 @@ class EqControllerMixin:
         target = target - float(np.median(target[reference_mask]))
         return frequencies, measured, target, sample_rate, source_name
 
-    def _effective_eq_band(self, sample_rate: int) -> tuple[float, float]:
+    def _dsp_calculations.effective_eq_band(self, sample_rate: int) -> tuple[float, float]:
         """Return AutoEQ limits clipped to the selected driver's active crossover band."""
-        return effective_eq_band(
+        return dsp_calculations.effective_eq_band(
             self.low.value(), self.high.value(), sample_rate,
             hpf_enabled=self.cross_hpf_enabled.isChecked(),
             hpf_frequency_hz=self.cross_hpf_frequency.value(),
@@ -840,12 +831,12 @@ class EqControllerMixin:
         amplitude = np.ones_like(frequencies)
         family = str(self.cross_family.currentData())
         if self.cross_hpf_enabled.isChecked():
-            amplitude *= acoustic_crossover_target(
+            amplitude *= dsp_calculations.acoustic_crossover_target(
                 frequencies, float(self.cross_hpf_frequency.value()),
                 int(self.cross_hpf_order.currentData()), "highpass", family,
             )
         if self.cross_lpf_enabled.isChecked():
-            amplitude *= acoustic_crossover_target(
+            amplitude *= dsp_calculations.acoustic_crossover_target(
                 frequencies, float(self.cross_lpf_frequency.value()),
                 int(self.cross_lpf_order.currentData()), "lowpass", family,
             )
@@ -866,7 +857,7 @@ class EqControllerMixin:
             low = max(float(frequencies[0]), cutoff * 0.15)
             high = cutoff * 0.45
         else:
-            low, high = self._effective_eq_band(int(self.rate.currentText()))
+            low, high = self._dsp_calculations.effective_eq_band(int(self.rate.currentText()))
         return (frequencies >= low) & (frequencies <= high)
 
     def _target_level_mode_changed(self, _index):
@@ -984,7 +975,7 @@ class EqControllerMixin:
     def recommend_target_level(self):
         try:
             frequencies, measured, target_shape, sample_rate, _ = self._eq_data()
-            low_hz, high_hz = self._effective_eq_band(sample_rate)
+            low_hz, high_hz = self._dsp_calculations.effective_eq_band(sample_rate)
             band = (frequencies >= low_hz) & (frequencies <= high_hz)
             if np.count_nonzero(band) < 8:
                 raise ValueError("Недостаточно измерительных точек в диапазоне AutoEQ.")
@@ -998,14 +989,14 @@ class EqControllerMixin:
                     f"Окно подгонки {self.level_fit_low.value()}–{self.level_fit_high.value()} Hz "
                     f"не пересекается с рабочей полосой динамика {low_hz:.0f}–{high_hz:.0f} Hz."
                 )
-            recommendation = calculate_target_level(
+            recommendation = dsp_calculations.recommend_target_level(
                 frequencies, measured, target_shape, fit_low, fit_high,
                 max_boost_db=float(self.eq_boost.value()),
                 max_cut_db=float(self.eq_cut.value()),
             )
             relative_offset = float(self.level_offset_spin.value())
             initial_level = float(np.clip(recommendation.offset_db + relative_offset, -60.0, 12.0))
-            coverage_fit = fit_target_level_coverage(
+            coverage_fit = dsp_calculations.fit_target_level_coverage(
                 frequencies, measured, target_shape, fit_low, fit_high, initial_level,
                 max_boost_db=float(self.eq_boost.value()),
                 max_cut_db=float(self.eq_cut.value()),
@@ -1158,7 +1149,7 @@ class EqControllerMixin:
 
             # PEQ is fitted only after the user has confirmed target level and
             # completed the acoustic crossover stage.
-            low_hz, high_hz = self._effective_eq_band(sample_rate)
+            low_hz, high_hz = self._dsp_calculations.effective_eq_band(sample_rate)
             fit_band = (frequencies >= low_hz) & (frequencies <= high_hz)
             if np.count_nonzero(fit_band) < 48:
                 raise ValueError("Недостаточно точек в выбранной полосе AutoEQ.")
