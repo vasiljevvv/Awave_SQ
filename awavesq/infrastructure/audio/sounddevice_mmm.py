@@ -9,8 +9,8 @@ import threading
 import numpy as np
 import sounddevice as sd
 
-from ..core.mmm_contracts import MmmCaptureRequest
-from ..core.mmm_ports import MmmCapturedAudio
+from ...core.mmm_contracts import MmmCaptureRequest
+from ...core.mmm_ports import MmmCapturedAudio
 
 
 def query_output_devices() -> list[dict[str, object]]:
