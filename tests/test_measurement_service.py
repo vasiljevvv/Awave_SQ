@@ -13,16 +13,26 @@ def test_measurement_service_delegates_to_injected_port():
             return {"args": args, "kwargs": kwargs}
 
     service = MeasurementService(FakePort())
-    result = service.capture_mmm(4, 7, sample_rate=48000)
-    assert result == {"args": (4, 7), "kwargs": {"sample_rate": 48000}}
+    result = service.capture_mmm(4, 7, 48000, 96000)
+    assert result == {
+        "args": (4, 7, 48000, 96000, 100, -3.0, None, None, None, (500.0, 1000.0)),
+        "kwargs": {},
+    }
 
 def test_measurement_service_delegates_sweep_persistence():
     from awavesq.application.measurement_service import MeasurementService
     marker = object()
     class FakePort:
         def save_sweep_analysis(self, *args, **kwargs):
-            assert args == ("folder", "wide_r")
-            assert kwargs == {"step_name": "Right wideband"}
+            assert args == (
+                "folder", "wide_r", "Right wideband", 48000,
+                stimulus, "capture.wav", analysis,
+            )
+            assert kwargs == {}
             return marker
     service = MeasurementService(FakePort())
-    assert service.save_sweep_analysis("folder", "wide_r", step_name="Right wideband") is marker
+    stimulus, analysis = object(), object()
+    assert service.save_sweep_analysis(
+        "folder", "wide_r", "Right wideband", 48000,
+        stimulus, "capture.wav", analysis,
+    ) is marker
