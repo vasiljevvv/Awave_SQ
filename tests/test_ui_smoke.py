@@ -29,6 +29,12 @@ def test_main_window_constructs_and_renders_offscreen(monkeypatch):
         assert window.findChild(QFrame, "topbar") is not None
         assert window.findChild(QLabel, "pageTitle") is not None
         assert window.tabs.count() == 9
+        assert window.workspace_heading.text() == "Этап 01 · 01 Проект"
+        window.tabs.setCurrentIndex(1)
+        app.processEvents()
+        assert window.workspace_heading.text() == "Этап 02 · 02 Автомобиль"
+        window.tabs.setCurrentIndex(0)
+        app.processEvents()
         assert len(window.nav_buttons) == 9
         assert window.frequency_panel.isVisible() is False  # parent is not shown yet
         assert window.frequency_axes.get_ylabel() == "Относительный уровень, dB"

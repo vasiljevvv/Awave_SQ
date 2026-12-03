@@ -110,7 +110,8 @@ def build_main_shell(window) -> None:
     title_stack = QVBoxLayout()
     title_stack.setSpacing(2)
     title_stack.addWidget(_label("ИЗМЕРЕНИЕ И НАСТРОЙКА АВТОЗВУКА", "eyebrow"))
-    title_stack.addWidget(_label("Рабочее пространство", "pageTitle"))
+    window.workspace_heading = _label("Этап 01 · Проект", "pageTitle")
+    title_stack.addWidget(window.workspace_heading)
     top_layout.addLayout(title_stack, 1)
     window.header_project = _label("Проект не выбран", "muted")
     window.header_project.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -128,6 +129,7 @@ def build_main_shell(window) -> None:
     window.tabs.setDocumentMode(True)
     window.tabs.setMinimumWidth(0)
     window.tabs.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
+    window.tabs.currentChanged.connect(window._update_workspace_heading)
 
     window._build_frequency_panel()
     window.workspace_splitter = QSplitter(Qt.Orientation.Horizontal)

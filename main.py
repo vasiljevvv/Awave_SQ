@@ -760,6 +760,12 @@ class Window(QMainWindow):
         for page_index, button, _number, _label in self.nav_buttons:
             button.setChecked(page_index == index)
 
+    def _update_workspace_heading(self, index):
+        if not hasattr(self, "workspace_heading") or index < 0:
+            return
+        title = self.tabs.tabText(index).strip()
+        self.workspace_heading.setText(f"Этап {index + 1:02d} · {title}")
+
     def _navigate_to(self, index):
         allowed, reason = self._can_enter_stage(index)
         if not allowed:
