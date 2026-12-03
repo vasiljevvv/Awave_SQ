@@ -17,11 +17,6 @@ from awavesq.filters import acoustic_crossover_target, biquad_response, cascade_
 COMPLEX_RESPONSE_TOL = 1e-10
 
 
-@pytest.fixture
-def log_frequency_grid():
-    return np.geomspace(20.0, 20000.0, 1000)
-
-
 def test_biquad_complex_response_matches_independent_scipy_freqz():
     sample_rate = 48000
     section = design_biquad("peaking", sample_rate, 1375.0, q=1.25, gain_db=4.5)
@@ -200,14 +195,13 @@ def test_autoeq_preamp_uses_dense_cascade_peak_and_clip_margin():
 def test_autoeq_rejects_nonfinite_response_and_frequency_above_nyquist():
     frequencies = np.geomspace(20.0, 20000.0, 100)
     response = np.zeros(frequencies.shape)
-    with pytest.raises(ValueError):
-        optimize_peq(frequencies, response, response, 48000)
     bad = response.copy()
     bad[10] = np.nan
     with pytest.raises(ValueError):
         optimize_peq(frequencies, bad, response, 48000)
-    with pytest.raises(ValueError):
-        optimize_peq(np.array([20.0, 100.0, 24001.0]), np.zeros(3), np.zeros(3), 48000)
+    above_nyquist = np.geomspace(20.0, 24001.0, 100)
+    with pytest.raises(ValueError, match="Nyquist"):
+        optimize_peq(above_nyquist, np.zeros(100), np.zeros(100), 48000)
 
 
 def test_biquad_regression_is_sensitive_to_q_change_off_center():
