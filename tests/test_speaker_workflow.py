@@ -88,3 +88,15 @@ def test_speaker_state_persists_absolute_spl_and_common_target():
     assert restored.measured_spl_db == 78.4
     assert restored.level_alignment_target_spl_db == 78.4
     assert restored.level_trim_db == 0.0
+
+
+def test_phase_rotation_accepts_only_6_degree_steps_and_invalidates_predictions():
+    state = SpeakerWorkflowState("wide_l", "CDT L")
+    state.transfer_status = {"phase_rotation": "calculated"}
+    state.set_phase_rotation(354)
+    assert state.phase_rotation_deg == 354
+    assert state.transfer_status == {}
+    with pytest.raises(ValueError, match="шагом 6"):
+        state.set_phase_rotation(355)
+    with pytest.raises(ValueError, match="0…360"):
+        state.set_phase_rotation(366)
