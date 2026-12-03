@@ -36,12 +36,14 @@ class MmmAnalysisConfig:
     calibration_points: tuple[tuple[float, float], ...] = ()
 
     def __post_init__(self) -> None:
-        if isinstance(self.sample_rate_hz, bool) or self.sample_rate_hz < 8000:
+        if isinstance(self.sample_rate_hz, bool) or not isinstance(self.sample_rate_hz, int) or self.sample_rate_hz < 8000:
             raise ValueError("sample_rate_hz must be an integer of at least 8000 Hz.")
-        if self.segment_length_samples < 1024:
-            raise ValueError("segment_length_samples must be at least 1024.")
-        if not 1 <= self.hop_length_samples <= self.segment_length_samples:
-            raise ValueError("hop_length_samples must be between 1 and segment length.")
+        if isinstance(self.segment_length_samples, bool) or not isinstance(self.segment_length_samples, int) or self.segment_length_samples < 1024:
+            raise ValueError("segment_length_samples must be an integer of at least 1024.")
+        if isinstance(self.hop_length_samples, bool) or not isinstance(self.hop_length_samples, int) or not 1 <= self.hop_length_samples <= self.segment_length_samples:
+            raise ValueError("hop_length_samples must be an integer between 1 and segment length.")
+        if self.calibration_points and len(self.calibration_points) < 3:
+            raise ValueError("At least three calibration points are required when calibration is supplied.")
         _validate_frequency_band(self.reference_band_hz, "reference_band_hz")
         previous_frequency = 0.0
         for point in self.calibration_points:
@@ -88,10 +90,12 @@ class MmmAnalysisResult:
         for values in responses:
             if any(not math.isfinite(float(value)) for value in values):
                 raise ValueError("MMM response values must be finite.")
-        if self.segments_averaged < 1:
-            raise ValueError("segments_averaged must be positive.")
-        if self.sample_rate_hz < 8000:
-            raise ValueError("sample_rate_hz must be at least 8000 Hz.")
+        if isinstance(self.segments_averaged, bool) or not isinstance(self.segments_averaged, int) or self.segments_averaged < 1:
+            raise ValueError("segments_averaged must be a positive integer.")
+        if isinstance(self.sample_rate_hz, bool) or not isinstance(self.sample_rate_hz, int) or self.sample_rate_hz < 8000:
+            raise ValueError("sample_rate_hz must be an integer of at least 8000 Hz.")
+        if any(float(value) > self.sample_rate_hz / 2.0 for value in self.frequencies_hz):
+            raise ValueError("MMM frequencies must not exceed the Nyquist frequency.")
         _validate_frequency_band(self.normalization_band_hz, "normalization_band_hz")
         if not math.isfinite(float(self.normalization_reference_level_db)):
             raise ValueError("normalization_reference_level_db must be finite.")
@@ -115,11 +119,11 @@ class MmmCaptureRequest:
     def __post_init__(self) -> None:
         if not self.input_device_id or not self.output_device_id:
             raise ValueError("Input and output device identifiers are required.")
-        if self.sample_rate_hz < 8000:
-            raise ValueError("sample_rate_hz must be at least 8000 Hz.")
-        if self.record_samples < self.sample_rate_hz or self.record_samples > self.sample_rate_hz * 600:
-            raise ValueError("record_samples must represent between 1 and 600 seconds.")
-        if not 2 <= self.averages_count <= 500:
-            raise ValueError("averages_count must be between 2 and 500.")
+        if isinstance(self.sample_rate_hz, bool) or not isinstance(self.sample_rate_hz, int) or self.sample_rate_hz < 8000:
+            raise ValueError("sample_rate_hz must be an integer of at least 8000 Hz.")
+        if isinstance(self.record_samples, bool) or not isinstance(self.record_samples, int) or self.record_samples < self.sample_rate_hz or self.record_samples > self.sample_rate_hz * 600:
+            raise ValueError("record_samples must be an integer representing between 1 and 600 seconds.")
+        if isinstance(self.averages_count, bool) or not isinstance(self.averages_count, int) or not 2 <= self.averages_count <= 500:
+            raise ValueError("averages_count must be an integer between 2 and 500.")
         if not (math.isfinite(self.stimulus_peak_dbfs) and -30.0 <= self.stimulus_peak_dbfs <= -0.1):
             raise ValueError("stimulus_peak_dbfs must be between -30 and -0.1 dBFS peak.")
