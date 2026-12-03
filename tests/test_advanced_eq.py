@@ -15,7 +15,7 @@ def test_phase_candidate_bank_quantizes_rotation_and_keeps_polarity_separate():
         (0, 1), (6, 1), (360, 1), (0, -1), (6, -1), (360, -1)
     }
     assert np.allclose(bank[0].combined, 2.0)
-    assert np.allclose(bank[3].combined, 0.0)
+    assert np.allclose(bank[1].combined, 0.0)
 
 
 def test_phase_candidate_bank_rejects_non_hardware_rotation_step():
