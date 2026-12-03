@@ -4,6 +4,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtGui import QFont, QRawFont
 from PySide6.QtWidgets import QApplication
 
 from main import Window
@@ -11,6 +12,14 @@ from main import Window
 
 def test_main_window_constructs_and_renders_offscreen(monkeypatch):
     app = QApplication.instance() or QApplication([])
+    qt_font = QRawFont.fromFont(QFont("Arial"))
+    assert qt_font.supportsCharacter(ord("А"))
+    assert qt_font.supportsCharacter(ord("я"))
+    from matplotlib import font_manager
+    from matplotlib.ft2font import FT2Font
+    mpl_font = FT2Font(font_manager.findfont("DejaVu Sans"))
+    glyphs = mpl_font.get_charmap()
+    assert ord("А") in glyphs and ord("я") in glyphs
     # Keep this a GUI smoke test: device discovery and physical audio are
     # tested separately and must not make CI depend on a sound device.
     monkeypatch.setattr(Window, "refresh_devices", lambda self: None)
