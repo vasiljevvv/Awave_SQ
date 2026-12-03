@@ -18,9 +18,6 @@ class ProjectService:
     def load_project(self, project_dir):
         return self._port.load_project(project_dir)
 
-    def safe_folder_name(self, name):
-        return self._port.safe_folder_name(name)
-
     def update_project_manifest_fields(self, project_dir, updates):
         return self._port.update_project_manifest_fields(project_dir, updates)
 
@@ -38,5 +35,3 @@ class ProjectService:
     def storage_directory(self, project_dir, area, *segments):
         return self._port.storage_directory(project_dir, area, *segments)
 
-    def user_data_dir(self):
-        return self._port.user_data_dir()
