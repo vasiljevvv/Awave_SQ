@@ -31,3 +31,13 @@ Sweep is split into domain value objects, deterministic core signal processing, 
 ## Migration status
 
 The separation is in progress, not complete. Legacy compatibility modules and some direct infrastructure dependencies remain intentionally until all callers and regression tests are migrated. Remaining areas include project repository internals, audio capture, DSP transfer/export and REW export. Numerical algorithms must retain regression parity during extraction.
+
+## Input audio infrastructure
+
+The short input diagnostic and PortAudio input-device enumeration live in
+`awavesq/infrastructure/audio/input_capture.py`. Public device and capture
+report contracts are defined in `awavesq/domain/audio.py`. The historical
+`awavesq/audio.py` path remains a compatibility facade. The application
+adapter depends directly on the infrastructure implementation rather than
+routing through that facade. Device access and WAV writing are kept outside
+the domain and deterministic calculation core.
