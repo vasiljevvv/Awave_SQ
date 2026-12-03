@@ -804,6 +804,11 @@ class Window(QMainWindow):
             }
         if hasattr(self, "cross_hpf_enabled"):
             state.acoustic_crossover = self._current_crossover_settings()
+        if hasattr(self, "dsp_input_channel_edit"):
+            state.dsp_input_channel = self.dsp_input_channel_edit.text().strip()
+            state.dsp_output_channel = self.dsp_output_channel_edit.text().strip()
+            state.geometric_delay_ms = float(self.dsp_delay_ms.value())
+            state.polarity_inverted = self.dsp_polarity_check.isChecked()
         if self.crossover_solution is not None:
             state.digital_crossover = {
                 "alignment": self.crossover_solution.alignment,
@@ -817,6 +822,7 @@ class Window(QMainWindow):
                     for item in self.crossover_solution.filters
                 ],
             }
+            state.transfer_status["crossover"] = "calculated"
         if self.eq_solution is not None:
             state.peq = [
                 {"frequency_hz": float(item.frequency_hz),
@@ -825,6 +831,7 @@ class Window(QMainWindow):
             ]
             state.preamp_db = float(self.eq_solution.recommended_preamp_db)
             state.target_level_db = float(self.target_level_db.value())
+            state.transfer_status["peq"] = "calculated"
         self._persist_speaker_workflows()
 
     def _restore_speaker_state(self, state):
@@ -855,6 +862,11 @@ class Window(QMainWindow):
         self.level_alignment_applied = bool((self.project_data or {}).get("level_alignment_applied", False))
         if hasattr(self, "level_spl_table"):
             self._refresh_level_spl_table()
+        if hasattr(self, "dsp_input_channel_edit"):
+            self.dsp_input_channel_edit.setText(state.dsp_input_channel)
+            self.dsp_output_channel_edit.setText(state.dsp_output_channel)
+            self.dsp_delay_ms.setValue(float(state.geometric_delay_ms))
+            self.dsp_polarity_check.setChecked(bool(state.polarity_inverted))
         self.last_mmm_payload = None
         self.last_mmm_context = None
         if hasattr(self, "mmm_export"):
