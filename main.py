@@ -4286,6 +4286,8 @@ class Window(QMainWindow):
             self.project_measurements.setText("Измерения: —")
             if hasattr(self, "project_brief"):
                 self.project_brief.setText("Проект не выбран")
+            if hasattr(self, "header_project"):
+                self.header_project.setText("Проект не выбран")
             self._refresh_navigation()
             return
         project_dir = Path(self.project_data["project_dir"])
@@ -4305,6 +4307,8 @@ class Window(QMainWindow):
             )
             if hasattr(self, "project_brief"):
                 self.project_brief.setText(f"АКТИВНЫЙ ПРОЕКТ\n{manifest.get('project_name', project_dir.name)}")
+            if hasattr(self, "header_project"):
+                self.header_project.setText(str(manifest.get("project_name", project_dir.name)))
             self._refresh_navigation()
         except Exception as exc:
             self.project_status.setText(f"Ошибка чтения проекта: {exc}")
