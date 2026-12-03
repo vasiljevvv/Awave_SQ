@@ -147,6 +147,12 @@ def recommend_target_level(
     )
 
 
+def resolve_target_profile(global_profile: dict | None, driver_profiles: dict | None, driver_type: str):
+    """Resolve the effective profile: driver-type override, then global fallback."""
+    profiles = driver_profiles if isinstance(driver_profiles, dict) else {}
+    return profiles.get(str(driver_type)) or global_profile
+
+
 def target_profile_payload(frequencies_hz, response_db, source_name: str) -> dict:
     """Serialize a target curve for project-manifest storage."""
     f = np.asarray(frequencies_hz, dtype=float).reshape(-1)
