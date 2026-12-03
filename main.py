@@ -1409,6 +1409,18 @@ class Window(QMainWindow):
         form.addRow("Окно подгонки уровня", fit_window_row)
         self.level_fit_low.valueChanged.connect(self._level_fit_window_changed)
         self.level_fit_high.valueChanged.connect(self._level_fit_window_changed)
+        self.level_offset_spin = QDoubleSpinBox()
+        self.level_offset_spin.setRange(-12.0, 12.0)
+        self.level_offset_spin.setDecimals(1)
+        self.level_offset_spin.setSingleStep(0.1)
+        self.level_offset_spin.setSuffix(" dB")
+        self.level_offset_spin.setValue(0.0)
+        self.level_offset_spin.setToolTip(
+            "Дополнительный относительный сдвиг целевого уровня для этого типа динамика. "
+            "Не является измерением абсолютного SPL."
+        )
+        form.addRow("Относительная поправка полосы", self.level_offset_spin)
+        self.level_offset_spin.valueChanged.connect(self._level_offset_changed)
         self.recommend_level_button = QPushButton("Рассчитать рекомендуемый уровень")
         self.recommend_level_button.setProperty("role", "primary")
         self.recommend_level_button.clicked.connect(self.recommend_target_level)
@@ -1754,14 +1766,18 @@ class Window(QMainWindow):
         driver_type = self._current_driver_type()
         saved = (self.target_profiles.get("level_windows", {}) or {}).get(driver_type)
         low, high = saved or self._default_level_fit_window(driver_type)
+        saved_offset = float((self.target_profiles.get("level_offsets_db", {}) or {}).get(driver_type, 0.0))
         self.level_fit_low.blockSignals(True)
         self.level_fit_high.blockSignals(True)
+        self.level_offset_spin.blockSignals(True)
         try:
             self.level_fit_low.setValue(int(low))
             self.level_fit_high.setValue(int(high))
+            self.level_offset_spin.setValue(saved_offset)
         finally:
             self.level_fit_low.blockSignals(False)
             self.level_fit_high.blockSignals(False)
+            self.level_offset_spin.blockSignals(False)
 
     def _level_fit_window_changed(self, _value):
         if not hasattr(self, "level_fit_low"):
@@ -1773,6 +1789,13 @@ class Window(QMainWindow):
         self.target_profiles.setdefault("level_windows", {})[self._current_driver_type()] = [low, high]
         self._persist_speaker_workflows()
         self._invalidate_eq_stages("Окно автоматической подгонки уровня изменено")
+
+    def _level_offset_changed(self, value):
+        if not hasattr(self, "level_offset_spin"):
+            return
+        self.target_profiles.setdefault("level_offsets_db", {})[self._current_driver_type()] = round(float(value), 1)
+        self._persist_speaker_workflows()
+        self._invalidate_eq_stages("Относительная поправка уровня полосы изменена")
 
     def _active_target_payload(self):
         profiles = getattr(self, "target_profiles", {}) or {}
@@ -2055,11 +2078,14 @@ class Window(QMainWindow):
                 max_boost_db=float(self.eq_boost.value()),
                 max_cut_db=float(self.eq_cut.value()),
             )
-            level = recommendation.offset_db
+            relative_offset = float(self.level_offset_spin.value())
+            level = recommendation.offset_db + relative_offset
             self.recommended_target_level = level
             self.target_level_db.setValue(level)
             self.target_level_status.setText(
-                f"Рекомендуемый уровень: {level:.1f} dB. "
+                f"Рекомендуемый уровень: {level:.1f} dB "
+                f"(статистическая оценка {recommendation.offset_db:+.1f} dB, "
+                f"относительная поправка {relative_offset:+.1f} dB). "
                 f"Достоверность: {recommendation.confidence}; "
                 f"робастный разброс: {recommendation.robust_spread_db:.2f} dB; "
                 f"точек: {recommendation.inlier_count}/{recommendation.point_count}. "
