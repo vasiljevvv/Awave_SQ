@@ -224,3 +224,8 @@ This report feature is intended to make future reverse-engineering sessions repr
 7. DSP export, read-back, and one-click reporting.
 
 Do not sacrifice measurement validity for a superficially one-click workflow. Automation must stop and explain when the input data are not trustworthy.
+
+
+### Phase/polarity optimization
+
+The phase candidate stage is a separate complex-domain operation after Sweep capture. It ranks the four same-side crossover pairs independently and applies quality gates for marker correlation, clock drift, common measured bandwidth, and deep-null exclusion. It does not derive phase from MMM magnitude traces. The search enumerates the A10D's user-confirmed 0–360° Phase Rotation range in 6° steps and evaluates polarity separately. Delay and All Pass remain outside this optimizer. The current constant-phase model has an unavoidable 180° Rotation/polarity equivalence; the UI warns about this. No DSP write or hardware-validated claim is made.
