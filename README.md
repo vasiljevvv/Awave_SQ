@@ -158,3 +158,8 @@ The Windows beta workflow validates the test suite before packaging the applicat
 ### Target-level coverage safeguards
 
 Automatic target-level fitting evaluates a fixed logarithmic frequency grid. It reports both measurement coverage and the percentage that fits the configured PEQ gain limits. Interpolation is restricted to adjacent measurement points no more than 1/6 octave apart; internal gaps and unsupported edges count as unmeasured. The 85% threshold is a level-feasibility gate, not a guarantee of final PEQ fit.
+
+
+### Workflow and quality assurance
+
+See [docs/WORKFLOW_AND_QA_SPEC.md](docs/WORKFLOW_AND_QA_SPEC.md) for the nine-stage setup sequence, result invalidation rules, measurement protocol, and pre-release QA checklist.
