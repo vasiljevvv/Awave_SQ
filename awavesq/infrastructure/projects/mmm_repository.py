@@ -79,7 +79,7 @@ class CsvWavMmmRepository:
             "duration_seconds": duration,
             "segments_averaged": int(analysis.segments_averaged),
             "normalization_band_hz": list(analysis.normalization_band_hz),
-            "reference_level_db": float(analysis.reference_level_db),
+            "reference_level_db": float(analysis.normalization_reference_level_db),
             "input_peak": float(captured_audio.input_peak),
             "output_peak": float(captured_audio.output_peak),
             "input_rms": float(captured_audio.input_rms),

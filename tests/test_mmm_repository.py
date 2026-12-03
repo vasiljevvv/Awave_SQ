@@ -86,13 +86,15 @@ def test_mmm_repository_rejects_mismatched_capture_channels_without_artifacts(tm
     import pytest
 
     sample_rate = 48000
-    output = np.zeros(8192, dtype=np.float32)
-    incoming = np.zeros(4096, dtype=np.float32)
+    rng = np.random.default_rng(42)
+    output = (0.1 * rng.standard_normal(8192)).astype(np.float32)
+    input_samples = (0.2 * rng.standard_normal(8192)).astype(np.float32)
+    incoming = input_samples[:4096]
     config = MmmAnalysisConfig(
         sample_rate_hz=sample_rate, segment_length_samples=4096,
         hop_length_samples=2048,
     )
-    analysis = analyze_mmm_samples(np.zeros(8192), output, config)
+    analysis = analyze_mmm_samples(input_samples, output, config)
     captured = MmmCapturedAudio(
         input_samples=incoming, output_reference_samples=output,
         sample_rate_hz=sample_rate, duration_seconds=len(incoming) / sample_rate,
