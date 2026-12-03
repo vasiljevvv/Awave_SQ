@@ -225,8 +225,8 @@ def test_crossover_pair_sum_rejects_same_driver_and_invalid_octave_width():
 
 def test_coherent_sum_applies_phase_rotation_separately_from_delay_and_polarity():
     frequencies = np.geomspace(20.0, 20000.0, 128)
-    first = _synthetic_analysis(frequencies, 0.0)
-    second = _synthetic_analysis(frequencies, 0.0)
+    first = _synthetic_sweep_analysis(0.0, 20.0, 20000.0)
+    second = _synthetic_sweep_analysis(0.0, 20.0, 20000.0)
     base = coherent_sum_responses({"a": first, "b": second}, frequency_min_hz=100, frequency_max_hz=1000)
     rotated = coherent_sum_responses(
         {"a": first, "b": second}, frequency_min_hz=100, frequency_max_hz=1000,
