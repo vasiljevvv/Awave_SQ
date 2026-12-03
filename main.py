@@ -7,7 +7,7 @@ from PySide6.QtCore import QThread, Signal, Qt, QSize
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
     QLabel, QLineEdit, QMainWindow, QMessageBox, QInputDialog, QPushButton, QSpinBox, QStatusBar,
-    QScrollArea, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QScrollArea, QSplitter, QSizePolicy, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
@@ -61,8 +61,8 @@ QScrollArea{border:0;background:transparent}
 QScrollBar:vertical{background:#111a22;width:11px;margin:2px}
 QScrollBar::handle:vertical{background:#344a5c;border-radius:5px;min-height:24px}
 QScrollBar::handle:vertical:hover{background:#45677f}
-QScrollBar:horizontal{background:#111a22;height:11px;margin:2px}
-QScrollBar::handle:horizontal{background:#344a5c;border-radius:5px;min-width:24px}
+QScrollBar:horizontal{background:transparent;height:0px;margin:0px}
+QScrollBar::handle:horizontal{background:transparent;min-width:0px}
 QScrollBar::add-line,QScrollBar::sub-line{width:0;height:0}
 QGroupBox{border:1px solid #304352;border-radius:7px;margin-top:10px;padding:8px;font-weight:600;background:#141e28}
 QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 5px;color:#8fc9e5}
@@ -227,7 +227,7 @@ class Window(QMainWindow):
         self.resize(1180, 760)
         # ThinkPad T14 and high-DPI Windows layouts: permit a smaller logical
         # work area; each workflow page already scrolls vertically.
-        self.setMinimumSize(760, 520)
+        self.setMinimumSize(640, 440)
         self.devices = []
         self.output_devices = []
         self.calibrations = {}
@@ -266,7 +266,7 @@ class Window(QMainWindow):
         outer.setSpacing(6)
         side = QFrame()
         side.setObjectName("side")
-        side.setMinimumWidth(175)
+        side.setMinimumWidth(142)
         side.setMaximumWidth(205)
         sl = QVBoxLayout(side)
         sl.setContentsMargins(12, 14, 12, 12)
@@ -290,21 +290,32 @@ class Window(QMainWindow):
         side_scroll.setFrameShape(QFrame.Shape.NoFrame)
         side_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         side_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        side_scroll.setFixedWidth(205)
+        side_scroll.setMinimumWidth(142)
+        side_scroll.setMaximumWidth(205)
+        side_scroll.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         side_scroll.setWidget(side)
         outer.addWidget(side_scroll)
 
         workspace = QWidget()
-        workspace_layout = QHBoxLayout(workspace)
+        workspace_layout = QVBoxLayout(workspace)
         workspace_layout.setContentsMargins(0, 0, 0, 0)
-        workspace_layout.setSpacing(7)
+        workspace_layout.setSpacing(5)
         self.tabs = QTabWidget()
         self.tabs.tabBar().hide()
         self.tabs.setDocumentMode(True)
+        self.tabs.setMinimumWidth(0)
+        self.tabs.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self.tabs.currentChanged.connect(self._sync_navigation_selection)
-        workspace_layout.addWidget(self.tabs, 6)
         self._build_frequency_panel()
-        workspace_layout.addWidget(self.frequency_panel, 4)
+        self.workspace_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.workspace_splitter.setChildrenCollapsible(False)
+        self.workspace_splitter.setHandleWidth(5)
+        self.workspace_splitter.addWidget(self.tabs)
+        self.workspace_splitter.addWidget(self.frequency_panel)
+        self.workspace_splitter.setStretchFactor(0, 6)
+        self.workspace_splitter.setStretchFactor(1, 4)
+        self.workspace_splitter.setSizes([600, 400])
+        workspace_layout.addWidget(self.workspace_splitter, 1)
         outer.addWidget(workspace, 1)
         self.setCentralWidget(root)
         self.setStatusBar(QStatusBar())
@@ -331,7 +342,7 @@ class Window(QMainWindow):
             height = min(760, max(520, int(available.height() * 0.90)))
             width = min(width, available.width())
             height = min(height, available.height())
-            self.setMinimumSize(min(760, available.width()), min(520, available.height()))
+            self.setMinimumSize(min(640, available.width()), min(440, available.height()))
             self.resize(width, height)
             self.move(
                 available.x() + max(0, (available.width() - width) // 2),
@@ -365,8 +376,9 @@ class Window(QMainWindow):
         )
         panel_layout.addWidget(self.frequency_readout)
         configure_frequency_plot(self.frequency_canvas, self.frequency_axes, self.frequency_readout)
-        self.frequency_canvas.setMinimumWidth(320)
-        self.frequency_canvas.setMinimumHeight(280)
+        self.frequency_canvas.setMinimumWidth(0)
+        self.frequency_canvas.setMinimumHeight(190)
+        self.frequency_canvas.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         toolbar = NavigationToolbar2QT(self.frequency_canvas, self.frequency_panel)
         toolbar.setObjectName("frequencyToolbar")
         toolbar.setMovable(False)
@@ -392,8 +404,10 @@ class Window(QMainWindow):
         scale_note.setWordWrap(True)
         scale_note.setStyleSheet("font-size:8pt;color:#8fa4b5;padding:2px")
         panel_layout.addWidget(scale_note)
-        self.frequency_panel.setMinimumWidth(300)
-        self.frequency_panel.setMaximumWidth(500)
+        self.frequency_panel.setMinimumWidth(0)
+        self.frequency_panel.setMinimumHeight(250)
+        self.frequency_panel.setMaximumWidth(16777215)
+        self.frequency_panel.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
 
     def refresh_frequency_plot(self):
         """Overlay source, crossover and AutoEQ responses in the single shared plot."""
@@ -451,6 +465,24 @@ class Window(QMainWindow):
         self.frequency_stage_status.setText(stage)
         self.frequency_canvas.draw_idle()
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if not hasattr(self, "workspace_splitter"):
+            return
+        # Below this width the plot moves under the workflow instead of
+        # squeezing controls into unreadable columns or forcing horizontal scroll.
+        workspace_width = max(0, self.width() - 215)
+        compact = workspace_width < 900
+        orientation = Qt.Orientation.Vertical if compact else Qt.Orientation.Horizontal
+        if self.workspace_splitter.orientation() != orientation:
+            self.workspace_splitter.setOrientation(orientation)
+            if compact:
+                self.workspace_splitter.setSizes([max(360, int(self.height() * 0.62)),
+                                                  max(240, int(self.height() * 0.38))])
+            else:
+                self.workspace_splitter.setSizes([int(workspace_width * 0.60),
+                                                  int(workspace_width * 0.40)])
+
     def addtab(self, title, widget):
         page_layout = widget.layout()
         if page_layout is not None:
@@ -459,7 +491,10 @@ class Window(QMainWindow):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setMinimumWidth(0)
+        widget.setMinimumWidth(0)
+        widget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         scroll.setWidget(widget)
         self.tabs.addTab(scroll, title)
