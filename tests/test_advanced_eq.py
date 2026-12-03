@@ -1,6 +1,5 @@
 import numpy as np
 import pytest
-import pytest
 
 from awavesq.advanced_eq import optimize_shelves_then_peq, phase_candidate_bank
 from awavesq.filters import design_biquad
