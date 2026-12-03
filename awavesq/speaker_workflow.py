@@ -62,9 +62,10 @@ class SpeakerWorkflowState:
         value = int(degrees)
         if value < 0 or value > 360 or value % 6:
             raise ValueError("Phase Rotation должен быть 0…360° с шагом 6°.")
-        self.phase_rotation_deg = value
-        self.validation_history = []
-        self.transfer_status = {}
+        if value != self.phase_rotation_deg:
+            self.phase_rotation_deg = value
+            self.validation_history = []
+            self.transfer_status = {}
 
     def _clear_level_match(self) -> None:
         self.level_trim_db = 0.0
