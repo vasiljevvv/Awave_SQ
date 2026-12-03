@@ -49,3 +49,10 @@ interactive vehicle speaker map and the Windows DSP paste worker. Their former
 top-level modules remain compatibility facades only. UI controllers import
 these components from the UI package directly; neither widget belongs to the
 domain, application or infrastructure layers.
+
+## MMM stimulus generation
+
+Periodic pink-noise generation is deterministic and lives in
+`awavesq/core/mmm_stimulus.py`. The PortAudio capture adapter consumes this
+function but no longer owns signal-generation mathematics. The historical
+`awavesq/mmm.py` API re-exports the generator for compatibility.

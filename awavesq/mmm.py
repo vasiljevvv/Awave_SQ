@@ -6,9 +6,8 @@ from awavesq.domain.calibration import CalibrationCurve
 from awavesq.domain.mmm import MmmResult, reference_band_for_speaker
 from awavesq.core.mmm_analysis import analyze_mmm_samples
 from awavesq.core.mmm_contracts import MmmAnalysisConfig
-from awavesq.infrastructure.audio.sounddevice_mmm import (
-    generate_periodic_pink_noise, query_output_devices,
-)
+from awavesq.core.mmm_stimulus import generate_periodic_pink_noise
+from awavesq.infrastructure.audio.sounddevice_mmm import query_output_devices
 from awavesq.infrastructure.audio.mmm_capture import capture_mmm
 
 def list_output_devices() -> list[OutputDevice]:
