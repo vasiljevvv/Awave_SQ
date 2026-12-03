@@ -299,12 +299,37 @@ def analyze_sweep_recording(
     ir, arrival_samples = deconvolve_sweep(
         corrected, stimulus.sweep, stimulus.inverse_sweep, sweep_start
     )
+    # Keep a flat window around the direct impulse. A Hann window over the
+    # entire pre-roll + sweep + tail record would attenuate the direct arrival
+    # near the beginning by tens of dB and bias early reflections.
+    window = np.ones(ir.size, dtype=np.float64)
+    fade_in_samples = min(
+        max(1, pre_roll_samples - int(round(0.010 * stimulus.sample_rate))),
+        max(1, ir.size // 4),
+    )
+    fade_out_samples = min(
+        max(1, int(round(0.100 * stimulus.sample_rate))),
+        max(1, ir.size // 4),
+    )
+    if fade_in_samples > 1:
+        window[:fade_in_samples] = (
+            np.sin(np.linspace(0.0, np.pi / 2.0, fade_in_samples)) ** 2
+        )
+    if fade_out_samples > 1:
+        window[-fade_out_samples:] = (
+            np.sin(np.linspace(0.0, np.pi / 2.0, fade_out_samples))[::-1] ** 2
+        )
     fft_size = 1 << int(np.ceil(np.log2(max(4096, ir.size))))
-    spectrum = np.fft.rfft(ir * np.hanning(ir.size), n=fft_size)
+    spectrum = np.fft.rfft(ir * window, n=fft_size)
     frequencies = np.fft.rfftfreq(fft_size, 1.0 / stimulus.sample_rate)
+    angular_frequency = 2.0 * np.pi * frequencies
+    # The first IR sample is at -pre_roll_samples relative to the emitted
+    # sweep. Rotate the spectrum to make phase/group delay use sweep time zero.
+    spectrum *= np.exp(
+        1j * angular_frequency * pre_roll_samples / stimulus.sample_rate
+    )
     magnitude = 20.0 * np.log10(np.maximum(np.abs(spectrum), 1e-12))
     phase = np.unwrap(np.angle(spectrum))
-    angular_frequency = 2.0 * np.pi * frequencies
     group_delay_ms = -1000.0 * np.gradient(phase, angular_frequency)
     times = (np.arange(ir.size, dtype=float) - pre_roll_samples) / stimulus.sample_rate
     arrival_ms = 1000.0 * (arrival_samples - pre_roll_samples) / stimulus.sample_rate
