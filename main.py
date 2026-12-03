@@ -926,7 +926,9 @@ class Window(QMainWindow):
             state.dsp_output_channel = self.dsp_output_channel_edit.text().strip()
             state.geometric_delay_ms = float(self.dsp_delay_ms.value())
             state.polarity_inverted = self.dsp_polarity_check.isChecked()
-            state.set_phase_rotation(self.dsp_phase_rotation.value())
+            normalized_rotation = int(round(self.dsp_phase_rotation.value() / 6.0) * 6)
+            self.dsp_phase_rotation.setValue(normalized_rotation)
+            state.set_phase_rotation(normalized_rotation)
         if self.crossover_solution is not None:
             state.digital_crossover = {
                 "alignment": self.crossover_solution.alignment,
@@ -1957,7 +1959,9 @@ class Window(QMainWindow):
         state.dsp_output_channel = self.dsp_output_channel_edit.text().strip()
         state.geometric_delay_ms = float(self.dsp_delay_ms.value())
         state.polarity_inverted = self.dsp_polarity_check.isChecked()
-        state.set_phase_rotation(self.dsp_phase_rotation.value())
+        normalized_rotation = int(round(self.dsp_phase_rotation.value() / 6.0) * 6)
+        self.dsp_phase_rotation.setValue(normalized_rotation)
+        state.set_phase_rotation(normalized_rotation)
         self.sweep_sum_response = None
         self.sweep_sum_responses = {}
         self.refresh_frequency_plot()
