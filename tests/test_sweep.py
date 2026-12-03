@@ -270,3 +270,37 @@ def test_timing_marker_correlation_is_normalized_and_gain_independent():
     assert quiet_result.correlation_second == pytest.approx(
         result.correlation_second, abs=1e-6
     )
+
+
+def test_capture_sweep_fails_fast_if_stream_stops_before_all_samples(monkeypatch):
+    import sounddevice as sd
+    from awavesq.sweep import capture_sweep
+
+    class InactiveStream:
+        active = False
+
+        def __init__(self, **kwargs):
+            self.callback = kwargs["callback"]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+    monkeypatch.setattr(sd, "query_devices", lambda device: {
+        "hostapi": 0, "max_output_channels": 2
+    })
+    monkeypatch.setattr(sd, "check_input_settings", lambda **kwargs: None)
+    monkeypatch.setattr(sd, "check_output_settings", lambda **kwargs: None)
+    monkeypatch.setattr(sd, "Stream", InactiveStream)
+    monkeypatch.setattr(sd, "sleep", lambda milliseconds: None)
+    stimulus = build_sweep_stimulus(
+        8000, sweep_duration_seconds=0.25,
+        start_frequency_hz=100, end_frequency_hz=3000,
+        marker_duration_seconds=0.008,
+        marker_start_hz=500, marker_end_hz=3000,
+        guard_seconds=0.02, tail_seconds=0.1,
+    )
+    with pytest.raises(RuntimeError, match="остановился преждевременно"):
+        capture_sweep(0, 1, stimulus)
