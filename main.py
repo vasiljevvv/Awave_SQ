@@ -2692,7 +2692,7 @@ class Window(QMainWindow):
     def level_alignment_tab(self):
         w = QWidget()
         layout = QVBoxLayout(w)
-        title = QLabel("4. Выравнивание уровня динамика")
+        title = QLabel("08. Выравнивание уровня динамика")
         title.setStyleSheet("font-size:16pt;font-weight:650")
         layout.addWidget(title)
         intro = QLabel(
@@ -2736,7 +2736,7 @@ class Window(QMainWindow):
         note.setWordWrap(True)
         layout.addWidget(note)
         layout.addStretch(1)
-        self.addtab("07 Выравнивание уровня", w)
+        self.addtab("08 Выравнивание уровня", w)
 
     def calculate_level_alignment(self):
         if self.eq_solution is None:
@@ -2780,7 +2780,7 @@ class Window(QMainWindow):
     def phase_tab(self):
         w = QWidget()
         layout = QVBoxLayout(w)
-        title = QLabel("Sweep: подготовка измерений и временная опора")
+        title = QLabel("09. Сведение полос: Sweep и временная опора")
         title.setStyleSheet("font-size:18pt;font-weight:650")
         layout.addWidget(title)
         intro = QLabel(
@@ -2881,7 +2881,7 @@ class Window(QMainWindow):
         layout.addWidget(self.sweep_status)
         layout.addStretch()
         self.update_sweep_route_preview()
-        self.addtab("07 Сведение", w)
+        self.addtab("09 Сведение", w)
 
     def update_sweep_route_preview(self, index=None):
         if not hasattr(self, "sweep_steps"):
