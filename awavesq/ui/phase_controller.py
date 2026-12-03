@@ -469,7 +469,6 @@ class PhaseControllerMixin:
         results = {}
         export_dir = Path(self.project_data["project_dir"]) / "Exports" / "Sweep_Summation"
         try:
-            export_dir.mkdir(parents=True, exist_ok=True)
             for label, first_id, second_id, boundary_id, boundary_key, default_fc in pairs:
                 frequency = default_fc
                 state = self.speaker_workflows.get(boundary_id)
@@ -489,19 +488,7 @@ class PhaseControllerMixin:
                 pair_key = label
                 results[pair_key] = result
                 safe_name = pair_key.lower().replace(" + ", "_").replace(" ", "_")
-                np.savetxt(
-                    export_dir / f"{safe_name}.csv",
-                    np.column_stack((
-                        result.frequencies_hz, result.magnitude_db, result.phase_rad,
-                    )),
-                    delimiter=",", header="frequency_hz,magnitude_db,phase_rad", comments="",
-                )
-                np.savez_compressed(
-                    export_dir / f"{safe_name}.npz",
-                    frequencies_hz=result.frequencies_hz,
-                    magnitude_db=result.magnitude_db,
-                    phase_rad=result.phase_rad,
-                )
+                self.export_service.export_sweep_sum(result, export_dir / safe_name)
             self.sweep_sum_responses = results
             self.sweep_sum_response = None
             self.refresh_frequency_plot()

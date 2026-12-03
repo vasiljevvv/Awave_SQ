@@ -17,3 +17,6 @@ class ExportService:
 
     def export_mmm_rew(self, *args, **kwargs):
         return self._port.export_mmm_rew(*args, **kwargs)
+
+    def export_sweep_sum(self, *args, **kwargs):
+        return self._port.export_sweep_sum(*args, **kwargs)

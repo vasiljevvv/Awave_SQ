@@ -19,3 +19,16 @@ def test_export_service_delegates_to_injected_port():
     assert service.export_dsp_transfer_package(package, "out") == (package, "out")
     assert service.format_peq_tsv([1, 2], 31) == "2:31"
     assert service.export_mmm_rew("result", "zip") == ("result", "zip")
+
+def test_export_service_delegates_sweep_sum_persistence():
+    from awavesq.application.export_service import ExportService
+
+    marker = object()
+
+    class FakePort:
+        def export_sweep_sum(self, result, destination_prefix):
+            assert result == "result"
+            assert destination_prefix == "export/pair"
+            return marker
+
+    assert ExportService(FakePort()).export_sweep_sum("result", "export/pair") is marker
