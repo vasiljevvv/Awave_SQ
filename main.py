@@ -425,7 +425,7 @@ class Window(QMainWindow):
         self.frequency_axes.set_xscale("log")
         self.frequency_axes.set_xlim(20, 20000)
         self.frequency_axes.set_xlabel("Частота, Hz")
-        self.frequency_axes.set_ylabel("SPL / уровень, dB")
+        self.frequency_axes.set_ylabel("Относительный уровень, dB")
         self.frequency_readout = QLabel("Курсор: наведите на график")
         self.frequency_readout.setStyleSheet(
             "padding:4px 6px;background:#17232e;color:#c9d9e5;border:1px solid #344858;"
@@ -455,8 +455,8 @@ class Window(QMainWindow):
         panel_layout.addWidget(legend)
         scale_note = QLabel(
             "X: Hz, логарифмическая шкала   •   Y: dB. "
-            "Абсолютный dB SPL доступен только при абсолютной калибровке; "
-            "MMM в текущем режиме нормируется по опорной полосе."
+            "График показывает относительный уровень в dB, а не абсолютный dB SPL. "
+            "Абсолютный SPL можно указывать только для данных с подтверждённой абсолютной калибровкой."
         )
         scale_note.setWordWrap(True)
         scale_note.setStyleSheet("font-size:8pt;color:#8fa4b5;padding:2px")
@@ -518,7 +518,7 @@ class Window(QMainWindow):
         axes.set_xscale("log")
         axes.set_xlim(20.0, 20000.0)
         axes.set_xlabel("Частота, Hz")
-        axes.set_ylabel("SPL / уровень, dB")
+        axes.set_ylabel("Относительный уровень, dB")
         axes.grid(True, which="major", alpha=0.35)
         axes.grid(True, which="minor", alpha=0.12)
         if plotted:

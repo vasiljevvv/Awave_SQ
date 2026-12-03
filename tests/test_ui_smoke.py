@@ -31,6 +31,7 @@ def test_main_window_constructs_and_renders_offscreen(monkeypatch):
         assert window.tabs.count() == 9
         assert len(window.nav_buttons) == 9
         assert window.frequency_panel.isVisible() is False  # parent is not shown yet
+        assert window.frequency_axes.get_ylabel() == "Относительный уровень, dB"
         window.show()
         app.processEvents()
         assert window.frequency_panel.isVisible()
