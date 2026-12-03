@@ -23,7 +23,8 @@ class MmmResult:
     callback_warnings: tuple[str, ...]
     normalization_band_hz: tuple[float, float] = (500.0, 1000.0)
 
-ef reference_band_for_speaker(speaker_id: str | None) -> tuple[float, float]:
+
+def reference_band_for_speaker(speaker_id: str | None) -> tuple[float, float]:
     """Choose a sensible MMM shape reference band inside typical driver passbands."""
     if str(speaker_id or "").startswith("mid_"):
         return (150.0, 300.0)
