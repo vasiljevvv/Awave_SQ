@@ -13,6 +13,8 @@ from awavesq.domain.sweep import (
 
 
 def _validate_sample_rate(sample_rate: int) -> int:
+    if isinstance(sample_rate, bool) or not isinstance(sample_rate, (int, np.integer)):
+        raise ValueError("Частота дискретизации Sweep должна быть целым числом.")
     rate = int(sample_rate)
     if rate < 8000:
         raise ValueError("Частота дискретизации Sweep должна быть не ниже 8 кГц.")
@@ -149,11 +151,30 @@ def detect_timing_markers(
     max_drift_ppm: float = 5000.0,
     first_search_samples: int | None = None,
     sample_rate: int = 48000,
+    minimum_correlation: float = 0.15,
 ) -> TimingMarkers:
     """Detect pre/post acoustic markers with matched filtering and estimate clock drift."""
+    rate = _validate_sample_rate(sample_rate)
+    if (
+        isinstance(expected_separation_samples, bool)
+        or not isinstance(expected_separation_samples, (int, np.integer))
+    ):
+        raise ValueError("Ожидаемое расстояние между маркерами должно быть целым числом.")
+    expected = int(expected_separation_samples)
+    drift_limit = float(max_drift_ppm)
+    correlation_limit = float(minimum_correlation)
+    if not math.isfinite(drift_limit) or drift_limit <= 0:
+        raise ValueError("Предел clock drift должен быть положительным и конечным.")
+    if not math.isfinite(correlation_limit) or not 0.0 < correlation_limit <= 1.0:
+        raise ValueError("Минимальная корреляция маркера должна быть в диапазоне (0, 1].")
+    if first_search_samples is not None and (
+        isinstance(first_search_samples, bool)
+        or not isinstance(first_search_samples, (int, np.integer))
+        or int(first_search_samples) < 1
+    ):
+        raise ValueError("Окно поиска первого маркера должно быть положительным целым числом.")
     signal = np.asarray(recording, dtype=np.float64).reshape(-1)
     reference = np.asarray(marker, dtype=np.float64).reshape(-1)
-    expected = int(expected_separation_samples)
     if signal.size < reference.size * 2 or reference.size < 32:
         raise ValueError("Запись слишком короткая для обнаружения двух временных маркеров.")
     if expected <= reference.size:
@@ -188,7 +209,7 @@ def detect_timing_markers(
     first = int(np.argmax(correlation[:first_limit]))
     tolerance = max(
         int(reference.size),
-        int(round(expected * float(max_drift_ppm) / 1_000_000.0)) + int(0.02 * int(sample_rate)),
+        int(round(expected * drift_limit / 1_000_000.0)) + int(0.02 * rate),
     )
     second_center = first + expected
     second_low = max(first + reference.size, second_center - tolerance)
@@ -196,11 +217,19 @@ def detect_timing_markers(
     if second_high <= second_low:
         raise ValueError("Второй временной маркер отсутствует в записи.")
     second = second_low + int(np.argmax(correlation[second_low:second_high]))
+    correlation_first = float(correlation[first])
+    correlation_second = float(correlation[second])
+    if min(correlation_first, correlation_second) < correlation_limit:
+        raise ValueError(
+            "Надёжность временных маркеров недостаточна: "
+            f"correlation={correlation_first:.3f}/{correlation_second:.3f}, "
+            f"требуется не менее {correlation_limit:.3f}."
+        )
     observed = second - first
     drift = (observed / float(expected) - 1.0) * 1_000_000.0
-    if abs(drift) > float(max_drift_ppm):
+    if abs(drift) > drift_limit:
         raise ValueError(
-            f"Clock drift {drift:+.0f} ppm превышает предел ±{max_drift_ppm:.0f} ppm."
+            f"Clock drift {drift:+.0f} ppm превышает предел ±{drift_limit:.0f} ppm."
         )
     return TimingMarkers(
         first_sample=first,
@@ -208,8 +237,8 @@ def detect_timing_markers(
         expected_separation_samples=expected,
         observed_separation_samples=observed,
         drift_ppm=float(drift),
-        correlation_first=float(correlation[first]),
-        correlation_second=float(correlation[second]),
+        correlation_first=correlation_first,
+        correlation_second=correlation_second,
     )
 
 

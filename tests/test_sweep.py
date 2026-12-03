@@ -347,3 +347,19 @@ def test_sweep_phase_is_independent_of_pre_roll_window_length():
     phase_second = phase_at_frequency(second, 997.0)
     wrapped_difference = (phase_first - phase_second + np.pi) % (2 * np.pi) - np.pi
     assert wrapped_difference == pytest.approx(0.0, abs=0.12)
+
+
+
+def test_timing_marker_detection_rejects_weak_correlation_and_invalid_limits():
+    marker = np.random.default_rng(7).standard_normal(256).astype(np.float32)
+    silence = np.zeros(12000, dtype=np.float32)
+    with pytest.raises(ValueError, match="Надёжность временных маркеров"):
+        detect_timing_markers(
+            silence, marker, 5000, sample_rate=48000,
+            first_search_samples=4000,
+        )
+    with pytest.raises(ValueError, match="Предел clock drift"):
+        detect_timing_markers(
+            silence, marker, 5000, max_drift_ppm=float("nan"),
+            sample_rate=48000,
+        )
