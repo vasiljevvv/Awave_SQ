@@ -193,3 +193,31 @@ def test_coherent_sum_uses_only_common_measured_frequency_range():
             "a": _synthetic_sweep_analysis(20, 20, 100),
             "b": _synthetic_sweep_analysis(200, 200, 20000),
         })
+
+
+
+def test_crossover_pair_sum_uses_one_octave_around_fc_and_only_two_sources():
+    from awavesq.sweep import coherent_sum_crossover_pair
+
+    analyses = {
+        "wide_l": _synthetic_sweep_analysis(0.0, 20.0, 20000.0),
+        "mid_l": _synthetic_sweep_analysis(0.0, 20.0, 20000.0),
+        "wide_r": _synthetic_sweep_analysis(0.0, 20.0, 20000.0),
+    }
+    result = coherent_sum_crossover_pair(
+        analyses, "wide_l", "mid_l", 400.0, octave_width=1.0, points=256
+    )
+    assert result.component_ids == ("wide_l", "mid_l")
+    assert result.frequencies_hz[0] == pytest.approx(400.0 / np.sqrt(2.0))
+    assert result.frequencies_hz[-1] == pytest.approx(400.0 * np.sqrt(2.0))
+    assert result.magnitude_db == pytest.approx(6.0206, abs=1e-3)
+
+
+def test_crossover_pair_sum_rejects_same_driver_and_invalid_octave_width():
+    from awavesq.sweep import coherent_sum_crossover_pair
+
+    analyses = {"a": _synthetic_sweep_analysis(), "b": _synthetic_sweep_analysis()}
+    with pytest.raises(ValueError, match="два разных"):
+        coherent_sum_crossover_pair(analyses, "a", "a", 400.0)
+    with pytest.raises(ValueError, match="Ширина окна"):
+        coherent_sum_crossover_pair(analyses, "a", "b", 400.0, octave_width=0.0)
