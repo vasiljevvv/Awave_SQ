@@ -148,3 +148,8 @@ Reference methodology: [GD Projects — настройка задержек и �
 ## Build validation
 
 The Windows beta workflow validates the test suite before packaging the application. The AutoEQ headroom regression test verifies the per-filter boost ceiling and estimated output peak independently of the optimizer convergence status.
+
+
+## Руководство пользователя
+
+Русскоязычное руководство находится в [docs/USER_MANUAL_RU.md](docs/USER_MANUAL_RU.md). Это рабочая редакция, которая обновляется по мере стабилизации функций и интерфейса. PDF-версия будет подготовлена после завершения проверки последовательности операций.
