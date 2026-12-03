@@ -140,13 +140,27 @@ def format_package_tsv(package: dict[str, Any]) -> str:
 
 
 def export_dsp_transfer_package(package: dict[str, Any], directory: str | Path) -> dict[str, Path]:
-    """Write JSON, CSV, TSV and an HTML transfer sheet into a project folder."""
+    """Write JSON, CSV, TSV, XLSX, HTML and PDF transfer documents."""
+    import os
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.platypus import (
+        SimpleDocTemplate, Paragraph, Table, TableStyle, Spacer, PageBreak,
+    )
+
     folder = Path(directory)
     folder.mkdir(parents=True, exist_ok=True)
     json_path = folder / "awave_dsp_transfer.json"
     csv_path = folder / "awave_dsp_transfer.csv"
     tsv_path = folder / "awave_dsp_transfer.tsv"
     html_path = folder / "awave_dsp_transfer.html"
+    xlsx_path = folder / "awave_dsp_transfer.xlsx"
+    pdf_path = folder / "awave_dsp_transfer.pdf"
 
     json_path.write_text(
         json.dumps(package, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -198,4 +212,149 @@ def export_dsp_transfer_package(package: dict[str, Any], directory: str | Path) 
         + "".join(rows) + "</html>",
         encoding="utf-8",
     )
-    return {"json": json_path, "csv": csv_path, "tsv": tsv_path, "html": html_path}
+
+    workbook = Workbook()
+    summary = workbook.active
+    summary.title = "Channels"
+    summary.append([
+        "Speaker ID", "Speaker", "Model", "DSP input", "DSP output",
+        "Gain dB", "Preamp dB", "Delay ms", "Rear delay ms",
+        "Polarity inverted", "Measured SPL", "Target SPL",
+    ])
+    for channel in package.get("channels", []):
+        summary.append([
+            channel.get("speaker_id", ""), channel.get("speaker_name", ""),
+            channel.get("model", ""), channel.get("dsp_input_channel", ""),
+            channel.get("dsp_output_channel", ""), channel.get("gain_db", 0),
+            channel.get("preamp_db", 0), channel.get("delay_ms", 0),
+            channel.get("rear_fill_delay_ms", 0), channel.get("polarity_inverted", False),
+            channel.get("measured_spl_db"), channel.get("target_spl_db"),
+        ])
+    crossover_sheet = workbook.create_sheet("Crossovers")
+    crossover_sheet.append([
+        "Speaker ID", "Filter", "Frequency Hz", "Gain dB", "Q", "Status"
+    ])
+    for channel in package.get("channels", []):
+        status = channel.get("transfer_status", {}).get("crossover", "not_calculated")
+        for item in (channel.get("digital_crossover") or {}).get("filters", []):
+            crossover_sheet.append([
+                channel["speaker_id"], item.get("kind", ""),
+                item.get("frequency_hz", 0), item.get("gain_db", 0),
+                item.get("q", 0), status,
+            ])
+    for channel in package.get("channels", []):
+        sheet_name = ("PEQ_" + str(channel.get("speaker_id", "channel")))[:31]
+        sheet = workbook.create_sheet(sheet_name)
+        sheet.append(["Band", "Frequency Hz", "Gain dB", "Q"])
+        for item in channel["peq"]:
+            sheet.append([
+                int(item["band"]), item["frequency_hz"],
+                item["gain_db"], item["q"],
+            ])
+        sheet.freeze_panes = "A2"
+        sheet.auto_filter.ref = sheet.dimensions
+    for sheet in workbook.worksheets:
+        sheet.freeze_panes = "A2"
+        sheet.auto_filter.ref = sheet.dimensions
+        for cell in sheet[1]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill("solid", fgColor="243342")
+            cell.alignment = Alignment(wrap_text=True)
+        for column_cells in sheet.columns:
+            letter = column_cells[0].column_letter
+            width = min(36, max(12, max(len(str(cell.value or "")) for cell in column_cells) + 2))
+            sheet.column_dimensions[letter].width = width
+    workbook.save(xlsx_path)
+
+    font_name = "Helvetica"
+    windows_dir = Path(os.environ.get("WINDIR", "C:/Windows"))
+    font_candidates = (
+        windows_dir / "Fonts" / "arial.ttf",
+        Path(__file__).with_name("DejaVuSans.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+    )
+    for candidate in font_candidates:
+        if candidate.exists():
+            try:
+                pdfmetrics.registerFont(TTFont("AwaveUnicode", str(candidate)))
+                font_name = "AwaveUnicode"
+                break
+            except Exception:
+                continue
+    styles = getSampleStyleSheet()
+    for style_name in ("Normal", "Title", "Heading1", "Heading2"):
+        styles[style_name].fontName = font_name
+    story = [
+        Paragraph("AwaveSQ — DSP transfer package", styles["Title"]),
+        Paragraph(
+            "AEC-independent parameter export. Verify channel routing and every value "
+            "in the stock Awave editor before applying it to the DSP.",
+            styles["Normal"],
+        ),
+        Spacer(1, 12),
+    ]
+    for channel_index, channel in enumerate(package.get("channels", [])):
+        if channel_index:
+            story.append(PageBreak())
+        story.append(Paragraph(html.escape(channel["speaker_name"]), styles["Heading1"]))
+        summary_rows = [
+            ["Parameter", "Value"],
+            ["DSP input", str(channel["dsp_input_channel"])],
+            ["DSP output", str(channel["dsp_output_channel"])],
+            ["Channel Gain, dB", str(channel["gain_db"])],
+            ["PEQ preamp, dB", str(channel["preamp_db"])],
+            ["Delay, ms", str(channel["delay_ms"])],
+            ["Rear-fill delay, ms", str(channel["rear_fill_delay_ms"])],
+            ["Polarity inverted", str(channel["polarity_inverted"])],
+        ]
+        summary_table = Table(summary_rows, colWidths=[150, 280], repeatRows=1)
+        summary_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#243342")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+            ("FONTNAME", (0, 0), (-1, -1), font_name),
+            ("FONTSIZE", (0, 0), (-1, -1), 8),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ]))
+        story.extend([summary_table, Spacer(1, 10), Paragraph("PEQ — 31 bands", styles["Heading2"])])
+        peq_rows = [["Band", "Frequency, Hz", "Gain, dB", "Q"]]
+        peq_rows.extend([
+            [str(int(item["band"])), f"{item['frequency_hz']:.0f}",
+             f"{item['gain_db']:.1f}", f"{item['q']:.2f}"]
+            for item in channel["peq"]
+        ])
+        peq_table = Table(peq_rows, colWidths=[60, 110, 100, 80], repeatRows=1)
+        peq_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#243342")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("GRID", (0, 0), (-1, -1), 0.35, colors.grey),
+            ("FONTNAME", (0, 0), (-1, -1), font_name),
+            ("FONTSIZE", (0, 0), (-1, -1), 7),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ]))
+        story.append(peq_table)
+        crossover_rows = [["Filter", "Frequency, Hz", "Q"]]
+        for item in (channel.get("digital_crossover") or {}).get("filters", []):
+            crossover_rows.append([
+                str(item.get("kind", "")), str(item.get("frequency_hz", "")),
+                str(item.get("q", "")),
+            ])
+        if len(crossover_rows) > 1:
+            story.extend([Spacer(1, 10), Paragraph("Digital crossover", styles["Heading2"])])
+            cross_table = Table(crossover_rows, colWidths=[120, 110, 80], repeatRows=1)
+            cross_table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#243342")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("GRID", (0, 0), (-1, -1), 0.35, colors.grey),
+                ("FONTNAME", (0, 0), (-1, -1), font_name),
+                ("FONTSIZE", (0, 0), (-1, -1), 7),
+            ]))
+            story.append(cross_table)
+    SimpleDocTemplate(
+        str(pdf_path), pagesize=landscape(A4),
+        rightMargin=24, leftMargin=24, topMargin=24, bottomMargin=24,
+    ).build(story)
+    return {
+        "json": json_path, "csv": csv_path, "tsv": tsv_path,
+        "xlsx": xlsx_path, "html": html_path, "pdf": pdf_path,
+    }
