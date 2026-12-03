@@ -122,6 +122,8 @@ class MmmCaptureRequest:
             raise ValueError("Input device identifier is required.")
         if not isinstance(self.output_device_id, str) or not self.output_device_id:
             raise ValueError("Output device identifier is required.")
+        if not isinstance(self.analysis_config, MmmAnalysisConfig):
+            raise ValueError("analysis_config must be an MmmAnalysisConfig instance.")
         sample_rate = self.analysis_config.sample_rate_hz
         if isinstance(self.record_samples, bool) or not isinstance(self.record_samples, int):
             raise ValueError("record_samples must be an integer sample count.")
