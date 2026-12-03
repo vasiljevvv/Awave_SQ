@@ -22,11 +22,22 @@ def test_mmm_analysis_core_has_no_hardware_ui_or_persistence_imports():
     )
 
 
-def test_legacy_mmm_entrypoint_is_only_a_compatibility_wrapper_for_analysis():
+def test_legacy_mmm_analysis_entrypoint_is_a_compatibility_wrapper():
     source = Path("awavesq/mmm.py").read_text(encoding="utf-8")
-    start = source.index("def analyze_mmm_recording(")
-    end = source.index("\ndef capture_mmm(", start)
-    wrapper = source[start:end]
+    tree = ast.parse(source)
+    function = next(
+        node for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "analyze_mmm_recording"
+    )
+    wrapper = ast.get_source_segment(source, function)
     assert "analyze_mmm_samples" in wrapper
     assert "np.fft" not in wrapper
     assert "sounddevice" not in wrapper
+
+    imports_capture = any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "awavesq.infrastructure.audio.mmm_capture"
+        and any(alias.name == "capture_mmm" for alias in node.names)
+        for node in tree.body
+    )
+    assert imports_capture
