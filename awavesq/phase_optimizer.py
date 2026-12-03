@@ -99,8 +99,14 @@ def rank_phase_candidates(
 
     ratio = 2.0 ** (width / 2.0)
     low, high = fc / ratio, fc * ratio
-    f_low = max(low, float(np.min(first.frequencies_hz)), float(np.min(second.frequencies_hz)))
-    f_high = min(high, float(np.max(first.frequencies_hz)), float(np.max(second.frequencies_hz)))
+    first_f = np.asarray(first.frequencies_hz, dtype=float)
+    second_f = np.asarray(second.frequencies_hz, dtype=float)
+    first_f = first_f[np.isfinite(first_f) & (first_f > 0)]
+    second_f = second_f[np.isfinite(second_f) & (second_f > 0)]
+    if first_f.size < 64 or second_f.size < 64:
+        raise ValueError("Недостаточно валидных частотных точек в одном из Sweep.")
+    f_low = max(low, float(np.min(first_f)), float(np.min(second_f)))
+    f_high = min(high, float(np.max(first_f)), float(np.max(second_f)))
     if not f_high > f_low:
         raise ValueError("У пары нет общего измеренного диапазона вокруг частоты раздела.")
     grid = np.geomspace(f_low, f_high, int(points))
@@ -138,7 +144,13 @@ def rank_phase_candidates(
                 frequency_min_hz=float(grid[usable][0]),
                 frequency_max_hz=float(grid[usable][-1]),
             ))
-    ranked.sort(key=lambda item: (item.mean_coherence, item.p10_coherence), reverse=True)
+    # Deterministic tie-break: prefer the smallest rotation first. This makes
+    # a 180° polarity inversion appear before its mathematically equivalent
+    # constant 180° rotation when both yield identical coherence.
+    ranked.sort(key=lambda item: (
+        -item.mean_coherence, -item.p10_coherence,
+        item.rotation_deg, 0 if item.polarity == -1 else 1,
+    ))
     return PhaseOptimizationResult(
         candidates=tuple(ranked),
         frequencies_hz=grid[usable],
