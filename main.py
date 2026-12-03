@@ -251,6 +251,8 @@ class Window(QMainWindow):
         self.target_profiles = (self.project_data or {}).get(
             "target_profiles", {"global": None, "driver_types": {}}
         )
+        if not isinstance(self.target_profiles, dict):
+            self.target_profiles = {}
         self.selected_speaker_id = None
         self.selected_speaker_name = ""
         self.speaker_workflows = {}
@@ -1816,9 +1818,17 @@ class Window(QMainWindow):
             self._persist_speaker_workflows()
             self._save_current_speaker_state()
             self._invalidate_eq_stages("Целевая кривая изменена")
+            active_specific = (self.target_profiles.get("driver_types", {}) or {}).get(
+                self._current_driver_type()
+            )
+            active_note = (
+                " Текущий динамик продолжает использовать индивидуальную кривую этого типа."
+                if self.target_scope_combo.currentData() == "global" and active_specific
+                else ""
+            )
             self.eq_target_status.setText(
                 f"Загружена {scope_name}: {Path(path).name}. "
-                "Индивидуальный профиль имеет приоритет над общей кривой."
+                "Индивидуальный профиль имеет приоритет над общей кривой." + active_note
             )
             self._preview_eq_plot()
         except Exception as exc:
@@ -2957,6 +2967,8 @@ class Window(QMainWindow):
         self.target_profiles = (self.project_data or {}).get(
             "target_profiles", {"global": None, "driver_types": {}}
         )
+        if not isinstance(self.target_profiles, dict):
+            self.target_profiles = {}
         self.target_profiles.setdefault("global", None)
         self.target_profiles.setdefault("driver_types", {})
         saved_states = (self.project_data or {}).get("speaker_workflows", {})
