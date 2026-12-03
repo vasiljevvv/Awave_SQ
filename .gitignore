@@ -1,0 +1,31 @@
+# Python bytecode and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local build and installer output
+build/
+dist/
+*.spec.bak
+installer/Output/
+artifacts/
+*.log
+
+# Local user projects and measurement exports (keep outside Git)
+Projects/
+Measurements/
+Calibration/
+Exports/
+*.wav
+*.flac
+*.aiff
+*.csv
