@@ -543,7 +543,7 @@ class Window(QMainWindow):
         # Tab labels carry their own ordering prefix (e.g. "01 Проект").
         # Keep the workspace heading readable without repeating that number.
         import re
-        title = re.sub(r"^\\d{1,2}\\s*[·.)-]?\\s*", "", title)
+        title = re.sub(r"^\d{1,2}\s*[·.)-]?\s*", "", title)
         self.workspace_heading.setText(f"Этап {index + 1:02d} · {title}")
 
     def _navigate_to(self, index):
