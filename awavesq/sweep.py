@@ -284,7 +284,10 @@ def analyze_sweep_recording(
     markers = detect_timing_markers(
         signal, stimulus.reference_marker, expected_delta,
         max_drift_ppm=max_drift_ppm,
-        first_search_samples=min(signal.size, stimulus.sample_rate),
+        first_search_samples=min(
+            signal.size,
+            stimulus.marker_start_sample + int(0.10 * stimulus.sample_rate),
+        ),
         sample_rate=stimulus.sample_rate,
     )
     corrected, drift = correct_clock_drift(signal, markers)
