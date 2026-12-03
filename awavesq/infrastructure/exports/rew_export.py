@@ -4,6 +4,7 @@ from __future__ import annotations
 from io import BytesIO
 import json
 from pathlib import Path
+from uuid import uuid4
 import zipfile
 
 import numpy as np
@@ -14,6 +15,8 @@ from awavesq.domain.mmm import MmmResult
 
 def _float_wav_bytes(sample_rate: int, samples: np.ndarray) -> bytes:
     """Encode unscaled IEEE-float32 WAV data without normalization."""
+    if isinstance(sample_rate, bool) or int(sample_rate) <= 0:
+        raise ValueError("Частота дискретизации WAV должна быть положительной.")
     buffer = BytesIO()
     data = np.asarray(samples, dtype=np.float32)
     if data.ndim not in (1, 2):
@@ -40,8 +43,11 @@ def export_mmm_rew(result: MmmResult, destination: str | Path,
                    metadata: dict | None = None,
                    calibration_file: str | Path | None = None) -> Path:
     """Write a ZIP containing synchronized raw audio, response text and metadata."""
-    destination = Path(destination)
+    destination = Path(destination).expanduser().resolve()
     destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(f".{destination.stem}.{uuid4().hex}.tmp.zip")
+    if metadata is not None and not isinstance(metadata, dict):
+        raise TypeError("Метаданные REW-экспорта должны быть словарём.")
     mic = np.asarray(result.input_recording, dtype=np.float32).reshape(-1)
     reference = np.asarray(result.output_reference, dtype=np.float32).reshape(-1)
     if mic.size != reference.size or mic.size == 0:
@@ -68,7 +74,10 @@ def export_mmm_rew(result: MmmResult, destination: str | Path,
                      "normalization_band_hz": [float(result.normalization_band_hz[0]), float(result.normalization_band_hz[1])],
                      "raw_response": "input/output transfer magnitude before microphone calibration",
                      "calibrated_response": "raw response plus selected microphone calibration",
-                     "normalized_response": "calibrated response offset by median 500-1000 Hz",
+                     "normalized_response": (
+                         "calibrated response offset by median "
+                         f"{result.normalization_band_hz[0]:g}-{result.normalization_band_hz[1]:g} Hz"
+                     ),
                      "frequency_range_export_hz": [20, 20000]},
         "levels": {"stimulus_peak_dbfs": float(20 * np.log10(max(result.output_peak, 1e-15))),
                    "microphone_peak_dbfs": float(20 * np.log10(max(result.input_peak, 1e-15))),
@@ -81,7 +90,11 @@ def export_mmm_rew(result: MmmResult, destination: str | Path,
         cal_path = Path(calibration_file)
         if cal_path.is_file():
             files[f"calibration/{cal_path.name}"] = cal_path.read_bytes()
-    with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for name, payload in files.items():
-            archive.writestr(name, payload)
+    try:
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, payload in files.items():
+                archive.writestr(name, payload)
+        temporary.replace(destination)
+    finally:
+        temporary.unlink(missing_ok=True)
     return destination
