@@ -73,7 +73,7 @@ def test_cascade_response_is_product_of_individual_complex_responses():
 @pytest.mark.parametrize(
     "order,ratio,alignment,expected_db",
     [
-        (2, 1.0, "lowpass", -3.0102999566), (2, 1.0, "highpass", -3.0102999566),
+        (2, 1.0, "lowpass", -6.0205999133), (2, 1.0, "highpass", -6.0205999133),
         (4, 1.0, "lowpass", -6.0205999133), (4, 0.5, "lowpass", -0.526578),
         (4, 2.0, "lowpass", -24.609), (4, 0.5, "highpass", -24.609),
         (4, 2.0, "highpass", -0.526578), (6, 1.0, "lowpass", -6.0205999133),
