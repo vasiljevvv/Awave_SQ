@@ -30,7 +30,7 @@ from awavesq.validation import compare_post_eq_response, reoptimize_from_validat
 from awavesq.dsp_copy_assistant import DspPasteWorker
 from awavesq.dsp_transfer import build_dsp_transfer_package, export_dsp_transfer_package, format_peq_tsv
 from awavesq.sweep import (build_sweep_stimulus, capture_sweep, analyze_sweep_recording,
-                           load_sweep_analysis, phase_at_frequency, calculate_phase_alignment)
+                           load_sweep_analysis, phase_at_frequency, calculate_phase_alignment, coherent_sum_responses)
 from awavesq.target_profiles import (
     recommend_target_level as calculate_target_level, target_profile_payload,
     target_profile_from_payload, resolve_target_profile, fit_target_level_coverage,
@@ -546,6 +546,16 @@ class Window(QMainWindow):
             if np.count_nonzero(mask) >= 2:
                 axes.semilogx(f[mask], y[mask], color="#239b55", linewidth=1.9,
                               label="После AutoEQ", zorder=5)
+                plotted += 1
+        if self.sweep_sum_response is not None:
+            f = np.asarray(self.sweep_sum_response.frequencies_hz, dtype=float)
+            y = np.asarray(self.sweep_sum_response.magnitude_db, dtype=float)
+            mask = np.isfinite(f) & np.isfinite(y) & (f >= 20.0) & (f <= 20000.0)
+            if np.count_nonzero(mask) >= 2:
+                axes.semilogx(
+                    f[mask], y[mask], color="#4db7d7", linewidth=2.0,
+                    label="Когерентная сумма Sweep", zorder=6,
+                )
                 plotted += 1
         axes.set_xscale("log")
         axes.set_xlim(20.0, 20000.0)
@@ -2317,6 +2327,7 @@ class Window(QMainWindow):
     def _invalidate_eq_stages(self, reason):
         restoring_state = str(reason).startswith("Восстановлено состояние")
         if not restoring_state:
+            self.sweep_sum_response = None
             self.level_alignment_applied = False
             state = self.speaker_workflows.get(getattr(self, "selected_speaker_id", None))
             if state is not None:
@@ -3230,6 +3241,7 @@ class Window(QMainWindow):
         self.sweep_completed_steps = set()
         self.sweep_results = {}
         self.sweep_analysis_by_speaker = {}
+        self.sweep_sum_response = None
 
         progress = QGroupBox("Порядок измерений")
         progress_layout = QVBoxLayout(progress)
@@ -3266,6 +3278,14 @@ class Window(QMainWindow):
         refresh_phase = QPushButton("Пересчитать фазовые рекомендации")
         refresh_phase.clicked.connect(self.refresh_sweep_phase_table)
         phase_layout.addWidget(refresh_phase)
+        self.sweep_sum_button = QPushButton("Рассчитать когерентную сумму измеренных полос")
+        self.sweep_sum_button.clicked.connect(self.calculate_sweep_sum)
+        phase_layout.addWidget(self.sweep_sum_button)
+        self.sweep_sum_status = QLabel(
+            "Суммирование доступно после Sweep всех пяти основных компонентов при одной точке микрофона."
+        )
+        self.sweep_sum_status.setWordWrap(True)
+        phase_layout.addWidget(self.sweep_sum_status)
         layout.addWidget(phase_group)
 
         route = QGroupBox("Маршрутизация аудиоканалов")
@@ -3504,6 +3524,55 @@ class Window(QMainWindow):
                 self.sweep_phase_status.text() + " Ошибки: " + "; ".join(errors)
             )
 
+    def calculate_sweep_sum(self):
+        analyses = dict(getattr(self, "sweep_analysis_by_speaker", {}))
+        required = ("wide_r", "wide_l", "mid_l", "mid_r", "sub")
+        missing = [speaker_id for speaker_id in required if speaker_id not in analyses]
+        if missing:
+            QMessageBox.information(
+                self, "Недостаточно Sweep-измерений",
+                "Для когерентной суммы нужны пять основных компонентов. Не измерены: "
+                + ", ".join(missing),
+            )
+            return
+        selected = {speaker_id: analyses[speaker_id] for speaker_id in required}
+        for speaker_id in ("rear_l", "rear_r"):
+            if speaker_id in analyses:
+                selected[speaker_id] = analyses[speaker_id]
+        try:
+            result = coherent_sum_responses(selected)
+            self.sweep_sum_response = result
+            export_dir = Path(self.project_data["project_dir"]) / "Exports" / "Sweep_Summation"
+            export_dir.mkdir(parents=True, exist_ok=True)
+            np.savetxt(
+                export_dir / "coherent_sum.csv",
+                np.column_stack((
+                    result.frequencies_hz, result.magnitude_db, result.phase_rad,
+                )),
+                delimiter=",", header="frequency_hz,magnitude_db,phase_rad", comments="",
+            )
+            np.savez_compressed(
+                export_dir / "coherent_sum.npz",
+                frequencies_hz=result.frequencies_hz,
+                magnitude_db=result.magnitude_db,
+                phase_rad=result.phase_rad,
+            )
+            self.refresh_frequency_plot()
+            minimum = float(np.min(result.magnitude_db))
+            maximum = float(np.max(result.magnitude_db))
+            self.sweep_sum_status.setText(
+                f"Когерентная сумма рассчитана для {len(result.component_ids)} компонентов "
+                f"на общей измеренной полосе {result.frequencies_hz[0]:.1f}–"
+                f"{result.frequencies_hz[-1]:.1f} Hz. Диапазон уровня: "
+                f"{minimum:.1f}…{maximum:.1f} dB. "
+                f"График добавлен в общее частотное окно; CSV/NPZ: {export_dir}. "
+                "Расчёт предполагает одинаковую точку микрофона, уровень и временную опору."
+            )
+        except Exception as exc:
+            self.sweep_sum_response = None
+            self.refresh_frequency_plot()
+            QMessageBox.warning(self, "Ошибка когерентного суммирования", str(exc))
+
     def start_sweep_measurement(self, repeat=False):
         if self.sweep_worker is not None:
             return
@@ -3602,7 +3671,9 @@ class Window(QMainWindow):
             self.statusBar().showMessage(f"Sweep записан, но журнал проекта не обновлён: {exc}")
         analysis = payload["analysis"]
         self.sweep_analysis_by_speaker[speaker_id] = analysis
+        self.sweep_sum_response = None
         self.refresh_sweep_phase_table()
+        self.refresh_frequency_plot()
         self.sweep_status.setText(
             f"✓ {metadata['step_name']} сохранён. Приход: {analysis.arrival_delay_ms:.3f} ms; "
             f"clock drift: {analysis.clock_drift_ppm:+.0f} ppm. "
