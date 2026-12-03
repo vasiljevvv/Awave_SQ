@@ -19,6 +19,7 @@ matplotlib.rcParams["font.family"] = "DejaVu Sans"
 matplotlib.rcParams["axes.unicode_minus"] = False
 
 from awavesq.infrastructure.bootstrap import build_calibration_service, build_export_service, build_measurement_service, build_project_service
+from awavesq.application.tuning_assistant import evaluate_tuning_workflow
 from awavesq.ui.shell import build_main_shell
 from awavesq.ui.frequency_plot import configure_frequency_plot
 from awavesq.ui.project_controller import ProjectControllerMixin
