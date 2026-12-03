@@ -98,3 +98,43 @@ def test_ui_does_not_read_or_write_project_manifests_directly():
             assert token not in source, (
                 f"{path.relative_to(ROOT)} performs project-manifest persistence directly: {token}"
             )
+
+
+
+def test_layer_dependencies_point_inward_only():
+    allowed = {
+        "domain": ("awavesq.domain",),
+        "core": ("awavesq.core", "awavesq.domain"),
+        "application": ("awavesq.application", "awavesq.core", "awavesq.domain"),
+        "infrastructure": (
+            "awavesq.infrastructure", "awavesq.application",
+            "awavesq.core", "awavesq.domain",
+        ),
+    }
+    for layer, prefixes in allowed.items():
+        folder = ROOT / "awavesq" / layer
+        for path in folder.rglob("*.py"):
+            imports = _awavesq_imports(path.read_text(encoding="utf-8"))
+            forbidden = {
+                module for module in imports
+                if not any(module == prefix or module.startswith(prefix + ".") for prefix in prefixes)
+            }
+            assert not forbidden, (
+                f"{path.relative_to(ROOT)} violates {layer} dependency direction: "
+                f"{sorted(forbidden)}"
+            )
+
+
+def test_infrastructure_does_not_depend_on_ui_or_application_entrypoint():
+    folder = ROOT / "awavesq" / "infrastructure"
+    for path in folder.rglob("*.py"):
+        roots = _import_roots(path.read_text(encoding="utf-8"))
+        assert "main" not in roots, f"{path.relative_to(ROOT)} imports the application entrypoint"
+        imports = _awavesq_imports(path.read_text(encoding="utf-8"))
+        forbidden = {
+            module for module in imports
+            if module == "awavesq.ui" or module.startswith("awavesq.ui.")
+        }
+        assert not forbidden, (
+            f"{path.relative_to(ROOT)} imports UI modules: {sorted(forbidden)}"
+        )
