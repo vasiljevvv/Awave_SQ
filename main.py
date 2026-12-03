@@ -2821,13 +2821,21 @@ class Window(QMainWindow):
                 "мощности усилителя и хода динамика."
                 if low_frequency_boosts else ""
             )
-            shelf_note = (
-                f" Shelf-кандидаты: Low={advanced_solution.low_shelf.gain_db:+.2f} dB / "
-                f"High={advanced_solution.high_shelf.gain_db:+.2f} dB; "
-                f"общая RMS-ошибка {advanced_solution.error_rms_db:.2f} dB. "
-                "Эти блоки пока только расчётные и не входят в экспорт."
-                if advanced_solution is not None else ""
-            )
+            shelf_note = ""
+            if advanced_solution is not None:
+                low_label = (
+                    f"{advanced_solution.low_shelf.gain_db:+.2f} dB"
+                    if advanced_solution.low_shelf is not None else "не требуется"
+                )
+                high_label = (
+                    f"{advanced_solution.high_shelf.gain_db:+.2f} dB"
+                    if advanced_solution.high_shelf is not None else "не требуется"
+                )
+                shelf_note = (
+                    f" Shelf-кандидаты: Low={low_label} / High={high_label}; "
+                    f"общая RMS-ошибка {advanced_solution.error_rms_db:.2f} dB. "
+                    "Эти блоки пока только расчётные и не входят в экспорт."
+                )
             self.eq_status.setText(
                 f"Источник: {source_name}. Кроссовер: {crossover_note}. "
                 f"Уровень цели: {target_level:.1f} dB ({level_note}). "
