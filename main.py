@@ -816,7 +816,6 @@ class Window(QMainWindow):
         )
         self.selected_speaker_id = speaker_id
         self.selected_speaker_name = clean
-        self._apply_level_fit_window()
         self.level_alignment_applied = False
         if hasattr(self, "level_alignment_apply_button"):
             state_for_level = self.speaker_workflows.get(speaker_id)
@@ -844,6 +843,7 @@ class Window(QMainWindow):
                 driver_type=driver_type, model=known_models.get(speaker_id, ""),
             )
         state_for_speaker = self.speaker_workflows[speaker_id]
+        self._apply_level_fit_window()
         if not state_for_speaker.acoustic_crossover:
             state_for_speaker.acoustic_crossover = default_crossover_settings(speaker_id)
         self._apply_crossover_settings(state_for_speaker.acoustic_crossover)
