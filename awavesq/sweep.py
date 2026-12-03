@@ -545,6 +545,7 @@ def coherent_sum_responses(
     gains_db: dict[str, float] | None = None,
     delays_ms: dict[str, float] | None = None,
     polarity_inverted: dict[str, bool] | None = None,
+    phase_rotation_deg: dict[str, float] | None = None,
     frequency_min_hz: float = 20.0,
     frequency_max_hz: float = 20000.0,
     points: int = 2000,
@@ -583,17 +584,22 @@ def coherent_sum_responses(
     gains_db = gains_db or {}
     delays_ms = delays_ms or {}
     polarity_inverted = polarity_inverted or {}
+    phase_rotation_deg = phase_rotation_deg or {}
     for component_id, (f, magnitude, phase) in cleaned.items():
         mag = np.interp(np.log(grid), np.log(f), magnitude)
         ph = np.interp(np.log(grid), np.log(f), phase)
         gain = float(gains_db.get(component_id, 0.0))
         delay = float(delays_ms.get(component_id, 0.0))
+        rotation = float(phase_rotation_deg.get(component_id, 0.0))
         if not math.isfinite(gain) or not math.isfinite(delay):
             raise ValueError(f"{component_id}: Gain и Delay должны быть конечными числами.")
+        if not math.isfinite(rotation) or not 0.0 <= rotation <= 360.0 or not np.isclose(rotation / 6.0, round(rotation / 6.0), atol=1e-8):
+            raise ValueError(f"{component_id}: Phase Rotation должен быть 0…360° с шагом 6°.")
         polarity = -1.0 if bool(polarity_inverted.get(component_id, False)) else 1.0
         transfer = (10.0 ** (mag / 20.0)) * np.exp(1j * ph)
         transfer *= 10.0 ** (gain / 20.0)
         transfer *= polarity * np.exp(-1j * 2.0 * np.pi * grid * delay / 1000.0)
+        transfer *= np.exp(1j * np.deg2rad(rotation))
         total += transfer
     summed_magnitude = 20.0 * np.log10(np.maximum(np.abs(total), 1e-12))
     summed_phase = np.unwrap(np.angle(total))
@@ -613,6 +619,11 @@ def coherent_sum_crossover_pair(
     *,
     octave_width: float = 1.0,
     points: int = 512,
+    *,
+    gains_db: dict[str, float] | None = None,
+    delays_ms: dict[str, float] | None = None,
+    polarity_inverted: dict[str, bool] | None = None,
+    phase_rotation_deg: dict[str, float] | None = None,
 ) -> SweepSumResponse:
     """Sum exactly two adjacent drivers in a local band around their crossover.
 
@@ -636,4 +647,7 @@ def coherent_sum_crossover_pair(
         frequency_min_hz=center / ratio,
         frequency_max_hz=center * ratio,
         points=points,
+        gains_db=gains_db, delays_ms=delays_ms,
+        polarity_inverted=polarity_inverted,
+        phase_rotation_deg=phase_rotation_deg,
     )
