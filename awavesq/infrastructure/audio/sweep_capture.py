@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+from scipy.io import wavfile
 
 from awavesq.domain.sweep import SweepStimulus
 
