@@ -1950,6 +1950,7 @@ class Window(QMainWindow):
         state.geometric_delay_ms = float(self.dsp_delay_ms.value())
         state.polarity_inverted = self.dsp_polarity_check.isChecked()
         self.sweep_sum_response = None
+        self.sweep_sum_responses = {}
         self.refresh_frequency_plot()
         state.transfer_status = {
             "routing": "configured" if state.dsp_input_channel and state.dsp_output_channel else "missing",
@@ -2428,6 +2429,7 @@ class Window(QMainWindow):
         restoring_state = str(reason).startswith("Восстановлено состояние")
         if not restoring_state:
             self.sweep_sum_response = None
+            self.sweep_sum_responses = {}
             self.level_alignment_applied = False
             state = self.speaker_workflows.get(getattr(self, "selected_speaker_id", None))
             if state is not None:
@@ -3303,6 +3305,7 @@ class Window(QMainWindow):
             state.transfer_status["gain"] = "measured"
         self.level_alignment_applied = True
         self.sweep_sum_response = None
+        self.sweep_sum_responses = {}
         self.refresh_frequency_plot()
         if self.project_data:
             self.project_data["level_alignment_applied"] = True
@@ -3344,6 +3347,7 @@ class Window(QMainWindow):
         self.sweep_results = {}
         self.sweep_analysis_by_speaker = {}
         self.sweep_sum_response = None
+        self.sweep_sum_responses = {}
 
         progress = QGroupBox("Порядок измерений")
         progress_layout = QVBoxLayout(progress)
@@ -3703,6 +3707,7 @@ class Window(QMainWindow):
                 )
             self.sweep_sum_responses = results
             self.sweep_sum_response = None
+            self.sweep_sum_responses = {}
             self.refresh_frequency_plot()
             bands = "; ".join(
                 f"{name}: {item.frequencies_hz[0]:.1f}–{item.frequencies_hz[-1]:.1f} Hz"
@@ -3719,6 +3724,7 @@ class Window(QMainWindow):
         except Exception as exc:
             self.sweep_sum_responses = {}
             self.sweep_sum_response = None
+            self.sweep_sum_responses = {}
             self.refresh_frequency_plot()
             QMessageBox.warning(self, "Ошибка когерентного суммирования", str(exc))
 
@@ -3823,6 +3829,7 @@ class Window(QMainWindow):
         analysis = payload["analysis"]
         self.sweep_analysis_by_speaker[speaker_id] = analysis
         self.sweep_sum_response = None
+        self.sweep_sum_responses = {}
         self.refresh_sweep_phase_table()
         self.refresh_frequency_plot()
         self.sweep_status.setText(
