@@ -10,6 +10,9 @@ from PySide6.QtWidgets import (
     QScrollArea, QSplitter, QSizePolicy, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+import matplotlib
+matplotlib.rcParams["font.family"] = "DejaVu Sans"
+matplotlib.rcParams["axes.unicode_minus"] = False
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter, LogLocator, MultipleLocator
@@ -40,7 +43,7 @@ from awavesq.target_profiles import (
 )
 
 DARK = """
-QMainWindow,QWidget{background:#111820;color:#dce6ef;font-family:'Segoe UI';font-size:9pt}
+QMainWindow,QWidget{background:#111820;color:#dce6ef;font-family:'Arial';font-size:9pt}
 QMainWindow{background:#0d131a}
 QFrame#side{background:#0b1118;border-right:1px solid #263544}
 QFrame#frequencyPanel,QFrame#card{background:#151f29}
@@ -495,7 +498,7 @@ class Window(QMainWindow):
         self.frequency_readout = QLabel("Курсор: наведите на график")
         self.frequency_readout.setStyleSheet(
             "padding:4px 6px;background:#17232e;color:#c9d9e5;border:1px solid #344858;"
-            "border-radius:4px;font-family:Consolas;font-size:8pt"
+            "border-radius:4px;font-family:Arial;font-size:8pt"
         )
         panel_layout.addWidget(self.frequency_readout)
         configure_frequency_plot(self.frequency_canvas, self.frequency_axes, self.frequency_readout)
