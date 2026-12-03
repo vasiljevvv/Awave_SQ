@@ -357,6 +357,7 @@ class MeasurementControllerMixin:
             int(self.mmm_record_samples.value()), int(self.mmm_averages.value()),
             float(self.mmm_level.value()), calibration, measurement_dir,
             self.measurement_service.reference_band_for_speaker(self.selected_speaker_id),
+            self.measurement_service,
         )
         self.mmm_worker.result_ready.connect(self.on_mmm_result)
         self.mmm_worker.failed.connect(self.on_mmm_failed)
