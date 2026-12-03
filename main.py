@@ -1018,6 +1018,17 @@ class Window(QMainWindow):
         warning.setWordWrap(True)
         warning.setStyleSheet("padding:7px;border:1px solid #9a7138;border-radius:6px;background:#2b2418;color:#f0d7a8")
         layout.addWidget(warning)
+        self.mmm_protocol_confirm = QCheckBox(
+            "Подтверждаю: мастер-громкость системы и цифровой уровень тестового сигнала "
+            "не менялись относительно остальных исходных замеров этого проекта."
+        )
+        self.mmm_protocol_confirm.setWordWrap(True)
+        self.mmm_mute_confirm = QCheckBox(
+            "Подтверждаю: активен только выбранный измеряемый динамик; остальные выходы DSP отключены."
+        )
+        self.mmm_mute_confirm.setWordWrap(True)
+        layout.addWidget(self.mmm_protocol_confirm)
+        layout.addWidget(self.mmm_mute_confirm)
         form = QFormLayout()
         form.setContentsMargins(0, 2, 0, 2)
         form.setHorizontalSpacing(12)
@@ -1129,6 +1140,19 @@ class Window(QMainWindow):
             QMessageBox.warning(self, "Динамик не выбран", "Вернитесь к схеме автомобиля и выберите динамик.")
             self.tabs.setCurrentIndex(1)
             return
+        if not self.mmm_protocol_confirm.isChecked():
+            QMessageBox.warning(
+                self, "Не подтверждён уровень измерения",
+                "Перед каждым замером подтвердите, что мастер-громкость и цифровой уровень тестового сигнала "
+                "не менялись относительно остальных исходных измерений проекта."
+            )
+            return
+        if not self.mmm_mute_confirm.isChecked():
+            QMessageBox.warning(
+                self, "Не подтверждена маршрутизация",
+                "Отключите остальные выходы DSP и подтвердите, что работает только выбранный динамик."
+            )
+            return
         device = self.selected_device()
         output_device = self.mmm_output.currentData()
         if device is None or output_device is None:
@@ -1168,6 +1192,8 @@ class Window(QMainWindow):
             "microphone_calibration_orientation": self.orientation.currentText(),
             "microphone_calibration_source": calibration.source if calibration else None,
             "digital_stimulus_level_dbfs_peak": float(self.mmm_level.value()),
+            "master_volume_consistency_confirmed": bool(self.mmm_protocol_confirm.isChecked()),
+            "single_speaker_routing_confirmed": bool(self.mmm_mute_confirm.isChecked()),
             "driver_type": self.mmm_driver_type.currentText().strip(),
             "project_name": self.project_data.get("project_name"),
             "project_dir": self.project_data.get("project_dir"),
@@ -1199,7 +1225,7 @@ class Window(QMainWindow):
         self.mmm_start.setEnabled(False)
         self.mmm_start.setText("MMM выполняется…")
         self.mmm_stop.setEnabled(True)
-        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_averages, self.mmm_driver_type, self.rew_import_button):
+        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_averages, self.mmm_driver_type, self.mmm_protocol_confirm, self.mmm_mute_confirm, self.rew_import_button):
             control.setEnabled(False)
         self.mmm_status.setText(
             "Измерение выполняется. Медленно перемещайте микрофон в зоне головы; "
@@ -1320,6 +1346,8 @@ class Window(QMainWindow):
             self.validation_measure_button.setEnabled(True)
         for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_averages, self.mmm_driver_type, self.rew_import_button):
             control.setEnabled(True)
+        self.mmm_protocol_confirm.setChecked(False)
+        self.mmm_mute_confirm.setChecked(False)
         if worker is not None:
             worker.deleteLater()
 
