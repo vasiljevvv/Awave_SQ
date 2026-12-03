@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
+import json
+import math
 import threading
 
 import numpy as np
@@ -410,3 +412,99 @@ def capture_sweep(
         saved_path = folder / "sweep_input.wav"
         wavfile.write(saved_path, rate, signal)
     return signal, saved_path
+
+
+
+@dataclass(frozen=True)
+class PhaseAlignment:
+    phase_difference_deg: float
+    delay_to_add_to_reference_ms: float
+    residual_phase_deg: float
+
+
+def phase_at_frequency(analysis: SweepAnalysis, frequency_hz: float) -> float:
+    """Interpolate unwrapped phase on a logarithmic frequency axis."""
+    frequency = float(frequency_hz)
+    if not math.isfinite(frequency) or frequency <= 0:
+        raise ValueError("Частота для анализа фазы должна быть положительной.")
+    f = np.asarray(analysis.frequencies_hz, dtype=float)
+    phase = np.asarray(analysis.phase_rad, dtype=float)
+    valid = np.isfinite(f) & np.isfinite(phase) & (f > 0)
+    if np.count_nonzero(valid) < 2:
+        raise ValueError("Недостаточно валидных точек для интерполяции фазы.")
+    f, phase = f[valid], phase[valid]
+    order = np.argsort(f)
+    f, phase = f[order], phase[order]
+    if frequency < f[0] or frequency > f[-1]:
+        raise ValueError(
+            f"Частота {frequency:.1f} Hz находится вне измеренного диапазона "
+            f"{f[0]:.1f}…{f[-1]:.1f} Hz."
+        )
+    return float(np.interp(np.log(frequency), np.log(f), phase))
+
+
+def calculate_phase_alignment(
+    reference_phase_rad: float,
+    measured_phase_rad: float,
+    frequency_hz: float,
+    *,
+    arrival_difference_ms: float = 0.0,
+) -> PhaseAlignment:
+    """Find a phase-cycle-consistent delay to add to the reference channel.
+
+    Positive delay means delay the reference channel; negative delay means
+    delay the measured channel by the absolute value. The arrival-time
+    difference selects the physically nearest 2π phase-cycle solution.
+    """
+    reference = float(reference_phase_rad)
+    measured = float(measured_phase_rad)
+    frequency = float(frequency_hz)
+    arrival = float(arrival_difference_ms) / 1000.0
+    if not all(map(math.isfinite, (reference, measured, frequency, arrival))):
+        raise ValueError("Фазовые данные и задержка должны быть конечными числами.")
+    if frequency <= 0:
+        raise ValueError("Частота сведения должна быть положительной.")
+    phase_delta = reference - measured
+    base_delay = phase_delta / (2.0 * np.pi * frequency)
+    cycle_period = 1.0 / frequency
+    cycle = int(round((arrival - base_delay) / cycle_period))
+    delay_seconds = base_delay + cycle * cycle_period
+    corrected_reference_phase = reference - 2.0 * np.pi * frequency * delay_seconds
+    residual = (corrected_reference_phase - measured + np.pi) % (2.0 * np.pi) - np.pi
+    original = (measured - reference + np.pi) % (2.0 * np.pi) - np.pi
+    return PhaseAlignment(
+        phase_difference_deg=float(np.degrees(original)),
+        delay_to_add_to_reference_ms=float(delay_seconds * 1000.0),
+        residual_phase_deg=float(np.degrees(residual)),
+    )
+
+
+def load_sweep_analysis(directory: str | Path) -> SweepAnalysis:
+    """Reload a completed Sweep analysis from its project folder."""
+    folder = Path(directory)
+    metadata = json.loads((folder / "metadata.json").read_text(encoding="utf-8"))
+    with np.load(folder / "sweep_analysis.npz") as archive:
+        frequencies = np.asarray(archive["frequencies_hz"], dtype=float)
+        magnitude = np.asarray(archive["magnitude_db"], dtype=float)
+        phase = np.asarray(archive["phase_rad"], dtype=float)
+        impulse = np.asarray(archive["impulse_response"], dtype=float)
+        times = np.asarray(archive["impulse_time_seconds"], dtype=float)
+    markers = TimingMarkers(
+        first_sample=int(metadata["marker_first_sample"]),
+        second_sample=int(metadata["marker_second_sample"]),
+        expected_separation_samples=int(metadata["marker_expected_separation_samples"]),
+        observed_separation_samples=int(metadata["marker_observed_separation_samples"]),
+        drift_ppm=float(metadata["clock_drift_ppm"]),
+        correlation_first=float(metadata.get("marker_correlation_first", 0.0)),
+        correlation_second=float(metadata.get("marker_correlation_second", 0.0)),
+    )
+    return SweepAnalysis(
+        frequencies_hz=frequencies,
+        magnitude_db=magnitude,
+        phase_rad=phase,
+        impulse_response=impulse,
+        impulse_time_seconds=times,
+        arrival_delay_ms=float(metadata["arrival_delay_ms"]),
+        clock_drift_ppm=float(metadata["clock_drift_ppm"]),
+        timing_markers=markers,
+    )
