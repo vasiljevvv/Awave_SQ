@@ -13,6 +13,10 @@ matplotlib.rcParams["font.family"] = "DejaVu Sans"
 matplotlib.rcParams["axes.unicode_minus"] = False
 
 from awavesq.application.tuning_assistant import evaluate_tuning_workflow
+from awavesq.application.measurement_service import MeasurementService
+from awavesq.application.project_service import ProjectService
+from awavesq.application.calibration_service import CalibrationService
+from awavesq.application.export_service import ExportService
 from awavesq.ui.shell import build_main_shell
 from awavesq.ui.frequency_plot import configure_frequency_plot
 from awavesq.ui.project_controller import ProjectControllerMixin
@@ -26,8 +30,9 @@ from awavesq.ui.validation_controller import ValidationControllerMixin
 
 class Window(ValidationControllerMixin, EqControllerMixin, MeasurementControllerMixin, PhaseControllerMixin, LevelAlignmentControllerMixin, SpeakerControllerMixin, ProjectControllerMixin, QMainWindow):
     def __init__(
-        self, *, measurement_service, project_service,
-        calibration_service, export_service,
+        self, *, measurement_service: MeasurementService,
+        project_service: ProjectService, calibration_service: CalibrationService,
+        export_service: ExportService,
     ):
         super().__init__()
         self.measurement_service = measurement_service

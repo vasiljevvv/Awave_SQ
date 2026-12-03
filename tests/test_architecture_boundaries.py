@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FORBIDDEN_CORE_IMPORTS = {"PySide6", "PyQt5", "PyQt6", "matplotlib", "main", "awavesq.ui"}
 FORBIDDEN_UI_MODULES = {
     "awavesq.infrastructure",
+    "awavesq.core",
     "awavesq.audio",
     "awavesq.projects",
     "awavesq.mmm",
