@@ -719,6 +719,27 @@ class Window(QMainWindow):
             }
         if hasattr(self, "cross_hpf_enabled"):
             state.acoustic_crossover = self._current_crossover_settings()
+        if self.crossover_solution is not None:
+            state.digital_crossover = {
+                "alignment": self.crossover_solution.alignment,
+                "acoustic_family": self.crossover_solution.acoustic_family,
+                "acoustic_order": int(self.crossover_solution.acoustic_order),
+                "acoustic_frequency_hz": float(self.crossover_solution.acoustic_frequency_hz),
+                "error_rms_db": float(self.crossover_solution.error_rms_db),
+                "filters": [
+                    {"kind": item.kind, "frequency_hz": float(item.frequency_hz),
+                     "gain_db": float(item.gain_db), "q": float(item.q)}
+                    for item in self.crossover_solution.filters
+                ],
+            }
+        if self.eq_solution is not None:
+            state.peq = [
+                {"frequency_hz": float(item.frequency_hz),
+                 "gain_db": float(item.gain_db), "q": float(item.q)}
+                for item in self.eq_solution.filters
+            ]
+            state.preamp_db = float(self.eq_solution.recommended_preamp_db)
+            state.target_level_db = float(self.target_level_db.value())
         self._persist_speaker_workflows()
 
     def _restore_speaker_state(self, state):
@@ -2288,6 +2309,7 @@ class Window(QMainWindow):
                     "и не будет отмечен как завершённый. Подробности: " + solution.message
                 )
             self.eq_solution = solution
+            self._save_current_speaker_state()
             self.refresh_frequency_plot()
             self.peq.setRowCount(31)
             for row in range(31):
@@ -2461,6 +2483,7 @@ class Window(QMainWindow):
                     ))
 
             self.crossover_solution = solution
+            self._save_current_speaker_state()
             self.refresh_frequency_plot()
             self.autoeq_run_button.setEnabled(True)
             self.cross_table.setRowCount(len(rows))
@@ -2622,6 +2645,11 @@ class Window(QMainWindow):
                 "smoothing": report.smoothing,
             }
             self.validation_iterations.append(history_item)
+            speaker_state = self.speaker_workflows.get(self.selected_speaker_id)
+            if speaker_state is not None:
+                speaker_state.validation_history.append(history_item)
+                speaker_state.validation_history = speaker_state.validation_history[-50:]
+                self._persist_speaker_workflows()
             try:
                 import json
                 project_dir = Path(self.project_data["project_dir"])
