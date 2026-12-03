@@ -527,6 +527,13 @@ class Window(QMainWindow):
             ("08", "Выравнивание уровня", 7),
             ("09", "Сведение полос (Sweep)", 8),
         ]
+        if self.tabs.count() != len(items):
+            raise RuntimeError(
+                f"Ошибка конфигурации навигации: страниц {self.tabs.count()}, "
+                f"элементов навигации {len(items)}. Проверьте порядок addtab()."
+            )
+        if [item[2] for item in items] != list(range(self.tabs.count())):
+            raise RuntimeError("Индексы навигации не совпадают с порядком страниц.")
         for number, label, page_index in items:
             button = QPushButton(f"{number}   {label}")
             button.setCheckable(True)
