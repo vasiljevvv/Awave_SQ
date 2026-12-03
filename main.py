@@ -16,6 +16,7 @@ from matplotlib.ticker import FuncFormatter, LogLocator, MultipleLocator
 
 from awavesq.audio import capture_input_test, list_input_devices
 from awavesq.autoeq import effective_eq_band, optimize_peq
+from awavesq.advanced_eq import optimize_shelves_then_peq
 from awavesq.curves import interpolate_response, load_frequency_response
 from awavesq.filters import CrossoverSolution, acoustic_crossover_target, synthesize_acoustic_crossover, synthesize_acoustic_bandpass, auto_select_acoustic_crossover
 from awavesq.calibration import load_calibration
@@ -338,6 +339,7 @@ class Window(QMainWindow):
         self.eq_measurement = None
         self.eq_target = None
         self.eq_solution = None
+        self.advanced_eq_solution = None
         self.crossover_solution = None
         self.sweep_sum_response = None
         self.sweep_sum_responses = {}
@@ -556,7 +558,12 @@ class Window(QMainWindow):
                 plotted += 1
         if self.eq_solution is not None:
             f = np.asarray(self.eq_solution.frequencies_hz, dtype=float)
-            y = np.asarray(self.eq_solution.predicted_db, dtype=float)
+            plotted_response = (
+                self.advanced_eq_solution.predicted_db
+                if self.advanced_eq_solution is not None
+                else self.eq_solution.predicted_db
+            )
+            y = np.asarray(plotted_response, dtype=float)
             mask = np.isfinite(f) & np.isfinite(y) & (f >= 20.0) & (f <= 20000.0)
             if np.count_nonzero(mask) >= 2:
                 axes.semilogx(f[mask], y[mask], color="#239b55", linewidth=1.9,
@@ -977,6 +984,7 @@ class Window(QMainWindow):
         # from this speaker's own measurement and target.
         self.crossover_solution = None
         self.eq_solution = None
+        self.advanced_eq_solution = None
         self.target_level_confirmed = False
         self.recommended_target_level = None
         self.level_alignment_applied = bool((self.project_data or {}).get("level_alignment_applied", False))
@@ -1837,6 +1845,53 @@ class Window(QMainWindow):
 
         p = QWidget()
         pl = QVBoxLayout(p)
+        shelf_group = QGroupBox("Дополнительная тональная коррекция — Shelf")
+        shelf_layout = QVBoxLayout(shelf_group)
+        self.shelf_enabled = QCheckBox("Подбирать Low Shelf и High Shelf перед PEQ")
+        self.shelf_enabled.setChecked(False)
+        self.shelf_enabled.setToolTip(
+            "Дополнительный расчёт широкополосной коррекции. Значения являются кандидатами модели; "
+            "они не переносятся в DSP и не входят в независимый экспорт до проверки параметров A10D."
+        )
+        shelf_layout.addWidget(self.shelf_enabled)
+        shelf_form = QFormLayout()
+        self.shelf_gain_limit = QDoubleSpinBox()
+        self.shelf_gain_limit.setRange(0.5, 12.0)
+        self.shelf_gain_limit.setDecimals(1)
+        self.shelf_gain_limit.setSingleStep(0.5)
+        self.shelf_gain_limit.setValue(6.0)
+        self.shelf_gain_limit.setSuffix(" dB")
+        self.shelf_slope_min = QDoubleSpinBox()
+        self.shelf_slope_min.setRange(0.1, 2.0)
+        self.shelf_slope_min.setDecimals(1)
+        self.shelf_slope_min.setSingleStep(0.1)
+        self.shelf_slope_min.setValue(0.3)
+        self.shelf_slope_max = QDoubleSpinBox()
+        self.shelf_slope_max.setRange(0.1, 2.0)
+        self.shelf_slope_max.setDecimals(1)
+        self.shelf_slope_max.setSingleStep(0.1)
+        self.shelf_slope_max.setValue(1.0)
+        shelf_form.addRow("Предел поиска Gain", self.shelf_gain_limit)
+        shelf_form.addRow("Минимальный slope", self.shelf_slope_min)
+        shelf_form.addRow("Максимальный slope", self.shelf_slope_max)
+        shelf_layout.addLayout(shelf_form)
+        self.shelf_candidate_table = QTableWidget(2, 4)
+        self.shelf_candidate_table.setHorizontalHeaderLabels(["Блок", "Частота, Hz", "Gain, dB", "Slope"])
+        self.shelf_candidate_table.setVerticalHeaderLabels(["Low Shelf", "High Shelf"])
+        self.shelf_candidate_table.setMaximumHeight(115)
+        self.shelf_candidate_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        shelf_layout.addWidget(self.shelf_candidate_table)
+        shelf_note = QLabel(
+            "Важно: это расчётные кандидаты. Пока не подтверждены частотные диапазоны, slope/Q и точная "
+            "передаточная функция Shelf в Awave A10D, параметры не экспортируются и не переносятся автоматически."
+        )
+        shelf_note.setWordWrap(True)
+        shelf_note.setStyleSheet("font-size:8pt;color:#d4b77a;padding:2px")
+        shelf_layout.addWidget(shelf_note)
+        pl.addWidget(shelf_group)
+        self.shelf_enabled.toggled.connect(self._invalidate_autoeq_only)
+        for control in (self.shelf_gain_limit, self.shelf_slope_min, self.shelf_slope_max):
+            control.valueChanged.connect(self._invalidate_autoeq_only)
         self.peq = QTableWidget(31, 4)
         self.peq.setMaximumHeight(300)
         self.peq.setHorizontalHeaderLabels(["№", "Frequency (Hz)", "Gain (dB)", "Q"])
@@ -2399,6 +2454,8 @@ class Window(QMainWindow):
     def _invalidate_crossover_stage(self):
         self.crossover_solution = None
         self.eq_solution = None
+        self.advanced_eq_solution = None
+        self.advanced_eq_solution = None
         current_state = self.speaker_workflows.get(getattr(self, "selected_speaker_id", None))
         if current_state is not None:
             current_state.digital_crossover = None
@@ -2477,6 +2534,7 @@ class Window(QMainWindow):
         self.recommended_target_level = None
         self.crossover_solution = None
         self.eq_solution = None
+        self.advanced_eq_solution = None
         if hasattr(self, "cross_table"):
             self.cross_table.setRowCount(0)
             self.digital_cross_table.setRowCount(0)
@@ -2588,6 +2646,37 @@ class Window(QMainWindow):
         """Refresh the shared frequency-response plot."""
         self.refresh_frequency_plot()
 
+    def _invalidate_autoeq_only(self, *_args):
+        """Clear only downstream EQ results; preserve the confirmed target and crossover."""
+        self.eq_solution = None
+        self.advanced_eq_solution = None
+        state = self.speaker_workflows.get(getattr(self, "selected_speaker_id", None))
+        if state is not None:
+            state.peq = []
+            state.preamp_db = 0.0
+            state.validation_history = []
+        if hasattr(self, "peq"):
+            self.peq.setRowCount(31)
+            for row in range(31):
+                for col, value in enumerate((str(row + 1), "0", "0", "0")):
+                    self.peq.setItem(row, col, QTableWidgetItem(value))
+        if hasattr(self, "shelf_candidate_table"):
+            for row in range(2):
+                for col in range(4):
+                    self.shelf_candidate_table.setItem(row, col, QTableWidgetItem("—"))
+        if hasattr(self, "autoeq_run_button"):
+            self.autoeq_run_button.setEnabled(
+                bool(self.target_level_confirmed and self.crossover_solution is not None)
+            )
+            self.autoeq_run_button.setText("3. Выполнить AutoEQ")
+        if hasattr(self, "eq_status"):
+            self.eq_status.setText("Настройки AutoEQ изменены. Выполните расчёт заново.")
+        self.validation_report = None
+        self.validation_payload = None
+        self.validation_raw_payload = None
+        self.refresh_frequency_plot()
+        self._refresh_navigation()
+
     def run_autoeq(self):
         # A failed rerun must never leave a stale prior solution visible or valid.
         self.validation_report = None
@@ -2652,14 +2741,46 @@ class Window(QMainWindow):
                     f"на {reference_shift:+.2f} dB. Расчёт остановлен."
                 )
 
-            solution = optimize_peq(
-                frequencies, post_crossover, target, sample_rate,
-                max_filters=int(self.count.value()),
-                min_frequency_hz=low_hz,
-                max_frequency_hz=high_hz,
-                max_boost_db=float(self.eq_boost.value()),
-                max_cut_db=float(self.eq_cut.value()),
-            )
+            advanced_solution = None
+            if self.shelf_enabled.isChecked():
+                if self.shelf_slope_min.value() > self.shelf_slope_max.value():
+                    raise ValueError("Минимальный Shelf slope не может быть выше максимального.")
+                advanced_solution = optimize_shelves_then_peq(
+                    frequencies, post_crossover, target, sample_rate,
+                    min_frequency_hz=low_hz,
+                    max_frequency_hz=high_hz,
+                    shelf_gain_limit_db=float(self.shelf_gain_limit.value()),
+                    shelf_slope_min=float(self.shelf_slope_min.value()),
+                    shelf_slope_max=float(self.shelf_slope_max.value()),
+                    max_peq_filters=int(self.count.value()),
+                    max_boost_db=float(self.eq_boost.value()),
+                    max_cut_db=float(self.eq_cut.value()),
+                )
+                if not advanced_solution.success:
+                    raise RuntimeError("Shelf-assisted AutoEQ не подтвердил сходимость: " + advanced_solution.message)
+                solution = advanced_solution.peq
+            else:
+                solution = optimize_peq(
+                    frequencies, post_crossover, target, sample_rate,
+                    max_filters=int(self.count.value()),
+                    min_frequency_hz=low_hz,
+                    max_frequency_hz=high_hz,
+                    max_boost_db=float(self.eq_boost.value()),
+                    max_cut_db=float(self.eq_cut.value()),
+                )
+            self.advanced_eq_solution = advanced_solution
+            if advanced_solution is not None:
+                for row, section in enumerate((advanced_solution.low_shelf, advanced_solution.high_shelf)):
+                    values = ("—", "—", "—", "—") if section is None else (
+                        f"{section.kind}", f"{section.frequency_hz:.1f}",
+                        f"{section.gain_db:+.2f}", f"{section.slope:.2f}",
+                    )
+                    for col, value in enumerate(values):
+                        self.shelf_candidate_table.setItem(row, col, QTableWidgetItem(value))
+            else:
+                for row in range(2):
+                    for col in range(4):
+                        self.shelf_candidate_table.setItem(row, col, QTableWidgetItem("—"))
             if not solution.success:
                 raise RuntimeError(
                     "Оптимизатор PEQ не подтвердил сходимость. Результат не принят "
@@ -2700,6 +2821,13 @@ class Window(QMainWindow):
                 "мощности усилителя и хода динамика."
                 if low_frequency_boosts else ""
             )
+            shelf_note = (
+                f" Shelf-кандидаты: Low={advanced_solution.low_shelf.gain_db:+.2f} dB / "
+                f"High={advanced_solution.high_shelf.gain_db:+.2f} dB; "
+                f"общая RMS-ошибка {advanced_solution.error_rms_db:.2f} dB. "
+                "Эти блоки пока только расчётные и не входят в экспорт."
+                if advanced_solution is not None else ""
+            )
             self.eq_status.setText(
                 f"Источник: {source_name}. Кроссовер: {crossover_note}. "
                 f"Уровень цели: {target_level:.1f} dB ({level_note}). "
@@ -2708,7 +2836,7 @@ class Window(QMainWindow):
                 f"Ошибка RMS: {solution.error_rms_db:.2f} dB. "
                 f"Пиковая коррекция: {solution.peak_correction_db:.2f} dB; "
                 f"рекомендуемый preamp: {solution.recommended_preamp_db:.2f} dB. "
-                f"{solution.message}{low_boost_note}"
+                f"{solution.message}{low_boost_note}{shelf_note}"
             )
             self._refresh_navigation()
         except Exception as exc:
