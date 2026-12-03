@@ -316,6 +316,7 @@ class Window(QMainWindow):
         self.output_devices = []
         self.calibrations = {}
         self.mmm_worker = None
+        self.sweep_worker = None
         self.last_mmm_payload = None
         self.last_mmm_context = None
         self.pending_mmm_context = None
@@ -3077,16 +3078,17 @@ class Window(QMainWindow):
         layout.addWidget(intro)
 
         self.sweep_steps = [
-            {"name": "Широкополосник — правый CDT ES-02A", "channel": "R", "reference_only": False},
-            {"name": "Широкополосник — левый CDT ES-02A", "channel": "L", "reference_only": True},
-            {"name": "Мидбас — левый Best Balance R6", "channel": "L", "reference_only": True},
-            {"name": "Мидбас — правый Best Balance R6", "channel": "L", "reference_only": True},
-            {"name": "Тыловой динамик — левый (модель не задана)", "channel": "L", "reference_only": True},
-            {"name": "Тыловой динамик — правый (модель не задана)", "channel": "L", "reference_only": True},
-            {"name": "Сабвуфер — Recoil PW10D2", "channel": "L", "reference_only": True},
+            {"name": "Широкополосник — правый CDT ES-02A", "speaker_id": "wide_r", "channel": "R"},
+            {"name": "Широкополосник — левый CDT ES-02A", "speaker_id": "wide_l", "channel": "L"},
+            {"name": "Мидбас — левый Best Balance R6", "speaker_id": "mid_l", "channel": "L"},
+            {"name": "Мидбас — правый Best Balance R6", "speaker_id": "mid_r", "channel": "L"},
+            {"name": "Тыловой динамик — левый (модель не задана)", "speaker_id": "rear_l", "channel": "L"},
+            {"name": "Тыловой динамик — правый (модель не задана)", "speaker_id": "rear_r", "channel": "L"},
+            {"name": "Сабвуфер — Recoil PW10D2", "speaker_id": "sub", "channel": "L"},
         ]
         self.sweep_step_index = 0
         self.sweep_completed_steps = set()
+        self.sweep_results = {}
 
         progress = QGroupBox("Порядок измерений")
         progress_layout = QVBoxLayout(progress)
@@ -3149,17 +3151,27 @@ class Window(QMainWindow):
         self.sweep_confirm_button.setProperty("role", "primary")
         self.sweep_confirm_button.clicked.connect(self.check_sweep_readiness)
         buttons.addWidget(self.sweep_confirm_button)
-        self.sweep_start_button = QPushButton("Начать измерение")
+        self.sweep_start_button = QPushButton("Начать Sweep")
         self.sweep_start_button.setEnabled(False)
-        self.sweep_start_button.setToolTip(
-            "Запуск станет доступен после реализации Sweep-движка и коррекции clock drift."
-        )
+        self.sweep_start_button.clicked.connect(self.start_sweep_measurement)
         buttons.addWidget(self.sweep_start_button)
+        self.sweep_cancel_button = QPushButton("Остановить")
+        self.sweep_cancel_button.setProperty("role", "danger")
+        self.sweep_cancel_button.setEnabled(False)
+        self.sweep_cancel_button.clicked.connect(self.cancel_sweep_measurement)
+        buttons.addWidget(self.sweep_cancel_button)
+        self.sweep_repeat_button = QPushButton("Повторить этап")
+        self.sweep_repeat_button.setEnabled(False)
+        self.sweep_repeat_button.clicked.connect(self.repeat_sweep_measurement)
+        buttons.addWidget(self.sweep_repeat_button)
+        self.sweep_next_button = QPushButton("Следующий этап")
+        self.sweep_next_button.setEnabled(False)
+        self.sweep_next_button.clicked.connect(self.next_sweep_step)
+        buttons.addWidget(self.sweep_next_button)
         layout.addLayout(buttons)
 
         self.sweep_status = QLabel(
-            "Этап 1 из 7. Проверьте маршрутизацию и состояние Mute в DSP. "
-            "Измерительный движок пока не подключён."
+            "Sweep-движок подключён. Выполните проверку маршрутизации и Mute перед запуском."
         )
         self.sweep_status.setWordWrap(True)
         self.sweep_status.setStyleSheet("padding:10px;border:1px solid #8a713d;border-radius:7px;background:#2b2418;color:#f0d7a8")
@@ -3210,10 +3222,15 @@ class Window(QMainWindow):
         for control in (self.sweep_route_confirm, self.sweep_mute_confirm, self.sweep_gate_confirm):
             control.setChecked(False)
         self.sweep_start_button.setEnabled(False)
+        self.sweep_repeat_button.setEnabled(self.sweep_step_index in self.sweep_completed_steps)
+        self.sweep_next_button.setEnabled(
+            self.sweep_step_index in self.sweep_completed_steps
+            and self.sweep_step_index < len(self.sweep_steps) - 1
+        )
         self.sweep_status.setText(
             f"Подготовка этапа {self.sweep_step_index + 1}/{total}. "
-            "После проверки схема будет отмечена как подготовленная; этап не будет считаться "
-            "измеренным без фактической записи Sweep."
+            "После подтверждения будет выполнена двухканальная запись Sweep с двумя "
+            "акустическими маркерами для оценки clock drift."
         )
 
     def check_sweep_readiness(self):
@@ -3251,11 +3268,143 @@ class Window(QMainWindow):
         self.sweep_status.setText(
             f"Подготовка этапа {self.sweep_step_index + 1}/{len(self.sweep_steps)} подтверждена.\n"
             f"{route_text}\n"
-            "Запуск измерения пока заблокирован: Sweep-движок, обработка двух временных маркеров "
-            "и коррекция clock drift ещё не реализованы. Этап не отмечен как выполненный."
+            "Готово к записи: Sweep будет записан с микрофона, оба маркера будут "
+            "использованы для коррекции clock drift."
         )
+        self.sweep_start_button.setEnabled(True)
         self.sweep_status.setStyleSheet("padding:10px;border:1px solid #4b9b70;border-radius:7px;background:#172a22;color:#c5ead4")
         self.statusBar().showMessage("Схема текущего этапа сведения проверена.")
+    def start_sweep_measurement(self, repeat=False):
+        if self.sweep_worker is not None:
+            return
+        if not self.project_data:
+            QMessageBox.warning(self, "Нет проекта", "Сначала создайте или откройте проект.")
+            return
+        if not all((
+            self.sweep_route_confirm.isChecked(),
+            self.sweep_mute_confirm.isChecked(),
+            self.sweep_previous_mute_confirm.isChecked(),
+            self.sweep_gate_confirm.isChecked(),
+        )):
+            QMessageBox.warning(self, "Подготовка не подтверждена", "Повторно проверьте маршрутизацию и Mute.")
+            return
+        output_index = self.sweep_output.currentData()
+        output = next((device for device in self.output_devices if device.index == output_index), None)
+        input_device = self.selected_device()
+        if output is None or input_device is None:
+            QMessageBox.warning(self, "Аудиоустройства", "Выберите USB-микрофон и стереовыход.")
+            return
+        step = self.sweep_steps[self.sweep_step_index]
+        try:
+            sample_rate = int(self.rate.currentText())
+            stimulus = build_sweep_stimulus(
+                sample_rate=sample_rate,
+                sweep_duration_seconds=5.0,
+                start_frequency_hz=20.0,
+                end_frequency_hz=min(20000.0, sample_rate * 0.45),
+                sweep_level_dbfs=-12.0,
+                marker_level_dbfs=-18.0,
+                sweep_channel=1 if step["channel"] == "R" else 0,
+            )
+            timestamp = datetime.now().astimezone().strftime("%Y%m%d_%H%M%S_%f")
+            output_dir = (
+                Path(self.project_data["project_dir"]) / "Measurements" / "Sweep"
+                / step["speaker_id"] / timestamp
+            )
+            self.sweep_worker = SweepWorker(
+                input_device, output.index, sample_rate, stimulus,
+                output_dir, step["speaker_id"], step["name"],
+            )
+            self.sweep_worker.result_ready.connect(self.on_sweep_result)
+            self.sweep_worker.failed.connect(self.on_sweep_failed)
+            self.sweep_worker.finished.connect(self.on_sweep_worker_finished)
+            self.sweep_start_button.setEnabled(False)
+            self.sweep_confirm_button.setEnabled(False)
+            self.sweep_cancel_button.setEnabled(True)
+            self.sweep_repeat_button.setEnabled(False)
+            self.sweep_next_button.setEnabled(False)
+            mode = "Повтор" if repeat else "Измерение"
+            self.sweep_status.setText(
+                f"{mode}: {step['name']}. Запись Sweep и двух временных маркеров…"
+            )
+            self.sweep_worker.start()
+        except Exception as exc:
+            QMessageBox.critical(self, "Не удалось запустить Sweep", str(exc))
+
+    def repeat_sweep_measurement(self):
+        if self.sweep_step_index in self.sweep_completed_steps:
+            self.start_sweep_measurement(repeat=True)
+
+    def next_sweep_step(self):
+        if self.sweep_step_index not in self.sweep_completed_steps:
+            return
+        if self.sweep_step_index >= len(self.sweep_steps) - 1:
+            self.sweep_status.setText("Все семь этапов Sweep выполнены. Доступен повтор последнего этапа.")
+            self.sweep_next_button.setEnabled(False)
+            return
+        self.sweep_step_index += 1
+        self.update_sweep_route_preview()
+
+    def cancel_sweep_measurement(self):
+        if self.sweep_worker is not None:
+            self.sweep_worker.cancel()
+            self.sweep_status.setText("Остановка Sweep запрошена; ожидается завершение аудиобуфера.")
+
+    def on_sweep_result(self, payload):
+        metadata = dict(payload["metadata"])
+        step_index = self.sweep_step_index
+        speaker_id = metadata["speaker_id"]
+        self.sweep_completed_steps.add(step_index)
+        self.sweep_results.setdefault(step_index, []).append(metadata)
+        try:
+            import json
+            project_dir = Path(self.project_data["project_dir"])
+            manifest_path = project_dir / "awavesq-project.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            by_speaker = manifest.setdefault("sweep_measurements", {})
+            by_speaker.setdefault(speaker_id, []).append(metadata)
+            manifest["sweep_completed_steps"] = sorted(self.sweep_completed_steps)
+            manifest["sweep_step_index"] = int(self.sweep_step_index)
+            write_project_manifest(project_dir, manifest)
+            self.project_data.update(manifest)
+            self.project_data["project_dir"] = str(project_dir)
+        except Exception as exc:
+            self.statusBar().showMessage(f"Sweep записан, но журнал проекта не обновлён: {exc}")
+        analysis = payload["analysis"]
+        self.sweep_status.setText(
+            f"✓ {metadata['step_name']} сохранён. Приход: {analysis.arrival_delay_ms:.3f} ms; "
+            f"clock drift: {analysis.clock_drift_ppm:+.0f} ppm. "
+            f"Файлы: {payload['folder']}. Повторите этап или перейдите дальше."
+        )
+        self.sweep_status.setStyleSheet(
+            "padding:10px;border:1px solid #4b9b70;border-radius:7px;background:#172a22;color:#c5ead4"
+        )
+        self.sweep_repeat_button.setEnabled(True)
+        self.sweep_next_button.setEnabled(step_index < len(self.sweep_steps) - 1)
+        self.sweep_start_button.setEnabled(False)
+        self.sweep_progress.setText("\n".join(
+            ("✓" if i in self.sweep_completed_steps else ("▶" if i == self.sweep_step_index else "○"))
+            + f" {i + 1}. {item['name']}"
+            for i, item in enumerate(self.sweep_steps)
+        ))
+        self._refresh_navigation()
+
+    def on_sweep_failed(self, message):
+        self.sweep_status.setText("Sweep не принят: " + str(message) + ". Этап не отмечен выполненным.")
+        self.sweep_status.setStyleSheet(
+            "padding:10px;border:1px solid #bd5b5b;border-radius:7px;background:#301d22;color:#f2c6cb"
+        )
+        self.sweep_start_button.setEnabled(True)
+        self.sweep_repeat_button.setEnabled(self.sweep_step_index in self.sweep_completed_steps)
+
+    def on_sweep_worker_finished(self):
+        self.sweep_cancel_button.setEnabled(False)
+        self.sweep_confirm_button.setEnabled(True)
+        worker = self.sweep_worker
+        self.sweep_worker = None
+        if worker is not None:
+            worker.deleteLater()
+
     def project_tab(self):
         w = QWidget()
         layout = QVBoxLayout(w)
