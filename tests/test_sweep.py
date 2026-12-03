@@ -11,6 +11,7 @@ from awavesq.sweep import (
     SweepAnalysis,
     phase_at_frequency,
     calculate_phase_alignment,
+    coherent_sum_responses,
 )
 
 
@@ -135,3 +136,60 @@ def test_phase_interpolation_uses_log_frequency_axis():
         timing_markers=None,
     )
     assert phase_at_frequency(analysis, 1000.0) == pytest.approx(0.2 * np.log(1000), abs=1e-4)
+
+
+
+def _synthetic_sweep_analysis(phase_offset=0.0, low=20.0, high=20000.0):
+    frequencies = np.geomspace(low, high, 1000)
+    return SweepAnalysis(
+        frequencies_hz=frequencies,
+        magnitude_db=np.zeros_like(frequencies),
+        phase_rad=np.full_like(frequencies, phase_offset),
+        group_delay_ms=np.zeros_like(frequencies),
+        impulse_response=np.array([1.0]),
+        impulse_time_seconds=np.array([0.0]),
+        arrival_delay_ms=0.0,
+        clock_drift_ppm=0.0,
+        timing_markers=None,
+    )
+
+
+def test_coherent_sum_of_two_identical_sources_is_plus_six_db():
+    result = coherent_sum_responses({
+        "left": _synthetic_sweep_analysis(),
+        "right": _synthetic_sweep_analysis(),
+    })
+    assert result.component_ids == ("left", "right")
+    assert result.magnitude_db == pytest.approx(6.0206, abs=1e-3)
+
+
+def test_coherent_sum_accounts_for_polarity_and_delay():
+    reference = _synthetic_sweep_analysis()
+    same = _synthetic_sweep_analysis()
+    inverted = coherent_sum_responses(
+        {"reference": reference, "inverted": same},
+        polarity_inverted={"inverted": True},
+    )
+    assert np.max(inverted.magnitude_db) < -100.0
+    delayed = coherent_sum_responses(
+        {"reference": reference, "delayed": same},
+        delays_ms={"delayed": 0.25},
+        frequency_min_hz=1000,
+        frequency_max_hz=1000.1,
+        points=128,
+    )
+    assert np.mean(delayed.magnitude_db) == pytest.approx(3.0103, abs=0.05)
+
+
+def test_coherent_sum_uses_only_common_measured_frequency_range():
+    result = coherent_sum_responses({
+        "wide": _synthetic_sweep_analysis(20, 20000),
+        "sub": _synthetic_sweep_analysis(30, 200),
+    })
+    assert result.frequencies_hz[0] >= 30.0
+    assert result.frequencies_hz[-1] <= 200.0
+    with pytest.raises(ValueError, match="общего частотного"):
+        coherent_sum_responses({
+            "a": _synthetic_sweep_analysis(20, 100),
+            "b": _synthetic_sweep_analysis(200, 20000),
+        })
