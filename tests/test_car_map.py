@@ -7,7 +7,7 @@ from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from awavesq.car_map import CarSpeakerMap
+from awavesq.ui.car_map import CarSpeakerMap
 
 
 def test_default_vehicle_map_has_expected_speaker_positions():
