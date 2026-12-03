@@ -20,7 +20,7 @@ This development build includes the per-speaker measurement and AutoEQ workflow,
 - Create/open named measurement projects in a user-selected parent directory; maintain a project manifest and persist the active project between launches.
 - Save MMM WAV/CSV captures in speaker-specific subfolders inside the active project; archive imported REW response files with explicit speaker assignment.
 - Save diagnostic recordings and REW export packages inside the active project when one is selected.
-- Use a compact left-side workflow navigator with locked stages; later steps unlock only after the required project, speaker, measurement, crossover and AutoEQ conditions are met.
+- Use a compact left-side workflow navigator with nine page-aligned stages: project, vehicle/speakers, microphone, source measurements, target/crossover, AutoEQ/DSP transfer, post-EQ validation, level alignment, and sweep summation. Navigation gates follow the actual QTabWidget page order and unlock only after prerequisites are met.
 - Select one of the configured loudspeakers directly on a detailed, scalable top-view passenger-car illustration. The vehicle has a tapered body silhouette, bonnet, windscreen, cabin glazing, seats, console, wheels, mirrors, lights and rear section. Seven independent speaker hotspots support hover highlighting, click selection and visible selected state: left/right A-pillar widebands, left/right front-door midbass drivers, provisional left/right rear-door positions (rear models not specified), and the trunk subwoofer.
 - Associate each MMM or imported REW response with the selected speaker and prevent accidental reuse of a response or stale MMM export after switching speakers or projects.
 - Experimental AutoEQ with up to 31 RBJ peaking filters, custom target-curve import, joint boost/cut fitting, a hard +6 dB maximum per PEQ boost and conservative preamp attenuation based on the complete cascade peak. Default input-peak assumption is 0 dBFS with 1 dB clipping margin.
@@ -153,3 +153,8 @@ The Windows beta workflow validates the test suite before packaging the applicat
 ## Руководство пользователя
 
 Русскоязычное руководство находится в [docs/USER_MANUAL_RU.md](docs/USER_MANUAL_RU.md). Это рабочая редакция, которая обновляется по мере стабилизации функций и интерфейса. PDF-версия будет подготовлена после завершения проверки последовательности операций.
+
+
+### Target-level coverage safeguards
+
+Automatic target-level fitting evaluates a fixed logarithmic frequency grid. It reports both measurement coverage and the percentage that fits the configured PEQ gain limits. Interpolation is restricted to adjacent measurement points no more than 1/6 octave apart; internal gaps and unsupported edges count as unmeasured. The 85% threshold is a level-feasibility gate, not a guarantee of final PEQ fit.
