@@ -23,7 +23,16 @@ def test_main_window_constructs_and_renders_offscreen(monkeypatch):
     # Keep this a GUI smoke test: device discovery and physical audio are
     # tested separately and must not make CI depend on a sound device.
     monkeypatch.setattr(Window, "refresh_devices", lambda self: None)
-    window = Window()
+    from awavesq.infrastructure.bootstrap import (
+        build_calibration_service, build_export_service,
+        build_measurement_service, build_project_service,
+    )
+    window = Window(
+        measurement_service=build_measurement_service(),
+        project_service=build_project_service(),
+        calibration_service=build_calibration_service(),
+        export_service=build_export_service(),
+    )
     try:
         assert window.findChild(QFrame, "sidebar") is not None
         assert window.findChild(QFrame, "topbar") is not None
