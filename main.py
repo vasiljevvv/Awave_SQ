@@ -27,6 +27,7 @@ from awavesq.car_map import CarSpeakerMap
 from awavesq.speaker_workflow import SpeakerWorkflowState, default_crossover_settings
 from awavesq.level_matching import calculate_level_match
 from awavesq.validation import compare_post_eq_response, reoptimize_from_validation
+from awavesq.dsp_copy_assistant import DspPasteWorker
 
 DARK = """
 QMainWindow,QWidget{background:#111820;color:#dce6ef;font-family:'Segoe UI';font-size:9pt}
@@ -252,6 +253,7 @@ class Window(QMainWindow):
         self.level_alignment_applied = False
         self.nav_buttons = []
         self.capture_lock_active = False
+        self.dsp_paste_worker = None
         self.validation_report = None
         self.validation_payload = None
         self.validation_iterations = []
@@ -1504,7 +1506,131 @@ class Window(QMainWindow):
             for col in range(1, 4):
                 self.peq.setItem(row, col, QTableWidgetItem("0"))
         pl.addWidget(self.peq)
+
+        transfer = QGroupBox("Автоматический перенос PEQ в штатное ПО Awave")
+        transfer_layout = QVBoxLayout(transfer)
+        transfer_layout.addWidget(QLabel(
+            "AwaveSQ может вводить рассчитанные параметры непосредственно в открытый редактор DSP "
+            "с помощью мыши и клавиатуры. Сначала выполните тест на одной полосе. "
+            "Профиль смещений взят из стороннего профиля Awave и пока не подтверждён для DSP A10D."
+        ))
+        transfer_form = QFormLayout()
+        self.dsp_process_title = QLineEdit("Awave")
+        self.dsp_process_title.setToolTip("Часть заголовка окна штатного ПО Awave.")
+        self.dsp_offset_freq_gain = QSpinBox()
+        self.dsp_offset_freq_gain.setRange(-200, 300)
+        self.dsp_offset_freq_gain.setValue(18)
+        self.dsp_offset_gain_q = QSpinBox()
+        self.dsp_offset_gain_q.setRange(-200, 400)
+        self.dsp_offset_gain_q.setValue(117)
+        self.dsp_offset_next_band = QSpinBox()
+        self.dsp_offset_next_band.setRange(-100, 300)
+        self.dsp_offset_next_band.setValue(37)
+        self.dsp_start_delay = QSpinBox()
+        self.dsp_start_delay.setRange(3, 30)
+        self.dsp_start_delay.setValue(7)
+        transfer_form.addRow("Заголовок окна DSP", self.dsp_process_title)
+        transfer_form.addRow("Frequency → Gain, px вниз", self.dsp_offset_freq_gain)
+        transfer_form.addRow("Gain → Q, px вниз", self.dsp_offset_gain_q)
+        transfer_form.addRow("Следующая полоса, px вправо", self.dsp_offset_next_band)
+        transfer_form.addRow("Время для наведения курсора, с", self.dsp_start_delay)
+        transfer_layout.addLayout(transfer_form)
+        self.dsp_test_only = QCheckBox("Тестовый режим — записать только первый фильтр")
+        self.dsp_test_only.setChecked(True)
+        transfer_layout.addWidget(self.dsp_test_only)
+        transfer_buttons = QHBoxLayout()
+        self.dsp_transfer_button = QPushButton("Перенести PEQ в Awave")
+        self.dsp_transfer_button.setProperty("role", "primary")
+        self.dsp_transfer_button.clicked.connect(self.start_dsp_transfer)
+        self.dsp_cancel_button = QPushButton("Остановить (Esc)")
+        self.dsp_cancel_button.setProperty("role", "danger")
+        self.dsp_cancel_button.setEnabled(False)
+        self.dsp_cancel_button.clicked.connect(self.cancel_dsp_transfer)
+        transfer_buttons.addWidget(self.dsp_transfer_button)
+        transfer_buttons.addWidget(self.dsp_cancel_button)
+        transfer_layout.addLayout(transfer_buttons)
+        self.dsp_transfer_status = QLabel(
+            "Ожидается рассчитанный AutoEQ. В тестовом режиме сначала проверьте геометрию полей."
+        )
+        self.dsp_transfer_status.setWordWrap(True)
+        transfer_layout.addWidget(self.dsp_transfer_status)
+        pl.addWidget(transfer)
+
         self.addtab("06 AutoEQ и PEQ", p)
+
+
+    def start_dsp_transfer(self):
+        if self.eq_solution is None or not getattr(self.eq_solution, "filters", None):
+            QMessageBox.warning(self, "Нет PEQ", "Сначала успешно рассчитайте AutoEQ для выбранного динамика.")
+            return
+        if not self.selected_speaker_id:
+            QMessageBox.warning(self, "Динамик не выбран", "Сначала выберите динамик на схеме автомобиля.")
+            return
+        test_only = self.dsp_test_only.isChecked()
+        scope = "только первый фильтр (тестовый режим)" if test_only else "все 31 полосы PEQ"
+        answer = QMessageBox.warning(
+            self,
+            "Подтверждение автоматического переноса",
+            "AwaveSQ будет управлять мышью и клавиатурой и изменять настройки в открытом DSP-редакторе.\n\n"
+            f"Будет перенесено: {scope}.\n"
+            "В полном режиме неиспользуемым полосам будет задан Gain = 0 dB.\n\n"
+            "После подтверждения Awave выйдет на передний план. Наведите курсор на поле Frequency "
+            "первой полосы PEQ до окончания обратного отсчёта. Не трогайте мышь и клавиатуру во время ввода. "
+            "Для аварийной остановки нажмите Esc.\n\n"
+            "Продолжить?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        self.dsp_transfer_button.setEnabled(False)
+        self.dsp_cancel_button.setEnabled(True)
+        self.dsp_transfer_status.setText(
+            "Подготовка переноса. Awave будет активировано; наведите курсор на поле Frequency первой полосы."
+        )
+        self.dsp_paste_worker = DspPasteWorker(
+            self.eq_solution.filters,
+            total_bands=31,
+            test_only_first=test_only,
+            process_title=self.dsp_process_title.text().strip() or "Awave",
+            freq_to_gain_y=self.dsp_offset_freq_gain.value(),
+            gain_to_q_y=self.dsp_offset_gain_q.value(),
+            q_to_next_x=self.dsp_offset_next_band.value(),
+            start_delay_seconds=self.dsp_start_delay.value(),
+            parent=self,
+        )
+        self.dsp_paste_worker.progress.connect(self.on_dsp_transfer_progress)
+        self.dsp_paste_worker.finished_ok.connect(self.on_dsp_transfer_success)
+        self.dsp_paste_worker.failed.connect(self.on_dsp_transfer_failure)
+        self.dsp_paste_worker.finished.connect(self.on_dsp_transfer_worker_finished)
+        self.dsp_paste_worker.start()
+
+    def cancel_dsp_transfer(self):
+        if self.dsp_paste_worker is not None:
+            self.dsp_paste_worker.cancel()
+            self.dsp_transfer_status.setText("Остановка запрошена. Текущая операция завершится и перенос остановится.")
+
+    def on_dsp_transfer_progress(self, current, total, message):
+        self.dsp_transfer_status.setText(
+            f"{message}  ({current}/{total}). Для немедленной остановки нажмите Esc."
+        )
+
+    def on_dsp_transfer_success(self, message):
+        self.dsp_transfer_status.setText("✓ " + message)
+        QMessageBox.information(self, "Перенос завершён", message)
+
+    def on_dsp_transfer_failure(self, message):
+        self.dsp_transfer_status.setText("Перенос остановлен: " + message)
+        QMessageBox.warning(self, "Перенос не завершён", message)
+
+    def on_dsp_transfer_worker_finished(self):
+        self.dsp_transfer_button.setEnabled(True)
+        self.dsp_cancel_button.setEnabled(False)
+        worker = self.dsp_paste_worker
+        self.dsp_paste_worker = None
+        if worker is not None:
+            worker.deleteLater()
 
     def load_eq_measurement(self):
         if not self.project_data:
