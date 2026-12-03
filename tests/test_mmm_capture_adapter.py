@@ -33,7 +33,7 @@ def test_capture_fails_fast_if_duplex_stream_stops_before_recording(monkeypatch)
     request = MmmCaptureRequest(
         input_device_id="0",
         output_device_id="1",
-        record_samples=1536,
+        record_samples=8000,
         averages_count=2,
         analysis_config=config,
     )
