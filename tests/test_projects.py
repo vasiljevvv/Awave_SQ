@@ -34,7 +34,7 @@ def test_create_project_builds_standard_tree_and_manifest(tmp_path, monkeypatch)
 
 
 def test_failed_project_activation_removes_partial_project(tmp_path, monkeypatch):
-    import awavesq.projects as projects
+    import awavesq.infrastructure.projects.repository as projects
 
     parent = tmp_path / "projects"
     parent.mkdir()

@@ -29,7 +29,7 @@ def test_main_window_constructs_and_renders_offscreen(monkeypatch):
         assert window.findChild(QFrame, "topbar") is not None
         assert window.findChild(QLabel, "pageTitle") is not None
         assert window.tabs.count() == 9
-        assert window.workspace_heading.text() == "Этап 01 · 01 Проект"
+        assert window.workspace_heading.text() == "Этап 01 · Проект"
         window.tabs.setCurrentIndex(1)
         app.processEvents()
         assert window.workspace_heading.text() == "Этап 02 · 02 Автомобиль"

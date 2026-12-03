@@ -5,14 +5,7 @@ from awavesq.domain.calibration import CalibrationCurve
 
 def calibration_correction_at(calibration: CalibrationCurve, frequencies_hz: np.ndarray) -> np.ndarray:
     """Interpolate correction in log-frequency without extrapolation."""
-    frequencies = np.asarray(frequencies_hz, dtype=float)
-    result = np.zeros_like(frequencies, dtype=float)
-    valid = frequencies > 0
-    result[valid] = np.interp(
-        np.log(frequencies[valid]), np.log(calibration.frequencies_hz),
-        calibration.correction_db, left=0.0, right=0.0,
-    )
-    return result
+    return calibration.correction_at(frequencies_hz)
 
 def apply_calibration_to_spectrum(frequencies_hz: np.ndarray, magnitude_db: np.ndarray, calibration: CalibrationCurve) -> np.ndarray:
     """Apply microphone correction to a measured spectrum in dB."""

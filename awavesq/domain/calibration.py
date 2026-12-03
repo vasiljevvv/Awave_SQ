@@ -12,3 +12,20 @@ class CalibrationCurve:
     @property
     def frequency_range(self) -> tuple[float, float]:
         return float(self.frequencies_hz[0]), float(self.frequencies_hz[-1])
+
+    def correction_at(self, frequencies_hz: np.ndarray) -> np.ndarray:
+        """Return log-frequency-interpolated correction without extrapolation.
+
+        Kept on the value object as a stable public API for existing callers.
+        """
+        frequencies = np.asarray(frequencies_hz, dtype=float)
+        result = np.zeros_like(frequencies, dtype=float)
+        valid = frequencies > 0
+        result[valid] = np.interp(
+            np.log(frequencies[valid]),
+            np.log(self.frequencies_hz),
+            self.correction_db,
+            left=0.0,
+            right=0.0,
+        )
+        return result
