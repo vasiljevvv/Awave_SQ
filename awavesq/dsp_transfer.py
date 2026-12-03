@@ -197,7 +197,7 @@ def export_dsp_transfer_package(package: dict[str, Any], directory: str | Path) 
     columns = [
         "speaker_id", "speaker_name", "dsp_input_channel", "dsp_output_channel",
         "gain_db", "preamp_db", "delay_ms", "rear_fill_delay_ms",
-        "polarity_inverted", "measured_spl_db", "target_spl_db",
+        "polarity_inverted", "phase_rotation_deg", "measured_spl_db", "target_spl_db",
     ]
     with csv_path.open("w", newline="", encoding="utf-8-sig") as stream:
         writer = csv.DictWriter(stream, fieldnames=columns)
