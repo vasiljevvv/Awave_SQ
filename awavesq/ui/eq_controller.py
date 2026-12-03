@@ -6,7 +6,6 @@ This mixin handles form state, workflow gates, user feedback and rendering.
 from datetime import datetime
 from pathlib import Path
 
-import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
@@ -757,51 +756,23 @@ class EqControllerMixin:
             raise ValueError("Сначала выполните MMM или загрузите измеренную АЧХ.")
         frequencies, measured, source_name = self.eq_measurement
         sample_rate = int(self.rate.currentText())
-        valid = (
-            (frequencies > 0) & (frequencies < sample_rate / 2)
-            & np.isfinite(measured)
+        active_band = self._effective_eq_band(sample_rate)
+        target_frequencies = self.eq_target[0] if self.eq_target is not None else None
+        target_response = self.eq_target[1] if self.eq_target is not None else None
+        prepared = dsp_calculations.prepare_eq_data(
+            frequencies, measured, sample_rate,
+            target_frequencies_hz=target_frequencies,
+            target_response_db=target_response,
+            active_band_hz=active_band,
+            reference_band_hz=self.measurement_service.reference_band_for_speaker(
+                self.selected_speaker_id
+            ),
+            source_name=source_name,
         )
-        frequencies = np.asarray(frequencies[valid], dtype=float)
-        measured = np.asarray(measured[valid], dtype=float)
-        if frequencies.size < 64:
-            raise ValueError("В измерении недостаточно пригодных частотных точек.")
-        if self.eq_target is None:
-            target = np.zeros_like(frequencies)
-        else:
-            target = dsp_calculations.interpolate_response(
-                self.eq_target[0], self.eq_target[1], frequencies
-            )
-
-        # Use a fixed speaker-specific reference band, independent of the
-        # currently selected crossover. If the normalization band followed
-        # HPF/LPF settings, changing a crossover would silently move the
-        # confirmed target level even when its numeric value stayed unchanged.
-        low_hz, high_hz = self._effective_eq_band(sample_rate)
-        if self.eq_target is not None:
-            target_frequencies = np.asarray(self.eq_target[0], dtype=float)
-            if low_hz < target_frequencies[0] or high_hz > target_frequencies[-1]:
-                raise ValueError(
-                    f"Целевая кривая не покрывает рабочую полосу "
-                    f"{low_hz:.0f}–{high_hz:.0f} Hz. Загрузите файл с полным диапазоном."
-                )
-        reference_low, reference_high = reference_band_for_speaker(self.selected_speaker_id)
-        if reference_low < frequencies[0] or reference_high > frequencies[-1]:
-            raise ValueError(
-                f"Измерение не покрывает опорную полосу динамика "
-                f"{reference_low:.0f}–{reference_high:.0f} Hz."
-            )
-        reference_mask = (
-            (frequencies >= reference_low) & (frequencies <= reference_high)
-            & np.isfinite(measured) & np.isfinite(target)
+        return (
+            prepared.frequencies_hz, prepared.measured_db,
+            prepared.target_shape_db, prepared.sample_rate, prepared.source_name,
         )
-        if np.count_nonzero(reference_mask) < 3:
-            raise ValueError(
-                f"В фиксированной опорной полосе {reference_low:.0f}–{reference_high:.0f} Hz "
-                "недостаточно точек для корректной нормировки. Проверьте измерение и тип динамика."
-            )
-        measured = measured - float(np.median(measured[reference_mask]))
-        target = target - float(np.median(target[reference_mask]))
-        return frequencies, measured, target, sample_rate, source_name
 
     def _effective_eq_band(self, sample_rate: int) -> tuple[float, float]:
         """Return AutoEQ limits clipped to the selected driver's active crossover band."""
@@ -814,39 +785,29 @@ class EqControllerMixin:
         )
 
     def _acoustic_crossover_target_db(self, frequencies_hz):
-        """Ideal acoustic crossover magnitude for the currently enabled HPF/LPF."""
-        frequencies = np.asarray(frequencies_hz, dtype=float)
-        amplitude = np.ones_like(frequencies)
-        family = str(self.cross_family.currentData())
-        if self.cross_hpf_enabled.isChecked():
-            amplitude *= dsp_calculations.acoustic_crossover_target(
-                frequencies, float(self.cross_hpf_frequency.value()),
-                int(self.cross_hpf_order.currentData()), "highpass", family,
-            )
-        if self.cross_lpf_enabled.isChecked():
-            amplitude *= dsp_calculations.acoustic_crossover_target(
-                frequencies, float(self.cross_lpf_frequency.value()),
-                int(self.cross_lpf_order.currentData()), "lowpass", family,
-            )
-        return 20.0 * np.log10(np.maximum(amplitude, 1e-9))
+        """Delegate deterministic acoustic crossover magnitude to the core."""
+        return dsp_calculations.acoustic_crossover_target_db(
+            frequencies_hz,
+            hpf_enabled=self.cross_hpf_enabled.isChecked(),
+            hpf_frequency_hz=float(self.cross_hpf_frequency.value()),
+            hpf_order=int(self.cross_hpf_order.currentData()),
+            lpf_enabled=self.cross_lpf_enabled.isChecked(),
+            lpf_frequency_hz=float(self.cross_lpf_frequency.value()),
+            lpf_order=int(self.cross_lpf_order.currentData()),
+            family=str(self.cross_family.currentData()),
+        )
 
     def _crossover_passband_mask(self, frequencies_hz):
-        """Core passband used to define 0 dB reference for crossover shape."""
-        frequencies = np.asarray(frequencies_hz, dtype=float)
-        if self.cross_hpf_enabled.isChecked() and self.cross_lpf_enabled.isChecked():
-            low = float(self.cross_hpf_frequency.value()) * 1.5
-            high = float(self.cross_lpf_frequency.value()) * 0.70
-        elif self.cross_hpf_enabled.isChecked():
-            cutoff = float(self.cross_hpf_frequency.value())
-            low = cutoff * 2.0
-            high = min(cutoff * 5.0, float(self.rate.currentText()) * 0.45)
-        elif self.cross_lpf_enabled.isChecked():
-            cutoff = float(self.cross_lpf_frequency.value())
-            low = max(float(frequencies[0]), cutoff * 0.15)
-            high = cutoff * 0.45
-        else:
-            low, high = self._effective_eq_band(int(self.rate.currentText()))
-        return (frequencies >= low) & (frequencies <= high)
+        """Delegate crossover passband selection to the deterministic core."""
+        return dsp_calculations.crossover_passband_mask(
+            frequencies_hz,
+            hpf_enabled=self.cross_hpf_enabled.isChecked(),
+            hpf_frequency_hz=float(self.cross_hpf_frequency.value()),
+            lpf_enabled=self.cross_lpf_enabled.isChecked(),
+            lpf_frequency_hz=float(self.cross_lpf_frequency.value()),
+            sample_rate=int(self.rate.currentText()),
+            fallback_band_hz=self._effective_eq_band(int(self.rate.currentText())),
+        )
 
     def _target_level_mode_changed(self, _index):
         self.target_level_db.setEnabled(self.target_level_mode.currentData() == "manual")
@@ -965,7 +926,7 @@ class EqControllerMixin:
             frequencies, measured, target_shape, sample_rate, _ = self._eq_data()
             low_hz, high_hz = self._effective_eq_band(sample_rate)
             band = (frequencies >= low_hz) & (frequencies <= high_hz)
-            if np.count_nonzero(band) < 8:
+            if int(sum(band)) < 8:
                 raise ValueError("Недостаточно измерительных точек в диапазоне AutoEQ.")
             # Robust level alignment: logarithmic-frequency weighted median,
             # MAD outlier rejection and a robust feasibility interval. This
@@ -983,7 +944,7 @@ class EqControllerMixin:
                 max_cut_db=float(self.eq_cut.value()),
             )
             relative_offset = float(self.level_offset_spin.value())
-            initial_level = float(np.clip(recommendation.offset_db + relative_offset, -60.0, 12.0))
+            initial_level = min(12.0, max(-60.0, recommendation.offset_db + relative_offset))
             coverage_fit = dsp_calculations.fit_target_level_coverage(
                 frequencies, measured, target_shape, fit_low, fit_high, initial_level,
                 max_boost_db=float(self.eq_boost.value()),
@@ -1139,7 +1100,7 @@ class EqControllerMixin:
             # completed the acoustic crossover stage.
             low_hz, high_hz = self._effective_eq_band(sample_rate)
             fit_band = (frequencies >= low_hz) & (frequencies <= high_hz)
-            if np.count_nonzero(fit_band) < 48:
+            if int(sum(fit_band)) < 48:
                 raise ValueError("Недостаточно точек в выбранной полосе AutoEQ.")
             target_level = float(self.target_level_db.value())
             level_note = (
@@ -1150,23 +1111,13 @@ class EqControllerMixin:
             # Preserve the confirmed target's absolute level in the passband.
             # Only the frequency-dependent acoustic crossover roll-off is
             # applied at the band edges; its passband gain must be 0 dB.
-            crossover_shape = np.asarray(self.crossover_solution.target_db, dtype=float)
-            if crossover_shape.shape != target_shape.shape:
-                raise ValueError("Размер целевой характеристики кроссовера не совпадает с измерением.")
-            target = target_shape + target_level + crossover_shape
-            reference_low, reference_high = reference_band_for_speaker(self.selected_speaker_id)
-            reference_mask = (
-                (frequencies >= reference_low) & (frequencies <= reference_high)
-                & np.isfinite(crossover_shape)
+            target = dsp_calculations.compose_target_curve(
+                frequencies, target_shape, target_level,
+                self.crossover_solution.target_db,
+                reference_band_hz=self.measurement_service.reference_band_for_speaker(
+                    self.selected_speaker_id
+                ),
             )
-            if np.count_nonzero(reference_mask) < 8:
-                raise ValueError("Недостаточно точек в фиксированной опорной полосе для проверки уровня цели.")
-            reference_shift = float(np.median(crossover_shape[reference_mask]))
-            if abs(reference_shift) > 0.10:
-                raise RuntimeError(
-                    f"Кроссовер смещает утверждённую целевую кривую относительно её опорной полосы "
-                    f"на {reference_shift:+.2f} dB. Расчёт остановлен."
-                )
 
             advanced_solution = None
             if self.shelf_enabled.isChecked():
@@ -1310,12 +1261,8 @@ class EqControllerMixin:
                 ))
 
             if not enabled:
-                solution = CrossoverSolution(
-                    alignment="bypass", acoustic_family="Не применяется",
-                    acoustic_order=0, acoustic_frequency_hz=0.0, filters=(),
-                    frequencies_hz=frequencies.copy(), target_db=np.zeros_like(frequencies),
-                    predicted_db=measured.copy(), error_rms_db=0.0,
-                    success=True, message="Both crossover filters are disabled."
+                solution = dsp_calculations.bypass_crossover_solution(
+                    frequencies, measured
                 )
                 rows = [("Отключён", "—", "—", "—")]
             else:
@@ -1420,7 +1367,7 @@ class EqControllerMixin:
                 if not sections:
                     continue
                 fc_values = [section.frequency_hz for section in sections]
-                fc_text = f"{float(np.mean(fc_values)):.0f}"
+                fc_text = f"{sum(fc_values) / len(fc_values):.0f}"
                 if family_key in ("linkwitzriley", "lr"):
                     architecture = f"{len(sections)} biquad, Q=0.707 фикс."
                 else:

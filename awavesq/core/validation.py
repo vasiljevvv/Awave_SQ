@@ -115,6 +115,80 @@ def compare_post_eq_response(
     )
 
 
+
+
+@dataclass(frozen=True)
+class RepeatabilityResult:
+    p95_difference_db: float
+    stable: bool
+    averaged_raw_response_db: np.ndarray | None
+
+
+def compare_repeatability(
+    current_frequencies_hz: np.ndarray,
+    current_smoothed_db: np.ndarray,
+    current_raw_db: np.ndarray,
+    previous_frequencies_hz: np.ndarray,
+    previous_smoothed_db: np.ndarray,
+    previous_raw_db: np.ndarray,
+    active_band_hz: tuple[float, float],
+    *,
+    maximum_p95_difference_db: float = 1.0,
+) -> RepeatabilityResult:
+    """Compare two independent MMM captures and average raw curves only if stable."""
+    current_f = np.asarray(current_frequencies_hz, dtype=float)
+    current_smooth = np.asarray(current_smoothed_db, dtype=float)
+    current_raw = np.asarray(current_raw_db, dtype=float)
+    previous_f = np.asarray(previous_frequencies_hz, dtype=float)
+    previous_smooth = np.asarray(previous_smoothed_db, dtype=float)
+    previous_raw = np.asarray(previous_raw_db, dtype=float)
+    arrays = (
+        (current_f, current_smooth, "текущее сглаженное измерение"),
+        (current_f, current_raw, "текущее исходное измерение"),
+        (previous_f, previous_smooth, "предыдущее сглаженное измерение"),
+        (previous_f, previous_raw, "предыдущее исходное измерение"),
+    )
+    for frequencies, response, label in arrays:
+        if frequencies.ndim != 1 or response.shape != frequencies.shape or frequencies.size < 8:
+            raise ValueError(f"Некорректные массивы: {label}.")
+        if (
+            np.any(~np.isfinite(frequencies)) or np.any(~np.isfinite(response))
+            or np.any(frequencies <= 0) or np.any(np.diff(frequencies) <= 0)
+        ):
+            raise ValueError(f"Некорректные частоты или уровни: {label}.")
+    low, high = map(float, active_band_hz)
+    if not np.isfinite(low) or not np.isfinite(high) or not 0 < low < high:
+        raise ValueError("Некорректная рабочая полоса для проверки повторяемости.")
+    if (
+        current_f[0] > low or current_f[-1] < high
+        or previous_f[0] > low or previous_f[-1] < high
+    ):
+        raise ValueError("Оба MMM должны покрывать всю рабочую полосу для оценки повторяемости.")
+    threshold = float(maximum_p95_difference_db)
+    if not np.isfinite(threshold) or threshold <= 0:
+        raise ValueError("Допуск повторяемости должен быть положительным и конечным.")
+    previous_smooth_on_current = np.interp(
+        np.log(current_f), np.log(previous_f), previous_smooth
+    )
+    previous_raw_on_current = np.interp(
+        np.log(current_f), np.log(previous_f), previous_raw
+    )
+    mask = (current_f >= low) & (current_f <= high)
+    if np.count_nonzero(mask) < 8:
+        raise ValueError("Недостаточно точек в рабочей полосе для оценки повторяемости.")
+    p95 = float(np.percentile(
+        np.abs(current_smooth[mask] - previous_smooth_on_current[mask]), 95
+    ))
+    stable = p95 <= threshold
+    averaged = (
+        0.5 * (current_raw + previous_raw_on_current) if stable else None
+    )
+    return RepeatabilityResult(
+        p95_difference_db=p95,
+        stable=stable,
+        averaged_raw_response_db=averaged,
+    )
+
 def reoptimize_from_validation(
     frequencies_hz: np.ndarray,
     validated_measured_db: np.ndarray,

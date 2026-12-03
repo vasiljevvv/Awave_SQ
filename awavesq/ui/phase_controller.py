@@ -3,7 +3,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-import numpy as np
+import math
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
@@ -477,7 +477,7 @@ class PhaseControllerMixin:
                 crossover = getattr(state, "acoustic_crossover", None) if state else None
                 if crossover and crossover.get(boundary_key):
                     frequency = float(crossover[boundary_key])
-                if not np.isfinite(frequency) or frequency <= 0:
+                if not math.isfinite(frequency) or frequency <= 0:
                     raise ValueError(f"{label}: некорректная частота раздела.")
                 # Sweep responses already contain the DSP state active during
                 # measurement. Do not apply current settings a second time:

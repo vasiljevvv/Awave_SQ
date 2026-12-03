@@ -9,9 +9,10 @@ from awavesq.core.filters import (CrossoverSolution, acoustic_crossover_target, 
 from awavesq.core.level_matching import calculate_common_level_matches
 from awavesq.core.phase_optimizer import rank_phase_candidates
 from awavesq.core.curves import interpolate_response, normalize_response
-from awavesq.core.validation import compare_post_eq_response, reoptimize_from_validation
+from awavesq.core.validation import compare_post_eq_response, compare_repeatability, reoptimize_from_validation
 from awavesq.core.target_profiles import fit_target_level_coverage, recommend_target_level, resolve_target_profile, target_profile_from_payload, target_profile_payload
 from awavesq.core.sweep import (build_sweep_stimulus, calculate_phase_alignment, coherent_sum_crossover_pair, phase_at_frequency)
+from awavesq.core.eq_preparation import (prepare_eq_data, acoustic_crossover_target_db, crossover_passband_mask, compose_target_curve, bypass_crossover_solution)
 
 
 class DspCalculationService:
@@ -96,6 +97,30 @@ class DspCalculationService:
     @staticmethod
     def phase_at_frequency(*args, **kwargs):
         return phase_at_frequency(*args, **kwargs)
+
+    @staticmethod
+    def prepare_eq_data(*args, **kwargs):
+        return prepare_eq_data(*args, **kwargs)
+
+    @staticmethod
+    def acoustic_crossover_target_db(*args, **kwargs):
+        return acoustic_crossover_target_db(*args, **kwargs)
+
+    @staticmethod
+    def crossover_passband_mask(*args, **kwargs):
+        return crossover_passband_mask(*args, **kwargs)
+
+    @staticmethod
+    def compose_target_curve(*args, **kwargs):
+        return compose_target_curve(*args, **kwargs)
+
+    @staticmethod
+    def bypass_crossover_solution(*args, **kwargs):
+        return bypass_crossover_solution(*args, **kwargs)
+
+    @staticmethod
+    def compare_repeatability(*args, **kwargs):
+        return compare_repeatability(*args, **kwargs)
 
     @staticmethod
     def compare_post_eq_response(*args, **kwargs):

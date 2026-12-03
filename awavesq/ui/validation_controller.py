@@ -2,7 +2,6 @@
 from datetime import datetime
 from pathlib import Path
 
-import numpy as np
 from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton, QTableWidgetItem, QVBoxLayout, QWidget
 
 from awavesq.application.dsp_service import dsp_calculations
@@ -56,25 +55,21 @@ class ValidationControllerMixin:
             repeatability_p95 = None
             repeatability_unstable = False
             if repeat_requested and previous_payload is not None and previous_report is not None and previous_raw_payload is not None:
-                previous_f, previous_response = previous_payload
-                previous_on_current = np.interp(
-                    np.log(result.frequencies_hz), np.log(previous_f), previous_response
+                repeatability = dsp_calculations.compare_repeatability(
+                    result.frequencies_hz,
+                    report.measured_smoothed_db,
+                    result.calibrated_response_db,
+                    previous_payload[0],
+                    previous_payload[1],
+                    previous_raw_payload[0],
+                    previous_raw_payload[1],
+                    active_band,
+                    maximum_p95_difference_db=1.0,
                 )
-                repeat_mask = (
-                    (result.frequencies_hz >= active_band[0])
-                    & (result.frequencies_hz <= active_band[1])
-                )
-                repeatability_p95 = float(np.percentile(
-                    np.abs(report.measured_smoothed_db[repeat_mask] - previous_on_current[repeat_mask]), 95
-                ))
-                if repeatability_p95 <= 1.0:
-                    previous_raw_f, previous_raw = previous_raw_payload
-                    previous_raw_on_current = np.interp(
-                        np.log(result.frequencies_hz), np.log(previous_raw_f), previous_raw
-                    )
-                    averaged_raw = 0.5 * (result.calibrated_response_db + previous_raw_on_current)
+                repeatability_p95 = repeatability.p95_difference_db
+                if repeatability.stable:
                     report = dsp_calculations.compare_post_eq_response(
-                        result.frequencies_hz, averaged_raw,
+                        result.frequencies_hz, repeatability.averaged_raw_response_db,
                         self.eq_solution.frequencies_hz, self.eq_solution.target_db,
                         active_band_hz=active_band,
                         reference_band_hz=self.measurement_service.reference_band_for_speaker(self.selected_speaker_id),
@@ -161,9 +156,9 @@ class ValidationControllerMixin:
             measured = self.validation_report.measured_smoothed_db
             solution = dsp_calculations.reoptimize_from_validation(
                 frequencies, measured,
-                np.interp(np.log(frequencies), np.log(self.eq_solution.frequencies_hz), self.eq_solution.target_db),
-                np.interp(np.log(frequencies), np.log(self.eq_solution.frequencies_hz), self.eq_solution.predicted_db),
-                np.interp(np.log(frequencies), np.log(self.crossover_solution.frequencies_hz), self.crossover_solution.predicted_db),
+                dsp_calculations.interpolate_response(self.eq_solution.frequencies_hz, self.eq_solution.target_db, frequencies),
+                dsp_calculations.interpolate_response(self.eq_solution.frequencies_hz, self.eq_solution.predicted_db, frequencies),
+                dsp_calculations.interpolate_response(self.crossover_solution.frequencies_hz, self.crossover_solution.predicted_db, frequencies),
                 int(self.rate.currentText()), max_filters=int(self.count.value()),
                 min_frequency_hz=self._effective_eq_band(int(self.rate.currentText()))[0],
                 max_frequency_hz=self._effective_eq_band(int(self.rate.currentText()))[1],
