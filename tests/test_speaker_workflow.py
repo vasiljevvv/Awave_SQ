@@ -1,3 +1,5 @@
+import pytest
+
 from awavesq.speaker_workflow import SpeakerWorkflowState, default_crossover_settings
 
 
