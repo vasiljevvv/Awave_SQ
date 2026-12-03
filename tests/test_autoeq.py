@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from awavesq.autoeq import effective_eq_band, optimize_peq
+from awavesq.autoeq import effective_eq_band, optimize_peq, _frequency_q_cap, _smooth_log_grid
 from awavesq.filters import acoustic_crossover_target, cascade_response, design_biquad
 
 
@@ -130,3 +130,21 @@ def test_autoeq_uses_known_input_peak_when_sizing_preamp():
         max_filters=4, digital_input_peak_dbfs=-12.0, clip_margin_db=1.0,
     )
     assert solution.estimated_output_peak_dbfs <= -1.0 + 1e-6
+
+
+
+def test_autoeq_frequency_dependent_q_limits():
+    assert _frequency_q_cap(50.0) == 6.0
+    assert _frequency_q_cap(120.0) == 5.0
+    assert _frequency_q_cap(1000.0) == 4.0
+    assert _frequency_q_cap(8000.0) == 3.0
+
+
+def test_autoeq_one_twelfth_octave_smoothing_reduces_narrow_interference():
+    frequencies = np.geomspace(20.0, 20000.0, 1800)
+    response = np.zeros_like(frequencies)
+    response[np.argmin(np.abs(frequencies - 1000.0))] = -12.0
+    smoothed = _smooth_log_grid(response, frequencies, 12)
+    assert np.min(smoothed) > -12.0
+    assert np.min(smoothed) < -1.0
+    assert np.max(np.abs(smoothed)) < 12.0
