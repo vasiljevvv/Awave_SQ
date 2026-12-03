@@ -213,7 +213,10 @@ def detect_timing_markers(
     first_limit = min(
         correlation.size,
         int(first_search_samples) if first_search_samples is not None
-        else min(signal.size, int(1.0 * int(sample_rate))),
+        else min(
+            signal.size, int(1.0 * int(sample_rate)),
+            max(1, expected // 2),
+        ),
     )
     if first_limit < 1:
         raise ValueError("Не найдено окно поиска первого маркера.")
