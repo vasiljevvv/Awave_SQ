@@ -11,7 +11,7 @@ from awavesq.core.phase_optimizer import rank_phase_candidates
 from awavesq.core.curves import interpolate_response, normalize_response
 from awavesq.core.validation import compare_post_eq_response, reoptimize_from_validation
 from awavesq.core.target_profiles import fit_target_level_coverage, recommend_target_level, resolve_target_profile, target_profile_from_payload, target_profile_payload
-from awavesq.sweep import (build_sweep_stimulus, calculate_phase_alignment, coherent_sum_crossover_pair, phase_at_frequency)
+from awavesq.core.sweep import (build_sweep_stimulus, calculate_phase_alignment, coherent_sum_crossover_pair, phase_at_frequency)
 
 
 class DspCalculationService:

@@ -5,7 +5,9 @@ hardware and file adapters remain behind the application-facing API.
 """
 from awavesq.audio import capture_input_test, list_input_devices
 from awavesq.mmm import capture_mmm, list_output_devices, reference_band_for_speaker
-from awavesq.sweep import analyze_sweep_recording, capture_sweep, load_sweep_analysis
+from awavesq.core.sweep import analyze_sweep_recording
+from awavesq.infrastructure.audio.sweep_capture import capture_sweep
+from awavesq.infrastructure.projects.sweep_repository import load_sweep_analysis
 from awavesq.infrastructure.response_files import load_frequency_response
 
 

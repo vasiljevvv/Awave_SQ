@@ -47,3 +47,15 @@ class SweepAnalysis:
     clock_drift_ppm: float
     timing_markers: TimingMarkers
 
+@dataclass(frozen=True)
+class PhaseAlignment:
+    phase_difference_deg: float
+    delay_to_add_to_reference_ms: float
+    residual_phase_deg: float
+
+@dataclass(frozen=True)
+class SweepSumResponse:
+    frequencies_hz: np.ndarray
+    magnitude_db: np.ndarray
+    phase_rad: np.ndarray
+    component_ids: tuple[str, ...]
