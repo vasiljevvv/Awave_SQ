@@ -349,3 +349,20 @@ def test_phase_rotation_is_0_to_360_in_six_degree_steps():
         phase_rotation_response(f, 5)
     with pytest.raises(ValueError, match="0…360"):
         phase_rotation_response(f, 366)
+
+
+
+def test_linkwitz_riley_12_uses_two_first_order_branches_equivalent_to_q_half():
+    fs = 48000
+    frequencies = np.geomspace(20, 20000, 1600)
+    solution = synthesize_acoustic_crossover(
+        frequencies, np.zeros_like(frequencies), fs, 400, 2, "highpass", "Linkwitz-Riley"
+    )
+    assert solution.success
+    assert len(solution.filters) == 1
+    assert solution.filters[0].kind == "highpass"
+    assert solution.filters[0].q == pytest.approx(0.5, abs=0.005)
+    at_fc = acoustic_crossover_target(
+        np.array([400.0]), 400.0, 2, "highpass", "Linkwitz-Riley"
+    )[0]
+    assert 20.0 * np.log10(at_fc) == pytest.approx(-6.0205999133, abs=1e-9)
