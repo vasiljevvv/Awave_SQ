@@ -1276,6 +1276,9 @@ class Window(QMainWindow):
                 "wav_file": str(wav_path), "csv_file": str(csv_path),
                 "sample_rate_hz": int(result.sample_rate), "averages": int(result.segments_averaged),
                 "microphone_calibration": self.last_mmm_context.get("microphone_calibration_source"),
+                "digital_stimulus_level_dbfs_peak": self.last_mmm_context.get("digital_stimulus_level_dbfs_peak"),
+                "master_volume_consistency_confirmed": self.last_mmm_context.get("master_volume_consistency_confirmed", False),
+                "single_speaker_routing_confirmed": self.last_mmm_context.get("single_speaker_routing_confirmed", False),
             })
             self.refresh_project_display()
         except Exception as exc:
@@ -1342,7 +1345,7 @@ class Window(QMainWindow):
         self.mmm_stop.setEnabled(False)
         if hasattr(self, "validation_measure_button"):
             self.validation_measure_button.setEnabled(True)
-        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_averages, self.mmm_driver_type, self.rew_import_button):
+        for control in (self.mic, self.rate, self.channels, self.orientation, self.mmm_output, self.mmm_record_samples, self.mmm_averages, self.mmm_driver_type, self.mmm_protocol_confirm, self.mmm_mute_confirm, self.rew_import_button):
             control.setEnabled(True)
         self.mmm_protocol_confirm.setChecked(False)
         self.mmm_mute_confirm.setChecked(False)
