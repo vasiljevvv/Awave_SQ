@@ -5,8 +5,7 @@
 
 [Setup]
 SetupIconFile=..\assets\AwaveSQ.ico
-; Keep this AppId unchanged across all releases. Inno Setup uses it to detect
-; the installed version and offer its removal before installing the update.
+; Keep this AppId unchanged across all releases to preserve upgrade detection.
 AppId={{A7A9B2E8-1A51-4A3E-8A51-0D5F1C0B0505}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
@@ -37,10 +36,13 @@ Name: "desktopicon"; Description: "Создать ярлык на рабочем
 
 [Files]
 Source: "..\dist\AwaveSQ\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\docs\USER_MANUAL_RU.md"; DestDir: "{app}\docs"; DestName: "Руководство пользователя AwaveSQ.md"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\AwaveSQ"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\Руководство пользователя AwaveSQ"; Filename: "{app}\docs\Руководство пользователя AwaveSQ.md"
 Name: "{autodesktop}\AwaveSQ"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{autodesktop}\Руководство пользователя AwaveSQ"; Filename: "{app}\docs\Руководство пользователя AwaveSQ.md"
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch AwaveSQ"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Запустить AwaveSQ"; Flags: postinstall nowait skipifsilent
