@@ -17,6 +17,7 @@ from matplotlib.ticker import FuncFormatter, LogLocator, MultipleLocator
 from awavesq.audio import capture_input_test, list_input_devices
 from awavesq.autoeq import effective_eq_band, optimize_peq
 from awavesq.advanced_eq import optimize_shelves_then_peq
+from awavesq.phase_optimizer import rank_phase_candidates
 from awavesq.curves import interpolate_response, load_frequency_response
 from awavesq.filters import CrossoverSolution, acoustic_crossover_target, synthesize_acoustic_crossover, synthesize_acoustic_bandpass, auto_select_acoustic_crossover
 from awavesq.calibration import load_calibration
@@ -2452,6 +2453,7 @@ class Window(QMainWindow):
             self._preview_eq_plot()
 
     def _invalidate_crossover_stage(self):
+        self._clear_phase_optimizer_results("Параметры кроссовера изменены.")
         self.crossover_solution = None
         self.eq_solution = None
         self.advanced_eq_solution = None
@@ -3561,6 +3563,41 @@ class Window(QMainWindow):
         )
         self.sweep_sum_status.setWordWrap(True)
         phase_layout.addWidget(self.sweep_sum_status)
+
+        optimizer_group = QGroupBox("Подбор Phase Rotation и полярности — расчётные кандидаты")
+        optimizer_layout = QVBoxLayout(optimizer_group)
+        optimizer_intro = QLabel(
+            "Оптимизатор анализирует только выбранную пару по комплексным Sweep-данным. "
+            "Phase Rotation перебирается от 0° до 360° с шагом 6°, полярность — отдельно. "
+            "Результат является рекомендацией: DSP не изменяется автоматически."
+        )
+        optimizer_intro.setWordWrap(True)
+        optimizer_layout.addWidget(optimizer_intro)
+        optimizer_form = QFormLayout()
+        self.phase_pair_combo = QComboBox()
+        self.phase_pair_combo.addItem("CDT L + Midbass L — около 400 Hz", ("wide_l", "mid_l", "wide_l", "hpf_frequency_hz", 400.0))
+        self.phase_pair_combo.addItem("CDT R + Midbass R — около 400 Hz", ("wide_r", "mid_r", "wide_r", "hpf_frequency_hz", 400.0))
+        self.phase_pair_combo.addItem("Midbass L + Sub — около 70 Hz", ("mid_l", "sub", "mid_l", "hpf_frequency_hz", 70.0))
+        self.phase_pair_combo.addItem("Midbass R + Sub — около 70 Hz", ("mid_r", "sub", "mid_r", "hpf_frequency_hz", 70.0))
+        optimizer_form.addRow("Пара:", self.phase_pair_combo)
+        optimizer_layout.addLayout(optimizer_form)
+        self.phase_optimizer_button = QPushButton("Рассчитать кандидатов")
+        self.phase_optimizer_button.clicked.connect(self.run_phase_optimizer)
+        optimizer_layout.addWidget(self.phase_optimizer_button)
+        self.phase_optimizer_table = QTableWidget(0, 6)
+        self.phase_optimizer_table.setHorizontalHeaderLabels([
+            "№", "Rotation", "Polarity", "Средняя когерентность",
+            "P10 когерентности", "Точек",
+        ])
+        self.phase_optimizer_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.phase_optimizer_table.setMaximumHeight(220)
+        optimizer_layout.addWidget(self.phase_optimizer_table)
+        self.phase_optimizer_status = QLabel(
+            "Кандидаты не рассчитаны. Требуются два качественных Sweep-измерения одной пары."
+        )
+        self.phase_optimizer_status.setWordWrap(True)
+        optimizer_layout.addWidget(self.phase_optimizer_status)
+        phase_layout.addWidget(optimizer_group)
         layout.addWidget(phase_group)
 
         route = QGroupBox("Маршрутизация аудиоканалов")
@@ -3813,6 +3850,69 @@ class Window(QMainWindow):
                 self.sweep_phase_status.text() + " Ошибки: " + "; ".join(errors)
             )
 
+    def run_phase_optimizer(self):
+        """Rank phase/polarity candidates from the selected pair's complex Sweep data."""
+        if not hasattr(self, "phase_pair_combo"):
+            return
+        pair = self.phase_pair_combo.currentData()
+        if not pair or len(pair) != 5:
+            return
+        first_id, second_id, boundary_id, boundary_key, default_fc = pair
+        analyses = dict(getattr(self, "sweep_analysis_by_speaker", {}))
+        if first_id not in analyses or second_id not in analyses:
+            self.phase_optimizer_status.setText(
+                f"Недостаточно данных: необходимы Sweep {first_id} и {second_id}."
+            )
+            self.phase_optimizer_table.setRowCount(0)
+            return
+        frequency = float(default_fc)
+        state = self.speaker_workflows.get(boundary_id)
+        crossover = getattr(state, "acoustic_crossover", None) if state else None
+        if crossover and crossover.get(boundary_key):
+            frequency = float(crossover[boundary_key])
+        try:
+            result = rank_phase_candidates(
+                analyses[first_id], analyses[second_id], frequency,
+                octave_width=1.0, points=512,
+                minimum_marker_correlation=0.60,
+                maximum_clock_drift_ppm=100.0,
+            )
+            self.phase_optimizer_result = result
+            self.phase_optimizer_context = (first_id, second_id, frequency)
+            self.phase_optimizer_table.setRowCount(8)
+            for row, candidate in enumerate(result.candidates[:8]):
+                values = (
+                    str(row + 1), f"{candidate.rotation_deg}°",
+                    "0°" if candidate.polarity == 1 else "180°",
+                    f"{candidate.mean_coherence:.4f}",
+                    f"{candidate.p10_coherence:.4f}",
+                    str(candidate.valid_points),
+                )
+                for col, value in enumerate(values):
+                    self.phase_optimizer_table.setItem(row, col, QTableWidgetItem(value))
+            self.phase_optimizer_status.setText(
+                f"Пара: {first_id} + {second_id}; Fc={frequency:.1f} Hz. "
+                f"{result.quality_message} Лучший кандидат — только математическая рекомендация. "
+                "Перед применением проверьте эквивалентные комбинации Rotation/Polarity: "
+                "в текущей модели постоянный сдвиг 180° математически эквивалентен инверсии полярности. "
+                "После ручного изменения DSP выполните новый Sweep и сравните результат."
+            )
+        except Exception as exc:
+            self.phase_optimizer_result = None
+            self.phase_optimizer_context = None
+            self.phase_optimizer_table.setRowCount(0)
+            self.phase_optimizer_status.setText(f"Подбор остановлен: {exc}")
+
+    def _clear_phase_optimizer_results(self, reason="Измерения или настройки изменились."):
+        self.phase_optimizer_result = None
+        self.phase_optimizer_context = None
+        if hasattr(self, "phase_optimizer_table"):
+            self.phase_optimizer_table.setRowCount(0)
+        if hasattr(self, "phase_optimizer_status"):
+            self.phase_optimizer_status.setText(
+                f"{reason} Повторите Sweep и пересчитайте фазовые кандидаты."
+            )
+
     def calculate_sweep_sum(self):
         """Calculate separate local sums for the four actual crossover pairs.
 
@@ -3974,6 +4074,7 @@ class Window(QMainWindow):
             self.sweep_status.setText("Остановка Sweep запрошена; ожидается завершение аудиобуфера.")
 
     def on_sweep_result(self, payload):
+        self._clear_phase_optimizer_results("Получено новое Sweep-измерение.")
         metadata = dict(payload["metadata"])
         step_index = self.sweep_step_index
         speaker_id = metadata["speaker_id"]
