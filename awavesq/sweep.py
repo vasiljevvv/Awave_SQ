@@ -603,3 +603,37 @@ def coherent_sum_responses(
         phase_rad=summed_phase,
         component_ids=tuple(cleaned.keys()),
     )
+
+
+def coherent_sum_crossover_pair(
+    analyses: dict[str, SweepAnalysis],
+    first_id: str,
+    second_id: str,
+    crossover_hz: float,
+    *,
+    octave_width: float = 1.0,
+    points: int = 512,
+) -> SweepSumResponse:
+    """Sum exactly two adjacent drivers in a local band around their crossover.
+
+    octave_width is the total width in octaves (1.0 means Fc/√2…Fc·√2).
+    A pair-only API makes it harder for callers to accidentally combine
+    unrelated bands or left/right channels into one misleading full-range sum.
+    """
+    if first_id == second_id:
+        raise ValueError("Для сведения нужны два разных динамика.")
+    if first_id not in analyses or second_id not in analyses:
+        raise ValueError("Нет Sweep-измерения одного из выбранных динамиков.")
+    center = float(crossover_hz)
+    width = float(octave_width)
+    if not math.isfinite(center) or center <= 0:
+        raise ValueError("Частота раздела должна быть положительной.")
+    if not math.isfinite(width) or not 0 < width <= 4:
+        raise ValueError("Ширина окна должна быть больше 0 и не более 4 октав.")
+    ratio = 2.0 ** (width / 2.0)
+    return coherent_sum_responses(
+        {first_id: analyses[first_id], second_id: analyses[second_id]},
+        frequency_min_hz=center / ratio,
+        frequency_max_hz=center * ratio,
+        points=points,
+    )
