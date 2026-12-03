@@ -528,3 +528,76 @@ def load_sweep_analysis(directory: str | Path) -> SweepAnalysis:
         clock_drift_ppm=float(metadata["clock_drift_ppm"]),
         timing_markers=markers,
     )
+
+
+
+@dataclass(frozen=True)
+class SweepSumResponse:
+    frequencies_hz: np.ndarray
+    magnitude_db: np.ndarray
+    phase_rad: np.ndarray
+    component_ids: tuple[str, ...]
+
+
+def coherent_sum_responses(
+    analyses: dict[str, SweepAnalysis],
+    *,
+    gains_db: dict[str, float] | None = None,
+    delays_ms: dict[str, float] | None = None,
+    polarity_inverted: dict[str, bool] | None = None,
+    frequency_min_hz: float = 20.0,
+    frequency_max_hz: float = 20000.0,
+    points: int = 2000,
+) -> SweepSumResponse:
+    """Coherently sum complex acoustic responses on their common measured band.
+
+    Optional gain/delay/polarity values are additional adjustments applied to
+    the measured responses; they are not inferred from normalized MMM data.
+    No frequency extrapolation is performed.
+    """
+    if not isinstance(analyses, dict) or len(analyses) < 2:
+        raise ValueError("Для когерентного суммирования нужны минимум два Sweep-измерения.")
+    low = float(frequency_min_hz)
+    high = float(frequency_max_hz)
+    if not (math.isfinite(low) and math.isfinite(high) and 0 < low < high):
+        raise ValueError("Частотное окно суммирования некорректно.")
+    if int(points) < 128 or int(points) > 20000:
+        raise ValueError("Сетка суммирования должна содержать 128…20000 точек.")
+    cleaned = {}
+    for component_id, analysis in analyses.items():
+        f = np.asarray(analysis.frequencies_hz, dtype=float)
+        m = np.asarray(analysis.magnitude_db, dtype=float)
+        p = np.asarray(analysis.phase_rad, dtype=float)
+        valid = np.isfinite(f) & np.isfinite(m) & np.isfinite(p) & (f > 0)
+        if np.count_nonzero(valid) < 2:
+            raise ValueError(f"Недостаточно валидных данных Sweep для {component_id}.")
+        order = np.argsort(f[valid])
+        f, m, p = f[valid][order], m[valid][order], p[valid][order]
+        cleaned[str(component_id)] = (f, m, p)
+    common_low = max(low, *(float(values[0][0]) for values in cleaned.values()))
+    common_high = min(high, *(float(values[0][-1]) for values in cleaned.values()))
+    if common_high <= common_low:
+        raise ValueError("Sweep-измерения не имеют общего частотного диапазона.")
+    grid = np.geomspace(common_low, common_high, int(points))
+    total = np.zeros(grid.size, dtype=np.complex128)
+    gains_db = gains_db or {}
+    delays_ms = delays_ms or {}
+    polarity_inverted = polarity_inverted or {}
+    for component_id, (f, magnitude, phase) in cleaned.items():
+        mag = np.interp(np.log(grid), np.log(f), magnitude)
+        ph = np.interp(np.log(grid), np.log(f), phase)
+        gain = _finite(gains_db.get(component_id, 0.0), f"{component_id} Gain")
+        delay = _finite(delays_ms.get(component_id, 0.0), f"{component_id} Delay")
+        polarity = -1.0 if bool(polarity_inverted.get(component_id, False)) else 1.0
+        transfer = (10.0 ** (mag / 20.0)) * np.exp(1j * ph)
+        transfer *= 10.0 ** (gain / 20.0)
+        transfer *= polarity * np.exp(-1j * 2.0 * np.pi * grid * delay / 1000.0)
+        total += transfer
+    summed_magnitude = 20.0 * np.log10(np.maximum(np.abs(total), 1e-12))
+    summed_phase = np.unwrap(np.angle(total))
+    return SweepSumResponse(
+        frequencies_hz=grid,
+        magnitude_db=summed_magnitude,
+        phase_rad=summed_phase,
+        component_ids=tuple(cleaned.keys()),
+    )
