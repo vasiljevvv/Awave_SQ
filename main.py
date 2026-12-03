@@ -926,6 +926,7 @@ class Window(QMainWindow):
             state.dsp_output_channel = self.dsp_output_channel_edit.text().strip()
             state.geometric_delay_ms = float(self.dsp_delay_ms.value())
             state.polarity_inverted = self.dsp_polarity_check.isChecked()
+            state.set_phase_rotation(self.dsp_phase_rotation.value())
         if self.crossover_solution is not None:
             state.digital_crossover = {
                 "alignment": self.crossover_solution.alignment,
@@ -984,6 +985,7 @@ class Window(QMainWindow):
             self.dsp_output_channel_edit.setText(state.dsp_output_channel)
             self.dsp_delay_ms.setValue(float(state.geometric_delay_ms))
             self.dsp_polarity_check.setChecked(bool(state.polarity_inverted))
+            self.dsp_phase_rotation.setValue(int(state.phase_rotation_deg))
         self.last_mmm_payload = None
         self.last_mmm_context = None
         if hasattr(self, "mmm_export"):
@@ -1895,7 +1897,7 @@ class Window(QMainWindow):
         export_layout = QVBoxLayout(independent_export)
         export_layout.addWidget(QLabel(
             "Этот пакет не зависит от декодирования UserPreset.aec. Он сохраняет параметры "
-            "по каждому каналу отдельно: HPF/LPF, 31 PEQ, Gain, preamp, Delay, polarity и routing. "
+            "по каждому каналу отдельно: HPF/LPF, 31 PEQ, Gain, preamp, Delay, polarity, Phase Rotation и routing. "
             "TSV можно вставить целой таблицей, если штатный редактор поддерживает пакетную вставку; "
             "иначе используйте последовательный перенос PEQ выше."
         ))
@@ -1910,10 +1912,15 @@ class Window(QMainWindow):
         self.dsp_delay_ms.setSingleStep(0.025)
         self.dsp_delay_ms.setSuffix(" ms")
         self.dsp_polarity_check = QCheckBox("Инвертировать полярность канала")
+        self.dsp_phase_rotation = QSpinBox()
+        self.dsp_phase_rotation.setRange(0, 360)
+        self.dsp_phase_rotation.setSingleStep(6)
+        self.dsp_phase_rotation.setSuffix("°")
         export_form.addRow("DSP input", self.dsp_input_channel_edit)
         export_form.addRow("DSP output", self.dsp_output_channel_edit)
         export_form.addRow("Delay", self.dsp_delay_ms)
         export_form.addRow("Polarity", self.dsp_polarity_check)
+        export_form.addRow("Phase Rotation", self.dsp_phase_rotation)
         export_layout.addLayout(export_form)
         self.dsp_save_channel_button = QPushButton("Сохранить параметры текущего канала")
         self.dsp_save_channel_button.clicked.connect(self.save_dsp_channel_settings)
@@ -1928,7 +1935,7 @@ class Window(QMainWindow):
         export_buttons.addWidget(self.dsp_copy_peq_tsv_button)
         export_layout.addLayout(export_buttons)
         self.dsp_package_status = QLabel(
-            "Маршрутизацию и задержку нужно указать по фактической конфигурации DSP. "
+            "Маршрутизацию, задержку и фазовые параметры нужно указать по фактической конфигурации DSP. "
             "Неизвестные каналы автоматически не назначаются."
         )
         self.dsp_package_status.setWordWrap(True)
@@ -1950,6 +1957,7 @@ class Window(QMainWindow):
         state.dsp_output_channel = self.dsp_output_channel_edit.text().strip()
         state.geometric_delay_ms = float(self.dsp_delay_ms.value())
         state.polarity_inverted = self.dsp_polarity_check.isChecked()
+        state.set_phase_rotation(self.dsp_phase_rotation.value())
         self.sweep_sum_response = None
         self.sweep_sum_responses = {}
         self.refresh_frequency_plot()
@@ -3682,9 +3690,16 @@ class Window(QMainWindow):
                     frequency = float(crossover[boundary_key])
                 if not np.isfinite(frequency) or frequency <= 0:
                     raise ValueError(f"{label}: некорректная частота раздела.")
+                pair_states = {key: self.speaker_workflows.get(key) for key in (first_id, second_id)}
+                rotations = {key: int(value.phase_rotation_deg) for key, value in pair_states.items() if value is not None}
+                delays = {key: float(value.geometric_delay_ms) for key, value in pair_states.items() if value is not None}
+                polarities = {key: bool(value.polarity_inverted) for key, value in pair_states.items() if value is not None}
+                gains = {key: float(value.level_trim_db) for key, value in pair_states.items() if value is not None}
                 result = coherent_sum_crossover_pair(
                     analyses, first_id, second_id, frequency,
-                    octave_width=1.0, points=512,
+                    octave_width=1.0, points=512, gains_db=gains,
+                    delays_ms=delays, polarity_inverted=polarities,
+                    phase_rotation_deg=rotations,
                 )
                 pair_key = label
                 results[pair_key] = result
