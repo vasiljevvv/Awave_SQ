@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
+from typing import Mapping
 import numpy as np
 from scipy.io import wavfile
 
@@ -24,7 +25,7 @@ class CsvWavMmmRepository:
         self,
         captured_audio: MmmCapturedAudio[np.ndarray],
         analysis: MmmAnalysisResult,
-        metadata: dict[str, object] | None = None,
+        metadata: Mapping[str, object] | None = None,
     ) -> tuple[Path, Path]:
         self._root.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
